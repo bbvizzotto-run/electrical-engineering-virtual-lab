@@ -1239,7 +1239,7 @@ function patchDiagram(diagram, parsedModel, reg, subs) {
  *    the connectivity of the text. A `wires` section in the text is the previous drawing that is restored first.
  *  - if the layout fails (it should not), the text netlist is stored without diagram (`mode: 'netlist'`) and a warning is added.
  * Submodels follow the same rule one by one. `opts.router` selects the router ('grid' default, 'pair').
- * @returns {{model:object, mode:'patched'|'relaid'|'generated'|'netlist'|'text', topologyChanged:boolean, changes:number, layout:{placed:number, netsRouted:number, labelsAdded:number}, warnings:string[]}}
+ * @returns {{model:object, mode:'patched'|'relaid'|'generated'|'netlist'|'text', topologyChanged:boolean, changes:number, layout:{placed:number, netsRouted:number, labelsAdded:number, diagnostics:object[]}, warnings:string[]}}
  */
 export function mergeTextIntoModel(model, parsed, opts = {}) {
   const P = isObj(parsed) && 'model' in parsed ? parsed.model : parsed;
@@ -1249,7 +1249,7 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
   const subsOld = old?.submodels ?? {};
   const regOld = createFastSimRegistry(subsOld);
   let topologyChanged = false, changes = 0, allPatched = true, failed = false;
-  const layout = { placed: 0, netsRouted: 0, labelsAdded: 0 };
+  const layout = { placed: 0, netsRouted: 0, labelsAdded: 0, diagnostics: [] };
   const subsNew = fresh.submodels ?? {};
   let regNew;
   const frame = (sub) => JSON.stringify([sub?.external?.ports ?? [], sub?.external?.symbol?.width, sub?.external?.symbol?.height]);
@@ -1274,6 +1274,7 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
       const r = buildDiagram({ model: src, previous: dst && isObj(dst.diagram) ? dst.diagram : null, subs: subsNew, router: opts.router ?? 'grid' });
       layout.placed += r.stats.placed; layout.netsRouted += r.stats.netsRouted; layout.labelsAdded += r.stats.labelsAdded;
       for (const w of r.warnings) warnings.push(`${where}: ${w}`);
+      layout.diagnostics.push(...r.diagnostics.map((d) => ({ ...d, where })));   // the interface shows them by code, in its language
       next.diagram = keepDrawings(r.diagram, src, dst); delete next.netlist; delete next.layout; delete next.wiring; delete next.drawings;
     } catch (e) {
       failed = true;

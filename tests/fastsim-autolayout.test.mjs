@@ -210,13 +210,55 @@ test('placed components: a net named by the user keeps its name in the drawing',
   for (const name of ['b1', 'b2']) assert.ok(names.has(name), name);
 });
 
-test('a shaft that cannot be straight (three pins, or components placed by the user) is still drawn, never refused', () => {
+/** Shafts of a diagram: crossings by class, corners of the mechanical wires and the shaft notices. */
+const shaftFacts = (r, subs = {}) => {
+  const m = layoutMetricsByClass(fromJSON(r.diagram, createFastSimRegistry(subs)).state, createFastSimRegistry(subs));
+  return { crossed: Object.entries(m.crossings).filter(([pair]) => pair.includes('mechanical')), bends: m.classes.mechanical?.bends ?? 0, notices: r.diagnostics.filter((d) => d.code === 'shaft-bent') };
+};
+test('a shaft that cannot be straight (three pins, or components placed by the user) is drawn and reported, and nothing crosses it', () => {
   const c = (id, type, ports) => ({ id, type, params: {}, ports });
-  const netlist = { components: [c('J1', 'inertia', { p: 's' }), c('J2', 'inertia', { p: 's' }), c('TQ', 'constant', { y: 'u' }), c('SH', 'shaft_torque', { p: 's', u: 'u' })] };
-  assert.match(buildDiagram({ model: { netlist } }).warnings.join(), /3 pinos/);
-  const { model } = parseExample('motor-afundamento-rms.evlm');
-  delete model.wiring;
-  const r = buildDiagram({ model });
-  assert.equal(r.stats.placed, 0);
-  assert.ok(r.stats.bentShafts.length > 0);
+  const three = buildDiagram({ model: { netlist: { components: [c('J1', 'inertia', { p: 's' }), c('J2', 'inertia', { p: 's' }), c('TQ', 'constant', { y: 'u' }), c('SH', 'shaft_torque', { p: 's', u: 'u' })] } } });
+  assert.match(three.warnings.join(), /3 pinos/);
+  assert.deepEqual(shaftFacts(three).crossed, []); assert.equal(shaftFacts(three).notices.length, 1);
+  for (const name of ['motor-afundamento-rms.evlm', 'maquina-rede-falta-rms.evlm']) {
+    const { model } = parseExample(name);
+    delete model.wiring;
+    const r = buildDiagram({ model }), facts = shaftFacts(r);
+    assert.equal(r.stats.placed, 0, name);
+    assert.deepEqual(facts.crossed, [], name); assert.ok(facts.bends > 0, name);
+    assert.equal(facts.notices.length, 1, name); assert.equal(facts.notices[0].severity, 'warning');
+    assert.match(r.warnings.join(), /eixo entre .* desenhado com curvas/, name);
+    assert.ok(r.stats.shaftsOpen > 0 && r.stats.defects[0] > 0, `${name}: the drawing does not look valid`);
+  }
+});
+
+test('a net name that the drawing does not show is reported (it comes back with an automatic name); the connections are the same', () => {
+  const part = (id, type, ports) => ({ id, type, params: {}, ports });
+  for (const extra of [[], [part('R2', 'resistor', { p: 'BUS_USER', n: '0' })]]) {
+    const netlist = { components: [part('V1', 'vdc', { p: 'BUS_USER', n: '0' }), part('R1', 'resistor', { p: 'BUS_USER', n: '0' }), ...extra, part('GND1', 'ground', { p: '0' })] };
+    const layout = { V1: { x: 0, y: 0, rotation: 90 }, R1: { x: 100, y: 0, rotation: 90 }, ...(extra.length ? { R2: { x: 200, y: 0, rotation: 90 } } : {}) };
+    const r = buildDiagram({ model: { netlist, layout } }), reg = createFastSimRegistry({}), back = toNetlist({ diagram: r.diagram }, reg);
+    assert.ok(sameTopology(back, toNetlist({ netlist }, reg)));
+    const kept = back.components.some((c) => Object.values(c.ports).includes('BUS_USER')), notice = r.diagnostics.find((d) => d.code === 'net-names-lost');
+    assert.equal(!!notice, !kept, 'reported exactly when the name is not in the netlist read back');
+    if (notice) assert.deepEqual(notice.params, { names: 'BUS_USER', count: 1 });
+  }
+});
+
+test('the same netlist always gives the same drawing, byte by byte, within the search budget', () => {
+  for (const name of ['buck-live.evlm', 'pv-boost-mrac.evlm', 'dab-battery.json']) {
+    const run = () => { const { model } = parseExample(name); delete model.layout; delete model.wiring; return buildDiagram({ model, subs: model.submodels ?? {} }); };
+    const a = run(), b = run();
+    assert.equal(JSON.stringify(a), JSON.stringify(b), name);
+    assert.ok(a.stats.expansions > 0 && a.stats.expansions < 2e6, `${name}: ${a.stats.expansions}`);
+  }
+});
+
+test('every layout notice has a text in the three languages', () => {
+  const locales = JSON.parse(readFileSync(new URL('../experiments/fast-sim/locales.json', import.meta.url), 'utf8'));
+  for (const lang of ['pt-BR', 'en', 'es']) for (const [code, names] of [['shaft-bent', ['net', 'pins']], ['domain-impossible', ['count', 'details']], ['net-names-lost', ['count', 'names']]]) {
+    const text = locales[lang][`layout.${code}`];
+    assert.ok(text, `${lang} ${code}`);
+    for (const name of names) assert.ok(text.includes(`{${name}}`), `${lang} ${code} {${name}}`);
+  }
 });

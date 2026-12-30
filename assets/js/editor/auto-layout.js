@@ -44,9 +44,10 @@ const PROFILES = Object.freeze({
 /** Step costs of the legible profiles (a grid step is 10): the ratios the per-example ceilings were measured with. */
 const LEGIBLE_WEIGHTS = Object.freeze({mechanical: {flatCross: 50, bend: 24}, power: {flatCross: 80, bend: 30}, thermal: {flatCross: 30, bend: 16}, signal: {flatCross: 25, bend: 14}});
 /** Weights that compare finished drawings, in tenths of a grid step (the ratios of `wireQualityScore`, plus what a label costs the reader). */
-const LEGIBILITY = Object.freeze({throughBody: 500, nearPin: 150, crossing: 300, uTurn: 200, bend: 40, length: 2, nameLost: 300, label: Object.freeze({power: 120, thermal: 80, interface: 80, signal: 80, mechanical: 8000})});
+const LEGIBILITY = Object.freeze({throughBody: 500, nearPin: 150, crossing: 300, uTurn: 200, bend: 40, length: 2, nameLost: 300, label: Object.freeze({power: 120, thermal: 100, interface: 80, signal: 80, mechanical: 8000})});
 const POWER_REACH = 1.25;   // a power net keeps its wire over a longer span than a control net
 /** Names that the editor gives by itself. Any other name was chosen by the user: only a label shows it, and a net drawn without one loses it when the text is written again. */
+const SHAFT_CORNER = 200;   // a corner of a shaft that cannot be straight, in tenths of a grid step: as few as possible
 const AUTO_NET_NAME = /^n?\d+$/i;
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -82,7 +83,8 @@ export class GridRouter {
    * @param opts     {sizeOf(c)->{W,H}, grid=10, margin=160}
    */
   // `manualPins`: a script that wires the busbar by hand may use all of its pins (two of them share a point, one on each side)
-  constructor(registry, comps, {sizeOf, grid = G_DEFAULT, margin = 160, manualPins = false} = {}) {
+  constructor(registry, comps, {sizeOf, grid = G_DEFAULT, margin = 160, manualPins = false, work = {expansions: 0}} = {}) {
+    this.work = work;   // search effort, counted in expanded cells (never in time, so that the same input always gives the same drawing)
     this.registry = registry; this.portsOf = manualPins ? allPorts : componentPorts; this.G = grid; this.sizeOf = sizeOf; this.byId = new Map();
     const boxes = comps.map((c) => this.boxOf(c));
     const X0 = Math.min(...boxes.map((b) => b.x0)) - margin, X1 = Math.max(...boxes.map((b) => b.x1)) + margin;
@@ -239,8 +241,10 @@ export class GridRouter {
     dist[startKey] = 0; stamp[startKey] = search;
     push([h(pin.i,pin.j), startKey, pin.i, pin.j, dirIdx, 0, 0]);
     let expanded = 0;
+    const limit = this.work.expansions > ROUTING_BUDGET ? SHORT_SEARCH : FULL_SEARCH;
     while (heap.length) {
-      if (weights?.kind && ++expanded > 20000) return null; // bounded automatic search; validated alternatives may be tried
+      this.work.expansions++;
+      if (weights?.kind && ++expanded > limit) return null; // bounded automatic search; validated alternatives may be tried
       const [, sk, i, j, d, cr, cost] = pop();
       if (dist[sk] < cost) continue;
       const here = idx(i, j), atStart = sk === startKey;
@@ -254,7 +258,7 @@ export class GridRouter {
       }
       for (let nd = 0; nd < 4; nd++) {
         if (atStart && nd !== dirIdx) continue;                          // leave the pin outward
-        if (nd === (d + 2) % 4 || (weights?.kind === 'mechanical' && nd !== d)) continue;                                // no U-turn
+        if (nd === (d + 2) % 4 || (weights?.kind === 'mechanical' && !weights.corners && nd !== d)) continue;                                // no U-turn
         const ni2 = i + DIRS[nd][0], nj = j + DIRS[nd][1];
         if (ni2 < 0 || nj < 0 || ni2 >= W || nj >= H) continue;
         const nidx = idx(ni2, nj);
@@ -316,7 +320,7 @@ export class GridRouter {
       const pinAt = new Map(net.refs.map((ref) => { const p = this.pinRef.get(ref); return [`${p.i},${p.j}`, ref]; }));
       const special = new Set([...pinAt.keys()]);
       for (const [c, ns] of adj) if (ns.size >= 3) special.add(c);
-      for (const [c, ns] of adj) if (ns.size === 1 && !special.has(c)) throw new Error(`net: ponta solta em ${c}`);
+      for (const [c, ns] of adj) if (ns.size === 1 && !special.has(c)) throw new LayoutError('routing', `ponta solta em ${c}`);
       const endpointOf = new Map();
       const ep = (cell) => {
         if (pinAt.has(cell)) { const [cid, pid] = pinAt.get(cell).split('.'); return {componentId: cid, portId: pid}; }
@@ -434,19 +438,27 @@ export function layoutMetricsByClass(state, registry) {
   }
   return {classes: out, crossings, labels: labelCounts};
 }
-/** Hard constraints for newly generated wires, including fallback and post-processing. */
-export function assertDomainGeometry(state, registry, newIds = new Set(state.wires.map(w => w.id)), bentShafts = []) {
-  const bent = new Set(bentShafts);   // pins of shafts that cannot be straight (placed by the user, or more than two pins): drawn as power wires
+/** Failure of one drawing attempt, told apart by `code`: 'domain-geometry', 'connectivity', 'routing' or 'placement'. Any other exception is a defect of the program and is not caught. */
+export class LayoutError extends Error {
+  constructor(code, message, details = undefined) { super(`auto-layout: ${message}`); this.name = 'LayoutError'; this.code = code; if (details !== undefined) this.details = details; }
+}
+/**
+ * Hard constraints of the wires in `newIds` that the drawing breaks: [{code: 'shaft-bent'|'forbidden-crossing', wires, classes, at?}].
+ * `bentShafts`: pins ('comp.port') of the shafts that cannot be straight (placed by the user, or more than two pins). Only their corners are
+ * excused: they are still shafts, and nothing may cross them.
+ */
+export function domainViolations(state, registry, newIds = new Set(state.wires.map(w => w.id)), bentShafts = []) {
+  const bent = new Set(bentShafts), bentWires = new Set(), out = [];
   const byId = new Map(state.components.map(c => [c.id,c])), cls = new Map(), netOf = new Map();
   for (const n of computeNets(state, registry)) {
     const kinds = n.ports.map(p => componentPorts(registry, byId.get(p.componentId)).find(q => q.id === p.portId)).filter(p => p && p.kind !== 'any').map(portClass);
-    const k = n.ports.some(p => bent.has(refOf(p.componentId, p.portId))) ? 'power' : kinds.sort((a,b) => CLASS_RANK[a]-CLASS_RANK[b])[0] ?? 'signal';
-    for (const id of n.wires) { cls.set(id,k); netOf.set(id,n.id); }
+    const k = kinds.sort((a,b) => CLASS_RANK[a]-CLASS_RANK[b])[0] ?? 'signal', excused = n.ports.some(p => bent.has(refOf(p.componentId, p.portId)));
+    for (const id of n.wires) { cls.set(id,k); netOf.set(id,n.id); if (excused) bentWires.add(id); }
   }
   const segments = [];
   for (const w of state.wires) {
     const k = cls.get(w.id) ?? 'signal', pts = [endpointPosition(state,registry,w.from), ...w.vertices, endpointPosition(state,registry,w.to)];
-    if (newIds.has(w.id) && k === 'mechanical' && !pts.every(p => p.x === pts[0].x) && !pts.every(p => p.y === pts[0].y)) throw new Error(`auto-layout: eixo mecânico não retilíneo (${w.id})`);
+    if (newIds.has(w.id) && k === 'mechanical' && !bentWires.has(w.id) && !pts.every(p => p.x === pts[0].x) && !pts.every(p => p.y === pts[0].y)) out.push({code: 'shaft-bent', wires: [w.id], classes: [k]});
     for (let i=1;i<pts.length;i++) {
       const a=pts[i-1],b=pts[i]; if (a.x===b.x && a.y===b.y) continue;
       segments.push({id:w.id,k,net:netOf.get(w.id),a,b,x0:Math.min(a.x,b.x),x1:Math.max(a.x,b.x),y0:Math.min(a.y,b.y),y1:Math.max(a.y,b.y)});
@@ -455,12 +467,18 @@ export function assertDomainGeometry(state, registry, newIds = new Set(state.wir
   for (let i=0;i<segments.length;i++) for(let j=i+1;j<segments.length;j++) {
     const a=segments[i],b=segments[j];
     if (!newIds.has(a.id)&&!newIds.has(b.id)) continue;
-    if (a.net===b.net && (a.k!=='mechanical' || ((a.a.x===a.b.x)===(b.a.x===b.b.x)))) continue;
+    if (a.net===b.net && (a.k!=='mechanical' || bentWires.has(a.id) || ((a.a.x===a.b.x)===(b.a.x===b.b.x)))) continue;
     if (Number.isFinite(crossingCost(a.k,b.k))) continue;
     const side=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
     if (a.x0<=b.x1 && b.x0<=a.x1 && a.y0<=b.y1 && b.y0<=a.y1 &&
-      side(a.a,a.b,b.a)*side(a.a,a.b,b.b)<=0 && side(b.a,b.b,a.a)*side(b.a,b.b,a.b)<=0) throw new Error(`auto-layout: cruzamento proibido (${a.k}/${b.k}, ${a.id}/${b.id})`);
+      side(a.a,a.b,b.a)*side(a.a,a.b,b.b)<=0 && side(b.a,b.b,a.a)*side(b.a,b.b,a.b)<=0) out.push({code: 'forbidden-crossing', wires: [a.id,b.id], classes: [a.k,b.k]});
   }
+  return out;
+}
+/** Throws LayoutError 'domain-geometry' when a new wire breaks a hard constraint (see `domainViolations`). */
+export function assertDomainGeometry(state, registry, newIds, bentShafts) {
+  const list = domainViolations(state, registry, newIds, bentShafts), v = list[0];
+  if (v) throw new LayoutError('domain-geometry', v.code === 'shaft-bent' ? `eixo mecânico não retilíneo (${v.wires[0]})` : `cruzamento proibido (${v.classes.join('/')}, ${v.wires.join('/')})`, list);
 }
 /** Pairs of components whose body boxes (inflated by `margin`) overlap. */
 export function bodyOverlaps(state, registry, sizeOf, margin = 0) {
@@ -539,7 +557,11 @@ export function clusterLabelPins(pins, positionOf, maxSpan) {
   return groups;
 }
 
-const FINALISTS = 3;   // candidates that get the local repair
+const SMALL_NETLIST = 32;   // components: up to here every profile is tried; beyond, only the widest one (it is also the one that wins on the big examples)
+const GOOD_BENDS = 4;       // a drawing without defects, crossings or U-turns and with no more bends than this ends the search
+const ROUTING_BUDGET = 4e6; // cells expanded by one call (the examples need up to 1.2e6): beyond it each branch gets SHORT_SEARCH and no more profiles are tried
+const FULL_SEARCH = 20000, SHORT_SEARCH = 2000;
+const FINALISTS = {small: 8, big: 2};   // candidates that get the local repair
 /** Lexicographic selection: never exchange an ambiguous electrical drawing for a shorter one. */
 export function compareLayoutQuality(a, b) {
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
@@ -622,18 +644,26 @@ function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid,max
   return {state:st,moved};
 }
 
+const DIAGNOSTIC_TEXT = {
+  'shaft-bent': (p) => `rede ${p.net}: eixo entre ${p.pins} desenhado com curvas (não pôde ficar reto)`,
+  'domain-impossible': (p) => `sem traçado que respeite as regras por domínio entre os componentes fixos: ${p.count} violação(ões) no desenho (${p.details})`,
+};
+const diagnosticText = (code, params) => DIAGNOSTIC_TEXT[code]?.(params) ?? code;
+const CANDIDATE_FAILURES = new Set(['domain-geometry', 'connectivity', 'routing', 'placement']);
+
 export function autoLayout(args) {
   const legacy = args.options?.priority === false;
-  const once = (orient, shaftSlack = 0, routingProfile = 'base') => autoLayoutOnce({...args, options: {...args.options, orient, shaftSlack, routingProfile}});
+  const work = {expansions: 0};   // of the whole call
+  const once = (orient, shaftSlack = 0, routingProfile = 'base', relaxed = false) => autoLayoutOnce({...args, options: {...args.options, orient, shaftSlack, routingProfile, relaxed, work}});
   const score = r => r.stats.routingCost * 10 + 1000 * r.warnings.length + 600 * (r.stats.pinsOnWire ?? 0) + 8000 * (r.stats.shaftsOpen ?? 0);
   // Orientation only concerns components that this call places.
   const known = new Set([...(args.previous?.components ?? []).map(c => c.id), ...Object.keys(args.positions ?? {})]);
   const places = args.netlist.components.some(c => !known.has(c.id));
   const orientations = args.options?.orient === false ? [false] : legacy || places ? [false, true] : [true];
-  let error;
-  const attempt = (orient, slack, name) => {
-    try { return once(orient,slack,name); }
-    catch (e) { error = e; return null; }
+  let error, geometryFailed = false;
+  const attempt = (orient, slack, name, relaxed = false) => {
+    try { return once(orient,slack,name,relaxed); }
+    catch (e) { if (!CANDIDATE_FAILURES.has(e?.code)) throw e; error = e; geometryFailed ||= e.code === 'domain-geometry'; return null; }
   };
   // Retain the original domain-aware result as the baseline, including its shaft-spacing retries.
   const policyFirst = [];
@@ -672,17 +702,31 @@ export function autoLayout(args) {
   if (selected) winner = trial;
   else if (!winner || winner.stats.netsRouted) {
     // The wire-first baseline competes with bounded alternatives; the rungs of `legible` place the components farther apart, which opens channels.
+    // The effort is limited by the size of the netlist and by the cells expanded so far, never by the clock: the same input gives the same drawing.
     const pool = [...policyFirst];
     const add = name => { for (const orient of orientations) { const r = attempt(orient,0,name); if (r) pool.push(r); } };
-    const small = args.netlist.components.length <= 32;
+    const clean = () => pool.some(r => !r.stats.defects.some(Boolean) && !r.stats.crossings && !r.stats.uTurns && r.stats.bends <= GOOD_BENDS);
+    const small = args.netlist.components.length <= SMALL_NETLIST;
     if (small || !winner) add('guarded');
-    if (args.options?.router !== 'pair') for (const name of places ? ['legible','legibleWide','legibleWider'] : ['legible']) add(name);
-    if (!pool.length) {
-      // No candidate keeps the domain rules (components fixed by the user can enclose a pin): the circuit is still drawn, without them, and the result says so.
-      const r = autoLayout({...args, options: {...args.options, priority: false}});
-      return {...r, warnings: [...r.warnings, `sem traçado que respeite as prioridades por domínio (${error.message}); fios ortogonais simples`]};
+    if (args.options?.router !== 'pair') for (const name of !places ? ['legible'] : small ? ['legible','legibleWide','legibleWider'] : ['legibleWider']) {
+      if (pool.length > policyFirst.length && (clean() || work.expansions > ROUTING_BUDGET)) break;
+      add(name);
     }
-    winner = pool.sort(byQuality).slice(0, small ? pool.length : FINALISTS).map(refine).sort(byQuality)[0];
+    if (!pool.length && places) add('legible');
+    if (!pool.length) {
+      // Components fixed by the user can enclose a pin, and then no drawing keeps the domain rules. The circuit is still drawn, with the connectivity
+      // checked and the fewest violations found, and the result carries them; any other failure is an error.
+      if (!geometryFailed || !args.netlist.components.some(c => known.has(c.id))) throw error;
+      const forced = ['base','legible'].flatMap(name => orientations.map(orient => attempt(orient,0,name,true))).filter(Boolean)
+        .sort((a,b) => a.stats.domainViolations.length-b.stats.domainViolations.length || byQuality(a,b))[0];
+      if (!forced) throw error;
+      const list = forced.stats.domainViolations, params = {count: list.length, details: list.map(v => `${v.classes.join('/')} ${v.wires.join('/')}`).join('; ')};
+      forced.diagnostics.push({code: 'domain-impossible', severity: 'error', params});
+      forced.warnings.push(diagnosticText('domain-impossible', params));
+      forced.stats.warnings = forced.warnings.length;
+      return forced;
+    }
+    winner = pool.sort(byQuality).slice(0, small ? FINALISTS.small : FINALISTS.big).map(refine).sort(byQuality)[0];
   }
   if(bridges.length)winner.stats.topologyTrial=trial?{groups:trial.stats.bridgeGroups,bends:trial.stats.bends,
     crossings:trial.stats.crossings,labels:trial.stats.labelsAdded,quality:trial.stats.quality,selected}:{groups:bridges.length,selected:false,error:topologyError};
@@ -748,6 +792,7 @@ export function autoLayout(args) {
     }
     winner.stats.lateBodyHits=hits(report(winner.document));
   }
+  winner.stats.expansions=work.expansions;
   return winner;
 }
 function autoLayoutOnce({registry, netlist, previous = null, positions = {}, options = {}}) {
@@ -765,7 +810,9 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     : {bend: ROUTING_COST[kind].bend * 10, near: ROUTING_COST[kind].near * 10, forward}),
     protectLeads: !!profile.leads, pinClear: profile.pinClear ?? 0});
   const namedNets = new Set(options.namedNets ?? []);
-  const warnings = [];
+  const warnings = [], diagnostics = [];
+  /** Structured notice for the interface (texts by `code` in the locales of each application); a warning is also kept as text in `warnings`. */
+  const diagnose = (code, params, severity = 'warning') => { diagnostics.push({code, severity, params}); if (severity !== 'info') warnings.push(diagnosticText(code, params)); };
   let shaftsOpen = 0;                          // shafts (mechanical nets) that could not be drawn straight
   const labels = findLabelTypes(registry);
   const isLabelType = (t) => !!registry.getType(t).netLabel;
@@ -893,7 +940,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const stateForPos = {components: bodyComps(), junctions: outJunctions, wires: outWires};
   const absPoints = (w) => { const a = endpointPosition(stateForPos, registry, w.from), b = endpointPosition(stateForPos, registry, w.to); return [a, ...w.vertices, b]; };
   void keptPolylines;
-  const router = new GridRouter(registry, bodyComps(), {sizeOf, grid: G, margin: 280});
+  const router = new GridRouter(registry, bodyComps(), {sizeOf, grid: G, margin: 280, work: options.work});
   if (routerKind === 'grid' || domainPolicy) {
     if (!domainPolicy) router.addFixed(outWires.map(absPoints), -1);
     else {
@@ -1044,19 +1091,23 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   // reference nets: a ground symbol per pin
   const poolByDomain = new Map();
   for (const g of groundPool) { const dom = d_of(g.type).ports[0].domain; if (!poolByDomain.has(dom)) poolByDomain.set(dom, []); poolByDomain.get(dom).push(g); }
-  const labelled = new Set();   // nets drawn with labels in this call
   const netList = [...nets.values()].filter((n) => n.pins.length || n.grounds.length);
   stats.nets = netList.filter((n) => n.reference || n.pins.length > 1).length;
   const refNets = netList.filter((n) => n.reference);
   const keptNetNames = new Set(keptNets.map((k) => k.net.name));
-  const routedFirst = new Set(), bentShafts = new Set(), placedNow = new Set(todo.map((c) => c.id));
+  const routedFirst = new Set(), placedNow = new Set(todo.map((c) => c.id));
   stats.bentShafts = [];
   if (domainPolicy) for (const n of netList) {
     if (n.reference || n.pins.length < 2 || keptNetNames.has(n.name) || !n.pins.every(p => portClass(p.port) === 'mechanical')) continue;
     const tag = ++tagSeq, r = router.routeNet(tag,n.pins.map(p=>p.ref),classWeights('mechanical'));
     if (r.ok) { routedFirst.add(n.name); stats.netsRouted++; }
-    // only a placement of this call can be tried again; the user's components stay where they are and the shaft is drawn with corners
-    else if (n.pins.length > 2 || n.pins.every((p) => !placedNow.has(p.comp.id))) { bentShafts.add(n); stats.bentShafts.push(...n.pins.map((p) => p.ref)); }
+    // only a placement of this call can be tried again; the user's components stay where they are. The shaft gets corners and is reported; it is
+    // still a shaft, which no other wire may cross
+    else if (n.pins.length > 2 || n.pins.every((p) => !placedNow.has(p.comp.id))) {
+      stats.bentShafts.push(...n.pins.map((p) => p.ref));
+      diagnose('shaft-bent', {net: n.name, pins: n.pins.map((p) => p.ref).join(', ')});
+      if (router.routeNet(++tagSeq, n.pins.map((p) => p.ref), {...classWeights('mechanical'), bend: SHAFT_CORNER, corners: true}).ok) { routedFirst.add(n.name); stats.netsRouted++; }
+    }
   }
 
   // The wires of a bridge drawing are part of its template (phase lanes, rails); a net whose template is not free is routed as any other.
@@ -1080,10 +1131,10 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   // signal / physical nets: shortest first; labels for long, backward or crossing nets
   const spanOf = (n) => { const ps = n.pins.map((p) => router.pinPos(p.ref)); return Math.max(...ps.map((p) => p.x)) - Math.min(...ps.map((p) => p.x)) + Math.max(...ps.map((p) => p.y)) - Math.min(...ps.map((p) => p.y)); };
   const isNamed = (n) => namedNets.has(n.name) && n.pins.length > 0;
-  // priority classes (power > mechanical > thermal > signal): higher classes are routed first, in their order, and pay more for bends and crossings;
+  // priority classes (mechanical > power > thermal > signal, ROUTING_RANK): higher classes are routed first, in their order, and pay more for bends and crossings;
   // lower classes yield (accept a detour or a crossing of a higher class instead of pushing it aside). `options.priority === false` restores one class.
   const prioOn = options.priority !== false;
-  const netClass = (n) => (bentShafts.has(n) ? 'power' : prioOn ? n.pins.map((p) => portClass(p.port)).sort((a, b) => CLASS_RANK[a] - CLASS_RANK[b])[0] ?? 'signal' : 'power');
+  const netClass = (n) => (prioOn ? n.pins.map((p) => portClass(p.port)).sort((a, b) => CLASS_RANK[a] - CLASS_RANK[b])[0] ?? 'signal' : 'power');
   const weightsOf = (n) => prioOn ? classWeights(netClass(n), netClass(n) === 'signal' && n.pins.filter(p => p.port.kind === 'signal-out').length === 1) : null;
   const labelKind = n => netClass(n) === 'signal' && n.pins.some(p => portList(p.comp).some(q => isPhysical(q))) && n.pins.some(p => !portList(p.comp).some(q => isPhysical(q))) ? 'interface' : netClass(n);
   const difficulty = n => n.pins.reduce((sum,p) => {
@@ -1101,7 +1152,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     const kinds = new Set(n.pins.map((p) => (isPhysical(p.port) ? 'e' : 's')));
     if (kinds.size !== 1) return false;
     if (n.pins.some((p) => isTie(p.comp))) return false;   // the bar already is the node: wires to it, never labels
-    // a shaft (rotational mechanical net) is never drawn with net labels, only with wire; unless the net was named by the user (namedNets)
+    // a shaft (rotational mechanical net) is never drawn with net labels: only wires
     if (n.pins.some((p) => p.port.domain === 'mechanical')) return false;
     return kinds.has('e') ? new Set(n.pins.map(domainOf)).size === 1 && labels.phys.has(n.pins[0].port.domain) : !!(labels.goto && labels.from);
   };
@@ -1161,7 +1212,6 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       if (ok) for (const pl of plans) newHelpers.push(pl.h);
     } else for (const pl of plans) commitStub(pl);
     stats.labelsAdded += plans.length;
-    labelled.add(n.name);
     if (hybrid) stats.hybridNets = (stats.hybridNets ?? 0) + 1;
     (stats.labelsAddedByClass ??= {})[labelKind(n)] = (stats.labelsAddedByClass?.[labelKind(n)] ?? 0) + plans.length;
     stats.labelCost = (stats.labelCost ?? 0) + labelCost(labelKind(n), plans.length, 0);
@@ -1249,12 +1299,28 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   // 45° wires are valid only between members of a SEP region: when a kept wire has one, the region of the previous drawing stays in the result
   const hasDiag = documentJSON.wires.some((w) => { const p = [endpointPosition(stateForPos, registry, w.from), ...w.vertices, endpointPosition(stateForPos, registry, w.to)].filter(Boolean); return p.some((q, i) => i > 0 && q.x !== p[i - 1].x && q.y !== p[i - 1].y); });
   if (hasDiag) documentJSON.components.push(...(prev?.components ?? []).filter((c) => c.type === 'sep_region'));
-  const {state} = fromJSON(documentJSON, registry);
+  let state;
+  try { ({state} = fromJSON(documentJSON, registry)); }
+  catch (e) { if (e?.name !== 'EditorError') throw e; throw new LayoutError('routing', `desenho inválido: ${e.message}`); }   // a route that closes on itself, for example
   assertConnectivity(state, registry, nets, groundSet, refNames);
-  if (domainPolicy) assertDomainGeometry(state, registry, drawnNow, stats.bentShafts);
-  stats.namesLost = netList.filter((n) => !n.reference && n.pins.length > 2 && !keptNetNames.has(n.name) && !labelled.has(n.name) && !AUTO_NET_NAME.test(n.name) && labelCapable(n)).length;
+  // every path is checked; only the last resort (`relaxed`) and the comparator without priorities may return a drawing that breaks a rule, and both say so
+  stats.domainViolations = domainViolations(state, registry, drawnNow, stats.bentShafts);
+  if (domainPolicy && !options.relaxed) assertDomainGeometry(state, registry, drawnNow, stats.bentShafts);
+  const lost = namesLost(state);
+  stats.namesLost = lost.filter((n) => n.pins.length > 2 && labelCapable(n)).length;   // what the choice of the drawing can still avoid
+  if (lost.length) diagnose('net-names-lost', {names: lost.map((n) => n.name).join(', '), count: lost.length}, 'info');
+  shaftsOpen = Math.max(shaftsOpen, diagnostics.filter((d) => d.code === 'shaft-bent').length);
   measureLayout(state,registry,qualityBodyOf,G,stats,warnings,shaftsOpen,domainPolicy);
-  return {document: documentJSON, stats, warnings};
+  return {document: documentJSON, stats, warnings, diagnostics};
+  /** Nets drawn by this call whose name was chosen by the user and that no label of the drawing shows: read back from the drawing, they get an automatic name. */
+  function namesLost(st) {
+    const byId = new Map(st.components.map((c) => [c.id, c])), shown = new Map();
+    for (const cn of computeNets(st, registry)) {
+      const names = cn.ports.map((p) => byId.get(p.componentId)).filter((c) => c && isLabelType(c.type)).map((c) => c.params[d_of(c.type).netLabel.param]);
+      for (const p of cn.ports) shown.set(refOf(p.componentId, p.portId), names);
+    }
+    return netList.filter((n) => !n.reference && n.pins.length > 1 && !keptNetNames.has(n.name) && !AUTO_NET_NAME.test(n.name) && !shown.get(n.pins[0].ref)?.includes(n.name));
+  }
 
   /* ---------------------------------------------------------------------------------------------------------------- */
   /** Layered placement of every component of `list` (no component has a known position). */
@@ -1613,7 +1679,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     // Disconnected physical islands and control blocks keep the normal layered algorithm but
     // are translated below the power section. Do not interleave signal blocks in bridge lanes.
     const remainder=list.filter(c=>!placement.has(c.id));
-    if(remainder.some(c=>outputParts.has(c.id)))throw new Error('auto-layout: região de carga não localizada');
+    if(remainder.some(c=>outputParts.has(c.id)))throw new LayoutError('placement', 'região de carga não localizada');
     if(remainder.length) {
       fullPlacement(remainder);
       const upperBound=Math.max(...[...placedBoxes.values()].map(b=>b.y1));
@@ -1958,5 +2024,5 @@ export function assertConnectivity(state, registry, nets, groundSet, refNames) {
     else if (pins.length > 1) { const ids = new Set(pins.map((r) => have.get(r)?.net)); if (ids.size !== 1 || ids.has(undefined)) problems.push(`rede ${n.name} não conectada: ${pins.join(' ')}`); }
   }
   void refNames;
-  if (problems.length) throw new Error(`auto-layout: conectividade difere da netlist: ${problems.slice(0, 5).join('; ')}`);
+  if (problems.length) throw new LayoutError('connectivity', `conectividade difere da netlist: ${problems.slice(0, 5).join('; ')}`);
 }

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GridRouter, assertDomainGeometry, compareLayoutQuality, clusterLabelPins } from '../assets/js/editor/auto-layout.js';
+import { GridRouter, autoLayout, domainViolations, layoutMetricsByClass, assertDomainGeometry, compareLayoutQuality, clusterLabelPins } from '../assets/js/editor/auto-layout.js';
 import { ROUTING_COST, crossingCost, labelCost, preferLabels, spiceNetClass } from '../assets/js/editor/routing-policy.js';
-import { createRegistry } from '../assets/js/editor/document.js';
+import { createRegistry, fromJSON } from '../assets/js/editor/document.js';
 
 test('crossing matrix is symmetric; hard restrictions are never finite', () => {
   for (const a of ['power','mechanical','thermal','signal']) for (const b of ['power','mechanical','thermal','signal']) {
@@ -85,4 +85,58 @@ test('a net may start from wires of a template: the other pins are routed to the
   assert.equal(blocked.routeNet(1,['A.p','B.p','C.p'],weights('power'),seed).ok,false);
   assert.equal(blocked.occ.size,0); assert.equal(blocked.nets.size,0);
   assert.equal(blocked.routeNet(1,['A.p','B.p','C.p'],weights('power')).ok,true);
+});
+
+// Public path, components placed by the user (the reproduction of the review of PR #1008 and its variants).
+const at=(domain,kind,x,y)=>({prefix:'Q',ports:[{id:'p',kind,domain,offset:{x,y}}]});
+const fixed=createRegistry([{id:'fixture',types:{
+  shaftR:at('mechanical','electrical',20,10),shaftL:at('mechanical','electrical',0,10),
+  power_down:at('electrical','electrical',10,20),power_up:at('electrical','electrical',10,0),
+  thermal_down:at('thermal','electrical',10,20),thermal_up:at('thermal','electrical',10,0),
+  signal_down:at('signal','signal-out',10,20),signal_up:at('signal','signal-in',10,0)
+}}]);
+const layoutOf=(kind,positions,options={})=>autoLayout({registry:fixed,positions,netlist:{components:[['A','shaftR','m'],['B','shaftL','m'],['C',kind+'_down','e'],['D',kind+'_up','e']]
+  .map(([id,type,net])=>({id,type,params:{},ports:{p:net}}))},options:{sizeOf,domain:'fixture',orient:false,...options}});
+const crossingsOf=r=>layoutMetricsByClass(fromJSON(r.document,fixed).state,fixed).crossings;
+test('a shaft out of line stays a shaft: it gets corners and a notice, and power, thermal and signal wires go around it', () => {
+  for(const kind of ['power','thermal','signal']) {
+    const r=layoutOf(kind,{A:{x:0,y:40},B:{x:180,y:100},C:{x:80,y:0},D:{x:80,y:200}});
+    assert.deepEqual(crossingsOf(r),{},kind);
+    assert.deepEqual(r.diagnostics.filter(d=>d.severity!=='info').map(d=>[d.code,d.params]),[['shaft-bent',{net:'m',pins:'A.p, B.p'}]],kind);
+    assert.equal(r.warnings.length,1); assert.equal(r.stats.defects[0],1); assert.deepEqual(r.stats.domainViolations,[]);
+    // the exception covers the corners only
+    const {state}=fromJSON(r.document,fixed);
+    assert.throws(()=>assertDomainGeometry(state,fixed),{code:'domain-geometry'});
+    assert.doesNotThrow(()=>assertDomainGeometry(state,fixed,undefined,['A.p','B.p']));
+  }
+});
+test('the exception of a bent shaft does not let another wire cross it', () => {
+  const comps=[['A','shaftR',0,40],['B','shaftL',180,100],['C','power_down',80,0],['D','power_up',80,200]].map(([id,type,x,y])=>comp(id,type,x,y));
+  const w=(id,a,b,vertices)=>({id,from:{componentId:a,portId:'p'},to:{componentId:b,portId:'p'},vertices});
+  const state={components:comps,junctions:[],wires:[w('W1','C','D',[]),w('W2','A','B',[{x:180,y:50}])]};
+  assert.deepEqual(domainViolations(state,fixed,undefined,['A.p','B.p']).map(v=>[v.code,v.classes]),[['forbidden-crossing',['power','mechanical']]]);
+});
+test('fixed components that enclose a pin: the circuit is drawn with its connections and the result says that a rule is broken', () => {
+  // four shafts in a square, one part in each corner: C is inside, D is outside
+  const pins={r:[20,10],l:[0,10],t:[10,0],b:[10,20]}, corner=(a,b)=>({prefix:'Q',ports:[a,b].map(id=>({id,kind:'electrical',domain:'mechanical',offset:{x:pins[id][0],y:pins[id][1]}}))});
+  const reg4=createRegistry([{id:'fixture',types:{tl:corner('r','b'),tr:corner('l','b'),bl:corner('r','t'),br:corner('l','t'),
+    power_down:at('electrical','electrical',10,20),power_up:at('electrical','electrical',10,0)}}]);
+  const positions={TL:{x:0,y:0},TR:{x:200,y:0},BL:{x:0,y:200},BR:{x:200,y:200},C:{x:100,y:60},D:{x:100,y:300}};
+  const ports={TL:{r:'top',b:'left'},TR:{l:'top',b:'right'},BL:{r:'bottom',t:'left'},BR:{l:'bottom',t:'right'},C:{p:'e'},D:{p:'e'}};
+  const type={TL:'tl',TR:'tr',BL:'bl',BR:'br',C:'power_down',D:'power_up'};
+  const netlist={components:Object.keys(positions).map(id=>({id,type:type[id],params:{},ports:ports[id]}))};
+  const run=(options={})=>autoLayout({registry:reg4,netlist,positions,options:{sizeOf,domain:'fixture',orient:false,...options}});
+  const r=run(), notice=r.diagnostics.find(d=>d.code==='domain-impossible');
+  assert.equal(notice?.severity,'error',JSON.stringify([r.warnings,r.diagnostics,r.document.wires]));
+  assert.equal(notice.params.count,r.stats.domainViolations.length); assert.ok(notice.params.count>0);
+  assert.ok(r.stats.domainViolations.every(v=>v.code==='forbidden-crossing'&&v.classes.includes('mechanical')));
+  assert.equal(r.stats.warnings,r.warnings.length); assert.match(r.warnings.join(),/regras por domínio/);
+  for(const c of r.document.components) assert.deepEqual(c.position,positions[c.id]);
+  // the comparator without priorities is checked too
+  assert.ok(run({priority:false}).stats.domainViolations.length>0);
+});
+test('only failures of a drawing are candidates to discard: a defect of the program is not swallowed', () => {
+  const positions={A:{x:0,y:40},B:{x:180,y:40},C:{x:80,y:200},D:{x:80,y:300}};
+  let calls=0;
+  assert.throws(()=>layoutOf('power',positions,{sizeOf:()=>{if(++calls>12)throw new TypeError('defect');return {W:20,H:20};}}),TypeError);
 });

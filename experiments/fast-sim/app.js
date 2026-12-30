@@ -1617,6 +1617,7 @@ function readModelText(text, name) {
       if (!r.ok) throw new Error(r.message);
       loadModel(r.model, tr('file.openUndo'));
       evlmDoc = d; evlmGenerated = false; textEditor?.setText(text); textDirty = false; showViewProblems(v);
+      reportLayout(v.layout);
       say(v.mode === 'generated' ? tr('text.appliedLayout', {placed: v.layout.placed, nets: v.layout.netsRouted}) : tr('text.loadedAsText'));
       return {ok: true};
     }
@@ -1859,7 +1860,11 @@ function applyText() {
   try { loadModel(r.model, tr('file.openUndo')); } catch (e) { say(String(e?.message ?? e)); return; }
   startScenarios(); textEditor.setText(text); textDirty = false;
   const msg = v.mode === 'netlist' ? tr('text.appliedNetlist') : tr('text.appliedLayout', {placed: v.layout?.placed ?? 0, nets: v.layout?.netsRouted ?? 0});
-  say(msg); log(msg);
+  say(msg); log(msg); reportLayout(v.layout);
+}
+/** What the automatic layout could not keep (docs/VISUAL-EDITOR.md, "Diagnósticos"), in the output and in the interface language. */
+function reportLayout(layout) {
+  for (const d of layout?.diagnostics ?? []) log(`${d.where}: ${tr(`layout.${d.code}`, d.params)}`, d.severity === 'info' ? 'info' : 'warn');
 }
 /** The Text tab shows the document as it is now, unless it holds text not applied: that text is the person's and is never replaced. */
 function showDocumentText() {

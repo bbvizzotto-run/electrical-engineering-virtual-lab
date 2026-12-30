@@ -997,7 +997,8 @@ export function parseNetlistText(text, opts = {}) {
   // best candidates then get the repair that turns components (wire-clearance.js `reorientRepair`). Farther components mean longer wires, so from
   // here the clusters of a net are joined by a wire only within WIRE_MAX_DISTANCE (`legible`): a long wire through the channels is what crosses pins.
   const adaptive = n >= 3 && n <= MAX_ADAPTIVE && !/^\s*\*\s*@wire\b/m.test(text);
-  const t0 = Date.now(), cands = [];
+  const cands = [];
+  let tries = 0;
   const consider = (r) => {
     let out = clearPins(reg, r, text, false), key = hardKey(report(out));
     if (key[0] > 0 && key[0] <= 3 && adaptive) { const fixed = clearPins(reg, r, text, true), k2 = hardKey(report(fixed)); if (k2[0] < key[0] || (k2[0] === key[0] && k2[1] < key[1])) { out = fixed; key = k2; } }
@@ -1006,7 +1007,7 @@ export function parseNetlistText(text, opts = {}) {
   consider(pick);
   if (adaptive) {
     search: for (const margin of MARGIN_LADDER) for (const variant of [PLACEMENTS[0], PLACEMENTS[2]]) {
-      if (Math.min(...cands.map((c) => c.key[0])) === 0 || Date.now() - t0 > ADAPTIVE_BUDGET_MS) break search;
+      if (Math.min(...cands.map((c) => c.key[0])) === 0 || ++tries > adaptiveTries(n)) break search;
       const r = parseNetlistTextOnce(text, {...opts, placement: {...variant, margin, legible: true}});
       if (r.state && r.ok === base.ok) consider(r);
     }
@@ -1018,13 +1019,12 @@ export function parseNetlistText(text, opts = {}) {
     const onlyComponents=new Set(out.state.components.filter(c=>isLateRoutingSymbol(reg,c)).map(c=>c.id));
     const hits=r=>r.throughBody.filter(x=>onlyComponents.has(x.component)).length;
     if(hits(report(out))){
-      const partition=state=>computeNets(state,reg).map(n=>n.ports.map(p=>p.componentId+'.'+p.portId).sort().join('|')).sort().join(';');
-      const expected=partition(out.state);
+      const expected=pinPartition(out.state,reg);
       const acceptCandidate=(candidate,previous)=>{
         try{
           validateState(candidate,reg);
           const a=report({state:candidate}),b=report({state:previous});
-          return partition(candidate)===expected&&hits(a)<hits(b)&&
+          return pinPartition(candidate,reg)===expected&&hits(a)<hits(b)&&
             ['throughBody','pinsOnWire','overlaps','bodyOverlaps','crossingsNearPin','crossings','uTurns'].every(k=>a[k].length<=b[k].length);
         }catch{return false;}
       };
@@ -1038,9 +1038,16 @@ export function parseNetlistText(text, opts = {}) {
 const hardKey = (a) => [a.throughBody.length + a.pinsOnWire.length + a.overlaps.length + a.bodyOverlaps.length + a.crossingsNearPin.length, wireQualityScore(a)];
 /** Gaps (px) between bodies tried in turn when the layout at the default gap breaks a criterion, and the largest diagram (components placed) that gets it. */
 const MARGIN_LADDER = [60, 90, 130, 170];
-/** Time (ms) after which the adaptive search stops growing the gap and keeps the best layout found. */
-const ADAPTIVE_BUDGET_MS = 25000;
+/** Layouts that the adaptive search may try, by components placed: a count and not a time, so that the same text always gives the same drawing. */
+const adaptiveTries = (n) => (n <= 30 ? 8 : 4);
 const MAX_ADAPTIVE = 60;
+/** Pins of each net, as one text: equal before and after any change of the drawing that keeps the circuit. */
+const pinPartition = (state, reg) => computeNets(state, reg).map((n) => n.ports.map((p) => `${p.componentId}.${p.portId}`).sort().join('|')).filter(Boolean).sort().join(';');
+/** Ids of the components whose place is written in the text (`* @pos`, `@label`, `@ground`): no repair moves or turns them. */
+const recordedIds = (state, text) => {
+  const ids = new Set([...text.matchAll(/^\s*\*\s*@(?:pos|label|ground)\s+(\S+)/gm)].map((m) => m[1].toLowerCase()));
+  return new Set(state.components.filter((c) => ids.has(c.id.toLowerCase())).map((c) => c.id));
+};
 /** A wire keeps a grid step away from the pins it does not end at: the routes that pass over one are redone (wire-clearance.js). */
 function clearPins(reg, r, text, reorient = false) {
   if (!r.state || /^\s*\*\s*@wire\b/m.test(text)) return r;   // wires stored in the text are the user's drawing: left as they are
@@ -1055,9 +1062,12 @@ function clearPins(reg, r, text, reorient = false) {
         next.overlaps.length<=branch.overlaps.length && next.strayDots.length<=branch.strayDots.length &&
         (hardKey(after)[0]<hardKey(before)[0] || next.touches.length<branch.touches.length)) cleared=trial;
   }
-  if (reorient) cleared = reorientRepair(cleared, reg, {bodyOf}).state;
+  if (reorient) cleared = reorientRepair(cleared, reg, {bodyOf, fixedComponents: recordedIds(cleared, text)}).state;
   // the routes that were redone may again share the stretch next to a pin with another wire of the net: the branch point goes where they part
-  if (branchReport(cleared, reg).overlaps.length) cleared = splitSharedRuns(cleared, reg).state;
+  if (branchReport(cleared, reg).overlaps.length) {
+    const split = splitSharedRuns(cleared, reg).state;
+    if (pinPartition(split, reg) === pinPartition(cleared, reg)) cleared = split;
+  }
   const out = {...r, state: cleared};
   AUTO_PLACED.set(out, AUTO_PLACED.get(r) ?? 0);
   return out;

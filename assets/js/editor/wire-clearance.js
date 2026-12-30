@@ -76,9 +76,9 @@ export const hardCount = (r) => r.throughBody.length + r.pinsOnWire.length + r.o
  * reorientRepair(state, registry, {bodyOf, grid}) -> {state, turned}: when a criterion is still broken after the wires were rerouted, the components
  * whose wires break it are mirrored / flipped / turned 180 degrees about their pivot (the pin order of a gate decides whether the wire of one pin has
  * to cross the lead of the next one), the wires of the component are routed again, and the change is kept only if the hard count falls (ties: the
- * quality score). Bodies may not overlap and the pins stay on the grid.
+ * quality score). `fixedComponents`: ids that keep their place and orientation (recorded by the user). Bodies may not overlap and the pins stay on the grid.
  */
-export function reorientRepair(state, registry, {bodyOf, grid = 10, rounds = 6, onlyComponents = null, acceptCandidate = null} = {}) {
+export function reorientRepair(state, registry, {bodyOf, grid = 10, rounds = 6, onlyComponents = null, fixedComponents = null, acceptCandidate = null} = {}) {
   let st = JSON.parse(JSON.stringify(state)), turned = 0;
   const report = (x) => analyzeWires(x, registry, {bodyOf});
   const key = (r) => [onlyComponents ? r.throughBody.filter(x=>onlyComponents.has(x.component)).length : hardCount(r), wireQualityScore(r)];
@@ -93,7 +93,7 @@ export function reorientRepair(state, registry, {bodyOf, grid = 10, rounds = 6, 
     if(onlyComponents)for(const x of r0.throughBody)comps.add(x.component);
     let progress = false;
     for (const id of comps) {
-      if(onlyComponents&&!onlyComponents.has(id))continue;
+      if(onlyComponents&&!onlyComponents.has(id)||fixedComponents?.has(id))continue;
       const c = st.components.find((x) => x.id === id);
       if (!c) continue;
       const desc = registry.getType(c.type);

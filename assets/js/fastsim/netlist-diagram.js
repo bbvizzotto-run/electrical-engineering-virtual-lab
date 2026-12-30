@@ -121,7 +121,7 @@ export function documentFromWiring(netlistComps, layout, wiring, registry, regio
 /**
  * Diagram for the netlist of `model` ({netlist, layout?, wiring?}) with the submodel library `subs`.
  * @param {{model:object, previous?:object|null, subs?:object, router?:'grid'|'pair', overrides?:object}} a
- * @returns {{diagram:object, stats:object, warnings:string[]}}  throws if the connectivity cannot be reproduced
+ * @returns {{diagram:object, stats:object, warnings:string[], diagnostics:{code:string, severity:string, params:object}[]}}  throws if the connectivity cannot be reproduced
  */
 export function buildDiagram(args) {
   const { model, previous = null, subs = {} } = args, registry = createFastSimRegistry(subs);
@@ -181,5 +181,5 @@ function layoutNetlist({ model, previous = null, router = 'grid', orient = true,
     const at = (c) => order.get(c.id) ?? Infinity;
     r.document.components = r.document.components.map((c, i) => [c, i]).sort((a, b) => (at(a[0]) - at(b[0])) || (a[1] - b[1])).map(([c]) => c);
   }
-  return { diagram: r.document, stats: r.stats, warnings: [...r.warnings, ...extra] };
+  return { diagram: r.document, stats: r.stats, warnings: [...r.warnings, ...extra], diagnostics: r.diagnostics };
 }
