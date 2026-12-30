@@ -167,7 +167,10 @@ Sem correção automática: o aluno escreve, pede a resposta comentada e compara
 **[Proposta, L11m]** A resposta comentada permanece e será possível definir uma rubrica
 estruturada opcional (critérios, máximos/pesos, níveis e descritores), com pontuação por
 critério, autoavaliação, correção humana ou sugestão por IA revisada pelo professor.
-A rubrica não está implementada e não altera a dissertativa atual. Reutilizar o núcleo
+A rubrica não está implementada e não altera a dissertativa atual. A primeira versão
+(L11m.0) será uma lista simples de critérios e pontos, com revisão manual; níveis avançados
+ficam para depois. Projetos iniciais (L11n.0) serão aulas normais com várias atividades
+avaliáveis, sem gerenciador de projetos próprio. Reutilizar o núcleo
 comum de scoring, com estado pendente distinto de zero. A mesma rubrica poderá avaliar
 etapas de projetos e critérios globais (L11n), sem duplicar notas. Ver [plano, seção 7.6.9](EEVL-LECTURE-PLAN.md#769-rubricas-e-projetos-multietapas-proposta-de-30122026).
 
