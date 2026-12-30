@@ -799,7 +799,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
 
     const saved = stored(id);
     if (saved && saved.hash === version && Number.isInteger(saved.seed) && Number.isInteger(saved.tries) && saved.tries >= 0) {
-      state = { seed: saved.seed, tries: saved.tries, answer: saved.answer ?? null, seen: saved.seen ?? null, checked: saved.checked === true, done: saved.done === true };
+      state = { seed: saved.seed, tries: saved.tries, answer: saved.answer ?? null, seen: saved.seen ?? (saved.checked === true ? digest(JSON.stringify(saved.answer ?? null)) : null), checked: saved.checked === true, done: saved.done === true };
     }
     else keepSeed();
     arrange();

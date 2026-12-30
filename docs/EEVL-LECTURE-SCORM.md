@@ -40,7 +40,7 @@ Dois arquivos, `imsmanifest.xml` e `index.html`. A página é a mesma que o edit
 - **Armazenamento.** As questões recebem outro, no lugar do `localStorage`. No Moodle, todos os alunos do mesmo computador dividem o mesmo `localStorage`, e um veria as respostas do outro.
 - **Nota.** Vem do evento `eevl-lecture-result`. A sessão não confere nada.
 - **Slide.** O motor lança `eevl-lecture-slide` no `main` a cada troca, com `{ id, index, count }`. Vai para `cmi.core.lesson_location` quando o aluno sai.
-- **Notas e respostas** ficam em `cmi.suspend_data`, numa forma curta: 50 questões numéricas couberam em 4.096 caracteres, o limite do SCORM 1.2.
+- **Respostas e notas** ficam em `cmi.suspend_data`, numa forma curta: 40 questões numéricas respondidas couberam em 4.096 caracteres, o limite do SCORM 1.2.
 - **Questões**, em `cmi.interactions`: identificador, tipo, peso e resultado. Um LMS sem esse recurso não impede o registro da nota.
 
 **De quem é o que ficou na aba.** O SCORM 1.2 não diz à aula qual é a atividade nem a tentativa. Por isso a sessão dá um nome a cada tentativa e o registra no Moodle ao abrir, antes de qualquer resposta. O que ficou na aba, em `sessionStorage`, só é usado quando o Moodle devolve o mesmo nome. Se o nome não chegou a ser registrado, nada fica na aba, e o aviso diz para não sair da aula. Sem `cmi.core.student_id`, também não.
@@ -57,8 +57,11 @@ Dois arquivos, `imsmanifest.xml` e `index.html`. A página é a mesma que o edit
 ## Limites
 
 - O que fica na aba some quando ela é fechada. Se a conexão cai antes de o Moodle registrar a abertura, as respostas só existem na página aberta.
+- Num navegador que bloqueia o armazenamento, a nota é registrada, e nada fica na aba: se o Moodle não responder, o aviso diz para não sair da aula.
+- **A confirmação não é uma prova.** "Registrado" quer dizer que o Moodle aceitou o pedido naquele momento. A nota que vale é a do livro de notas.
 - A dissertativa não entra na nota, e o texto não chega ao professor.
 - Aplicativos e simulações que abrem do site do EEVL precisam de internet, e o que o aluno faz neles não é registrado.
+- **Ainda necessário:** a UFSM validou o protótipo anterior, e não este pacote. Antes de usar com uma turma, repita o passo 3 no Moodle da instituição, também com um celular.
 - **Não testado:** Moodle da UFSM com este pacote, outras versões do Moodle, outros LMS, aplicativo do Moodle, celular, Firefox, Safari e a troca do arquivo numa atividade que já tem tentativas.
 
 ## Mensagens no console

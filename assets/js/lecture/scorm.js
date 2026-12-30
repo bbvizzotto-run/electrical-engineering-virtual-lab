@@ -102,10 +102,10 @@ export function lectureScorm(window) {
   const object = value => !!value && typeof value === 'object' && !Array.isArray(value);
   /**
    * What the questions keep, as short as it can be: SCORM 1.2 has room for 4096 characters. One line for each question, [its id, version, answer, grade].
-   * One that was only opened, or started again, has no answer: only the seed, for the values that it has.
+   * What a checked answer had checked is itself: question-view.js finds it again. One that was only opened, or started again, has no answer: only the seed, for the values that it has.
    */
   const pack = entries => Object.entries(entries).filter(([, entry]) => object(entry)).map(([id, { hash, seed, tries, answer, seen, checked, done, grade }]) => [
-    id, hash, tries || answer !== null || done ? [seed, tries, answer, (checked ? 1 : 0) + (done ? 2 : 0), ...(seen ? [seen] : [])] : [seed],
+    id, hash, tries || answer !== null || done ? [seed, tries, answer, (checked ? 1 : 0) + (done ? 2 : 0), ...(seen && !checked ? [seen] : [])] : [seed],
     object(grade) ? [grade.best, grade.errors, (grade.tried ? 1 : 0) + (grade.closed ? 2 : 0)] : null,
   ]);
   const unpack = lines => Object.fromEntries(lines.map(([id, hash, [seed, tries = 0, answer = null, state = 0, seen = null], grade]) => [id, {

@@ -7,7 +7,7 @@ import { buildLecturePage } from '../assets/js/lecture/page.js';
 import { createLectureScore } from '../assets/js/lecture/question-score.js';
 import { lectureScorm, lectureScormManifest, lectureScormZip } from '../assets/js/lecture/scorm.js';
 
-const LESSON = 'ab'.repeat(16), ANSWERS = `eevl-lecture-answers/1/${LESSON}`, GRADES = `eevl-lecture-grades/1/${LESSON}`;
+const LESSON = 'ab'.repeat(16), ANSWERS = `eevl-lecture-answers/1/${LESSON}`;
 const score = createLectureScore();
 const settle = async () => { for (let turn = 0; turn < 20; turn++) await new Promise(done => { setImmediate(done); }); };
 
@@ -36,7 +36,7 @@ function lms(values, tab, { opens = () => 'true', refuses = () => false, room = 
 }
 
 /** Opens the lesson. `api` is null out of an LMS. `questions`: [[id, weight]]. It does what the engine and the questions do: keeps, and says the result. */
-async function enter(tab, api, { path = '/pluginfile.php/31/mod_scorm/content/1/index.html', framed = !!api, lang = 'pt-BR', questions = [['a', 1], ['b', 1]], slides = ['s1', 's2', 's3'] } = {}) {
+async function enter(tab, api, { path = '/pluginfile.php/31/mod_scorm/content/1/index.html', framed = !!api, blocked = null, lang = 'pt-BR', questions = [['a', 1], ['b', 1]], slides = ['s1', 's2', 's3'] } = {}) {
   const made = [], timers = new Map(), listeners = {}, told = {};
   let count = 0;
   const element = () => ({ dataset: {}, hidden: false, textContent: '', classList: { add() {}, remove() {} }, setAttribute() {}, append() {}, addEventListener() {} });
@@ -49,13 +49,16 @@ async function enter(tab, api, { path = '/pluginfile.php/31/mod_scorm/content/1/
     setTimeout: (run, time) => { count += 1; timers.set(count, { run, time }); if (!time) { const own = count; setImmediate(() => { if (timers.delete(own)) run(); }); } return count; },
     clearTimeout: id => timers.delete(id), addEventListener: (type, listener) => { listeners[type] = listener; },
   };
+  if (blocked) for (const name of ['sessionStorage', ...(blocked.get ? ['localStorage'] : [])]) Object.defineProperty(window, name, { configurable: true, ...blocked });
   const above = { API: undefined, navigator: { sendBeacon: () => true }, AbortController, fetch: (...args) => (tab.head ? tab.head(...args) : tab.online ? Promise.resolve({ ok: true, redirected: false }) : Promise.reject(new Error('offline'))) };
   if (api) above.API = { ...api, LMSCommit: empty => api.LMSCommit(empty, above) };
   above.parent = above;
   window.parent = framed ? above : window;
   const session = lectureScorm(window), storage = session.storage ?? window.localStorage;
-  const all = name => JSON.parse(storage.getItem(name) ?? '{}');
-  const result = () => score.total(questions.map(([id, weight]) => ({ id, type: 'truefalse', weight, record: score.read(all(GRADES)[id], 'v') })));
+  const all = () => JSON.parse(storage.getItem(ANSWERS) ?? '{}');
+  const record = id => score.read({ ...all()[id]?.grade, hash: 'v' }, 'v');
+  const put = (id, entry, { hash: _hash, ...grade } = record(id)) => storage.setItem(ANSWERS, JSON.stringify({ ...all(), [id]: { hash: 'v', seed: 1, tries: 0, answer: null, seen: null, checked: false, done: false, ...entry, ...(grade.tried ? { grade } : {}) } }));
+  const result = () => score.total(questions.map(([id, weight]) => ({ id, type: 'truefalse', weight, record: record(id) })));
   const tell = () => told['eevl-lecture-result']?.({ detail: result() });
   const slide = index => told['eevl-lecture-slide']?.({ detail: { id: slides[index], index, count: slides.length } });
   slide(Math.max(0, slides.indexOf(window.location.hash.slice(1))));
@@ -63,15 +66,14 @@ async function enter(tab, api, { path = '/pluginfile.php/31/mod_scorm/content/1/
   await settle();
   const [notice, words] = made;
   return {
-    session, window, notice: () => [notice.dataset.scormNotice, words.textContent], answers: () => all(ANSWERS), grades: () => all(GRADES), result,
-    async type(id, answer) { storage.setItem(ANSWERS, JSON.stringify({ ...all(ANSWERS), [id]: { hash: 'v', seed: 1, tries: 0, answer, checked: false, done: false } })); await settle(); },
+    session, window, notice: () => [notice.dataset.scormNotice, words.textContent], answers: () => Object.fromEntries(Object.entries(all()).filter(([, { answer }]) => answer !== null)), grades: () => Object.fromEntries(Object.entries(all()).map(([id, { grade }]) => [id, grade])), entries: all, result,
+    async type(id, answer) { put(id, { answer }); await settle(); },
     async check(id, right, answer = right) {
-      storage.setItem(ANSWERS, JSON.stringify({ ...all(ANSWERS), [id]: { hash: 'v', seed: 1, tries: 1, answer, checked: true, done: right } }));
-      storage.setItem(GRADES, JSON.stringify({ ...all(GRADES), [id]: score.check(score.read(all(GRADES)[id], 'v'), { state: right ? 'correct' : 'incorrect', grade: right ? 100 : 0 }, 0, right) }));
+      put(id, { tries: 1, answer, seen: 'z', checked: true, done: right }, score.check(record(id), { state: right ? 'correct' : 'incorrect', grade: right ? 100 : 0 }));
       tell();
       await settle();
     },
-    async restart(id) { const { [id]: _gone, ...rest } = all(ANSWERS); if (Object.keys(rest).length) storage.setItem(ANSWERS, JSON.stringify(rest)); else storage.removeItem(ANSWERS); await settle(); },
+    async restart(id) { put(id, {}); await settle(); },
     async slide(index) { slide(index); await settle(); },
     /** The timers of up to `limit` ms. */
     async pass(limit) { for (const [id, { run, time }] of [...timers]) if (time <= limit && timers.delete(id)) run(); await settle(); },
@@ -89,10 +91,12 @@ test('a nota chega ao registro, e a tentativa continua ao reabrir', async () => 
   await page.check('a', true);
   assert.deepEqual([page.notice(), server[RAW]], [['saved', 'Registrado no Moodle: nota 50 de 100 (1 de 2 questões).'], '50']);
   assert.deepEqual(['id', 'type', 'weighting', 'result'].map(name => server[`cmi.interactions.0.${name}`]), ['a', 'true-false', '1', 'correct']);
-  const [answers, grades] = [page.answers(), page.grades()];
+  await page.type('b', 'só escrita');
+  await page.pass(1500);
+  const entries = page.entries();
   await page.leave();
   page = await enter(tab, lms(server, tab));
-  assert.deepEqual([page.answers(), page.grades(), waits(tab)], [answers, grades, 0]);
+  assert.deepEqual([page.entries(), waits(tab)], [{ ...entries, a: { ...entries.a, seen: null } }, 0]);
   assert.match(page.notice()[1], /Nota até agora: 50 de 100/);
   await page.check('b', true);
   assert.deepEqual([server[RAW], server[STATUS], server['cmi.core.exit']], ['100', 'completed', '']);
@@ -143,12 +147,16 @@ test('sem o nome da tentativa no Moodle nada fica na aba, e a aula avisa', async
   assert.deepEqual([page.answers(), second[RAW]], [{}, undefined]);
 });
 
-test('cabem dezenas de questões em 4.096 caracteres', async () => {
-  const tab = browser(), server = attempt(), questions = Array.from({ length: 50 }, (_, index) => [`questao-${index + 1}`, 1]);
-  const page = await enter(tab, lms(server, tab), { questions });
-  for (const [id] of questions) await page.check(id, true, { text: '1591,5', unit: 'Hz' });
-  assert.ok(server[DATA].length <= 4096, String(server[DATA].length));
-  assert.deepEqual([server[RAW], page.notice()[0]], ['100', 'saved']);
+test('cabem 40 questões em 4.096 caracteres', async () => {
+  // As the page writes them: versions, seeds and digests of the size that they have.
+  const entry = index => ({ hash: 'ivp8y24xo8', seed: 3668840452, tries: 2, answer: { text: `1591,${index}`, unit: 'Hz' }, seen: '26nmu0cy4pg', checked: true, done: true, grade: { best: 100, errors: 1, tried: true, closed: true } });
+  const tab = browser(), server = attempt(), entries = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`questao-${index + 1}`, entry(index)]));
+  let page = await enter(tab, lms(server, tab));
+  page.session.storage.setItem(ANSWERS, JSON.stringify(entries));
+  await page.pass(1500);
+  assert.ok(server[DATA].length <= 4096 && !server[DATA].includes('"cut"'), String(server[DATA].length));
+  page = await enter(tab, lms(server, tab));
+  assert.deepEqual(page.entries()['questao-40'], { ...entry(39), seen: null });
 });
 
 test('quando não cabe, saem só as respostas mais longas; as notas vão todas, e o resto fica na aba', async () => {
@@ -200,6 +208,29 @@ test('no Moodle sem sessão, nada é lido nem gravado no armazenamento comum', a
   tab.localStorage.setItem(ANSWERS, old);
   const page = await enter(tab, null, { path: '/aula.html' });
   assert.deepEqual([page.notice()[0], page.session.storage, page.answers().a.answer], ['outside', null, true]);
+});
+
+test('armazenamento bloqueado: a sessão e a nota continuam, e a aula diz que não há como recuperar', async () => {
+  const denied = () => { throw new DOMException('The operation is insecure.', 'SecurityError'); };
+  // The property itself, no storage at all, and only the methods.
+  for (const blocked of [{ get: denied }, { value: undefined }, { value: null }, { value: { getItem: denied, setItem: denied, removeItem: denied } }]) {
+    const tab = browser(), server = attempt();
+    let page = await enter(tab, lms(server, tab), { blocked });
+    assert.equal(page.notice()[0], 'ready');
+    await page.check('a', true);
+    assert.deepEqual([page.notice()[0], server[RAW]], ['saved', '50']);
+    tab.online = false;
+    await page.check('b', true);
+    assert.equal(page.notice()[0], 'failed');
+    assert.match(page.notice()[1], /Não saia da aula: suas respostas só estão nesta página/);
+    await page.leave();
+    tab.online = true;
+    page = await enter(tab, lms(server, tab), { blocked });
+    assert.deepEqual(Object.keys(page.answers()), ['a']);
+    page = await enter(tab, lms(attempt(), tab, { opens: () => 'false' }), { blocked });
+    await page.check('b', true);
+    assert.deepEqual([page.notice()[0], Object.keys(page.answers())], ['closed', ['b']]);
+  }
 });
 
 test('sem identificação do aluno a nota é registrada, e nada fica na aba', async () => {

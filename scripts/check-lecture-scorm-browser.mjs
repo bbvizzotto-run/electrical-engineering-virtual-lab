@@ -110,6 +110,18 @@ try {
   await until('saved', 'nota 75 de 100');
   console.log('OK: uma falha é dita, com o que fazer, e Tentar de novo registra.');
 
+  // What was checked last is still known after another opening: changed, and then as it was, it is not another mistake.
+  await enter('?attempt=3');
+  const choose = async at => { await inside(`(document.querySelectorAll('#escolha input')[${at}].click(), 1)`); };
+  await choose(1); await press('escolha', 'Conferir');
+  await until('saved', 'nota 0 de 100');
+  await enter('?attempt=3');
+  await choose(0); await choose(1); await press('escolha', 'Conferir');
+  assert.equal(await inside("document.querySelector('#escolha .question-message').textContent"), 'Errado.');
+  await choose(0); await press('escolha', 'Conferir');
+  await until('saved', 'nota 37,5 de 100');
+  console.log('OK: a mesma resposta não conta duas vezes, também depois de reabrir.');
+
   // Without a session, with what another student left there.
   await ev(`(localStorage.setItem(${JSON.stringify(KEY)}, '{"escolha":{}}'), 1)`);
   await enter('?closed');
