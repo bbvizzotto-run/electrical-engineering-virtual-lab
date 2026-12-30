@@ -252,17 +252,30 @@ test('gearboxes: three shafts and a closed ring are drawn, with corners only in 
   assert.ok(f.bends > 0); assert.deepEqual(f.errors, []);
 });
 
-test('a net name that the drawing does not show is reported (it comes back with an automatic name); the connections are the same', () => {
+test('a net named by the user keeps its name: a label shows it, even on a short net drawn with wires, and the connections are the same', () => {
   const part = (id, type, ports) => ({ id, type, params: {}, ports });
   for (const extra of [[], [part('R2', 'resistor', { p: 'BUS_USER', n: '0' })]]) {
     const netlist = { components: [part('V1', 'vdc', { p: 'BUS_USER', n: '0' }), part('R1', 'resistor', { p: 'BUS_USER', n: '0' }), ...extra, part('GND1', 'ground', { p: '0' })] };
     const layout = { V1: { x: 0, y: 0, rotation: 90 }, R1: { x: 100, y: 0, rotation: 90 }, ...(extra.length ? { R2: { x: 200, y: 0, rotation: 90 } } : {}) };
     const r = buildDiagram({ model: { netlist, layout } }), reg = createFastSimRegistry({}), back = toNetlist({ diagram: r.diagram }, reg);
     assert.ok(sameTopology(back, toNetlist({ netlist }, reg)));
-    const kept = back.components.some((c) => Object.values(c.ports).includes('BUS_USER')), notice = r.diagnostics.find((d) => d.code === 'net-names-lost');
-    assert.equal(!!notice, !kept, 'reported exactly when the name is not in the netlist read back');
-    if (notice) assert.deepEqual(notice.params, { names: 'BUS_USER', count: 1 });
+    const { state } = fromJSON(r.diagram, reg);
+    assert.ok(computeNets(state, reg).some((n) => n.labels.some((l) => l.name === 'BUS_USER')), 'a label with the name');
+    assert.equal(r.diagnostics.find((d) => d.code === 'net-names-lost'), undefined);
+    assert.equal(r.stats.namesLost, 0);
+    assert.equal(r.stats.nameLabels, 1);
   }
+});
+
+test('buck-live keeps the net names vin and vo (the names of the interface with the widgets) without spending the label budget of the connections', () => {
+  const { model } = parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring;
+  const r = buildDiagram({ model, subs: model.submodels ?? {} });
+  assert.equal(r.diagnostics.find((d) => d.code === 'net-names-lost'), undefined);
+  const names = new Set(r.diagram.components.filter((c) => c.type === 'label').map((c) => c.params.name));
+  for (const name of ['vin', 'vo']) assert.ok(names.has(name), name);
+  assert.ok(r.stats.labelsAdded <= 12);
+  assert.equal(r.stats.crossings, 0);
 });
 
 test('the same netlist always gives the same drawing, byte by byte, within the search budget', () => {

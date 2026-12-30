@@ -1261,6 +1261,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     }
     return tryLabelNet(n,maxWireCost,n.pins.map(p=>[p]),singletons);
   }
+  const labelledNames = new Set();   // names of the nets that have a label of the drawing
   function tryLabelNet(n, maxWireCost, groups, strict = false, given = null) {
     const hybrid = groups.some(g => g.length > 1);
     const name = given ?? labelName(n), reserved = given !== null || namedNets.has(name);
@@ -1304,6 +1305,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       if (ok) for (const pl of plans) newHelpers.push(pl.h);
     } else for (const pl of plans) commitStub(pl);
     stats.labelsAdded += plans.length;
+    labelledNames.add(n.name);
     if (hybrid) stats.hybridNets = (stats.hybridNets ?? 0) + 1;
     (stats.labelsAddedByClass ??= {})[labelKind(n)] = (stats.labelsAddedByClass?.[labelKind(n)] ?? 0) + plans.length;
     stats.labelCost = (stats.labelCost ?? 0) + labelCost(labelKind(n), plans.length, 0);
@@ -1326,9 +1328,11 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     for (const p of n.pins) if (!isTie(p.comp)) join(nearest(p, taps), p.ref);
     return [...used.values()].filter((g) => g.length > 1);
   }
+  const nameKept = [];   // nets named by the user and drawn with wires: they get one small label with their name afterwards (see below)
   for (const {n, span} of work) {
     stats.netsRouted++;
     const cap = labelCapable(n);
+    if (!options.pieces && !isNamed(n) && n.pins.length > 1 && !n.reference && !AUTO_NET_NAME.test(n.name)) nameKept.push(n);
     if (isNamed(n) && cap) { if (labelNet(n)) continue; warnings.push(`rede ${n.name}: sem espaço para os rótulos com o nome da rede`); }
     if (n.pins.length < 2) continue;
     // A shared heatsink across a bridge collects several thermal terminals in the
@@ -1356,6 +1360,19 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       warnings.push(`rede ${n.name}: sem rota livre; fios ortogonais simples (podem cruzar símbolos)`);
     }
     pairWires(refs, netClass(n));
+  }
+
+  // A name chosen by the user (vin, vo) lives only in a label: a net drawn with wires alone gets an automatic name when the text is written again.
+  // Such a net gets one label on one of its pins, whatever its span. It is a label of the interface of the drawing, not of the connectivity,
+  // so it is counted in `stats.nameLabels` and not in `stats.labelsAdded` (the budget of labels that replace wires).
+  for (const n of nameKept) {
+    if (n.pins.some((p) => isLabelType(p.comp.type) || p.port.domain === 'mechanical' || p.comp.type === 'port') || labelledNames.has(n.name)) continue;   // never a label on a shaft, nor on a net whose name a port block already carries
+    // a pin of a submodel instance comes last: its port may be switched off (`when`) and the label would go with it
+    for (const pin of [...n.pins].sort((x, y) => String(x.comp.type).startsWith('sub.') - String(y.comp.type).startsWith('sub.'))) {
+      if (pin.port.kind !== 'electrical' || !labels.phys.get(pin.port.domain) || isTie(pin.comp)) continue;
+      const before = stats.labelsAdded;
+      if (tryLabelNet({...n, pins: [pin]}, Infinity, [[pin]])) { const k = stats.labelsAdded - before; stats.labelsAdded -= k; stats.nameLabels = (stats.nameLabels ?? 0) + k; labelledNames.add(n.name); break; }
+    }
   }
 
   /* ---------- 7. assemble ---------- */
