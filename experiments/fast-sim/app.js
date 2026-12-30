@@ -1900,7 +1900,7 @@ function reportLayout(v) {
 /** An edit made by hand on the Canvas keeps the rules of the domains (docs/VISUAL-EDITOR.md): the wires it leaves against a rule are routed again, or it is taken back. */
 function settleEdit({before, after, kind}) {
   let r;
-  try { r = settleDiagram({registry, before, after, only: kind === 'wire' ? ['forbidden-crossing'] : null}); }
+  try { r = settleDiagram({registry, before, after, reshaped: kind === 'wire'}); }
   catch (e) { console.error('settle', e); return null; }
   if (r.status === 'kept') return null;
   if (r.status === 'rerouted') return {state: fromJSON(r.document, registry).state, message: tr('layout.rerouted')};

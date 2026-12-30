@@ -445,7 +445,7 @@ export class LayoutError extends Error {
 /** True for a component that turns the direction of a shaft (descriptor flag `gear`, a gearbox): only the shafts that reach one may have corners. */
 const isGear = (registry, c) => registry.getType(c.type).gear === true;
 /**
- * Hard constraints of the wires in `newIds` that the drawing breaks: [{code: 'shaft-bent'|'forbidden-crossing', wires, classes}].
+ * Hard constraints of the wires in `newIds` that the drawing breaks: [{code: 'shaft-bent'|'forbidden-crossing', wires, classes, at?: {x, y}, where two wires meet}].
  * A shaft (mechanical net) is one straight line. Only a net that reaches a gearbox may have corners; it is still a shaft, and nothing may cross it.
  */
 export function domainViolations(state, registry, newIds = new Set(state.wires.map(w => w.id))) {
@@ -473,9 +473,16 @@ export function domainViolations(state, registry, newIds = new Set(state.wires.m
     if (Number.isFinite(crossingCost(a.k,b.k))) continue;
     const side=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
     if (a.x0<=b.x1 && b.x0<=a.x1 && a.y0<=b.y1 && b.y0<=a.y1 &&
-      side(a.a,a.b,b.a)*side(a.a,a.b,b.b)<=0 && side(b.a,b.b,a.a)*side(b.a,b.b,a.b)<=0) out.push({code: own ? 'shaft-bent' : 'forbidden-crossing', wires: [a.id,b.id], classes: [a.k,b.k]});
+      side(a.a,a.b,b.a)*side(a.a,a.b,b.b)<=0 && side(b.a,b.b,a.a)*side(b.a,b.b,a.b)<=0) out.push({code: own ? 'shaft-bent' : 'forbidden-crossing', wires: [a.id,b.id], classes: [a.k,b.k], at: meetingPoint(a,b)});
   }
   return out;
+}
+/** Where two segments that touch meet; for two that run one over the other, the start of the common stretch. */
+function meetingPoint({a, b, ...s}, {a: c, b: d, ...t}) {
+  const ux = b.x - a.x, uy = b.y - a.y, vx = d.x - c.x, vy = d.y - c.y, den = ux * vy - uy * vx;
+  if (!den) return {x: Math.max(s.x0, t.x0), y: Math.max(s.y0, t.y0)};
+  const k = ((c.x - a.x) * vy - (c.y - a.y) * vx) / den;
+  return {x: Math.round(a.x + k * ux), y: Math.round(a.y + k * uy)};
 }
 /** Throws LayoutError 'domain-geometry' when a new wire breaks a hard constraint (see `domainViolations`). */
 export function assertDomainGeometry(state, registry, newIds) {
@@ -485,7 +492,7 @@ export function assertDomainGeometry(state, registry, newIds) {
 /**
  * The hard constraints a drawing breaks, each with a `key` that does not depend on the ids of the wires (the kind of the violation and the pins of
  * the nets), the components on those nets and the wires. Two drawings of one circuit are compared by it: what a drawing already had is told apart
- * from what a change would add.
+ * from what a change would add. A crossing at a corner or at a junction, met by several segments, is one crossing.
  */
 export function drawingViolations(state, registry) {
   const list = domainViolations(state, registry);
@@ -495,10 +502,24 @@ export function drawingViolations(state, registry) {
     const pins = n.ports.filter(p => !registry.getType(byId.get(p.componentId).type).netLabel);
     for (const id of n.wires) of.set(id, {key: pins.map(p => refOf(p.componentId, p.portId)).sort().join(' '), components: pins.map(p => p.componentId)});
   }
+  const seen = new Set();
   return list.map(v => {
     const nets = v.wires.map(id => of.get(id)).filter(Boolean);
     return {...v, nets: nets.map(n => n.key.split(' ').slice(0, 3).join('–')), key: `${v.code}: ${[...new Set(nets.map(n => n.key))].sort().join(' x ')}`, components: [...new Set(nets.flatMap(n => n.components))]};
-  });
+  }).filter(v => { if (v.code !== 'forbidden-crossing') return true; const k = `${v.key} @${v.at.x},${v.at.y}`; if (seen.has(k)) return false; seen.add(k); return true; });
+}
+/**
+ * The violations of `now` that `before` did not have (lists of `drawingViolations`). Two nets that already crossed may go on crossing, there or
+ * elsewhere, but not more times: each old crossing accounts for one. A shaft that was already bent may stay bent.
+ */
+export function newViolations(before, now) {
+  const same = (a, b) => a.code === b.code && (a.key === b.key || a.wires.join(' ') === b.wires.join(' ')), used = new Set(), left = new Set(now);
+  const place = (v) => (v.at ? `${v.at.x},${v.at.y}` : '');
+  for (const exact of [true, false]) for (const v of [...left]) {
+    const old = before.find((o) => same(o, v) && (v.code === 'shaft-bent' || (!used.has(o) && (!exact || place(o) === place(v)))));
+    if (old) { used.add(old); left.delete(v); }
+  }
+  return [...left];
 }
 /** Pairs of components whose body boxes (inflated by `margin`) overlap. */
 export function bodyOverlaps(state, registry, sizeOf, margin = 0) {
@@ -2122,12 +2143,11 @@ const describe = (v) => (v.code === 'shaft-bent' ? v.nets[0] : `${v.nets.join(' 
  * What becomes of a drawing after its components moved (or a wire was drawn): the wires in `reroute`, and the ones that now break a hard constraint
  * that `before` did not break, are routed again. The result is 'rerouted', 'kept' (`after` as it is, which adds no violation) or 'refused' (no valid
  * drawing: `document` is null and the last valid one, `before`, is to be kept), with the errors to show. What `before` already broke is never refused.
- * `only`: kinds of violation to look at.
+ * `reshaped`: the edit was made on the wires themselves; a shaft that it bends goes back to what it was, instead of being routed again.
  */
-export function settleDrawing({registry, before, beforeRegistry = registry, after, reroute = [], options = {}, only = null}) {
-  const keys = (v) => [v.key, `${v.code} ${v.wires.join(' ')}`];
-  const known = new Set(before ? drawingViolations(fromJSON(before, beforeRegistry).state, beforeRegistry).flatMap(keys) : []);
-  const fresh = (document) => drawingViolations(fromJSON(document, registry).state, registry).filter((v) => (!only || only.includes(v.code)) && !keys(v).some((k) => known.has(k)));
+export function settleDrawing({registry, before, beforeRegistry = registry, after, reroute = [], options = {}, reshaped = false}) {
+  const known = before ? drawingViolations(fromJSON(before, beforeRegistry).state, beforeRegistry) : [];
+  const fresh = (document) => newViolations(known, drawingViolations(fromJSON(document, registry).state, registry));
   // of the two wires of a new crossing, the one that the edit changed is routed again; the other only if there is no other way (autoLayout)
   const lines = (document, reg) => { const {state} = fromJSON(document, reg); return new Map(state.wires.map((w) => [w.id, JSON.stringify([endpointPosition(state, reg, w.from), ...w.vertices, endpointPosition(state, reg, w.to)].map((p) => [p.x, p.y]))])); };
   const bad = fresh(after), was = bad.length && before ? lines(before, beforeRegistry) : new Map(), now = bad.length ? lines(after, registry) : new Map();
@@ -2136,7 +2156,7 @@ export function settleDrawing({registry, before, beforeRegistry = registry, afte
   if (!wires.length) return {status: 'kept', document: after, diagnostics: []};
   const {state} = fromJSON(after, registry), aligned = (id) => { const w = state.wires.find((x) => x.id === id), a = endpointPosition(state, registry, w.from), b = endpointPosition(state, registry, w.to); return a.x === b.x || a.y === b.y; };
   const refused = () => ({status: 'refused', document: null, diagnostics: refusalOf(bad)});
-  if (bad.some((v) => v.code === 'shaft-bent' && !v.wires.every(aligned))) return refused();   // no route makes that shaft straight
+  if (bad.some((v) => v.code === 'shaft-bent' && (reshaped || !v.wires.every(aligned)))) return refused();   // no route makes that shaft straight
   const r = rerouteWires({registry, document: after, wires, options});
   if (r.document && !fresh(r.document).length) return {status: 'rerouted', document: r.document, diagnostics: r.diagnostics};
   return bad.length ? refused() : {status: 'kept', document: after, diagnostics: []};

@@ -524,7 +524,7 @@ A escolha entre candidatos compara, nesta ordem, o que faz ler outro circuito (e
 
 Só falhas de um desenho (`LayoutError`: `domain-geometry`, `connectivity`, `routing`, `placement`, `bundles`) descartam um candidato, no `autoLayout` e nas novas tentativas do adaptador do FastSim (roteador `pair`, pinos convencionais); qualquer outra exceção é repassada. `stats.domainViolations` e `stats.expansions` são preenchidos em todos os caminhos, inclusive com `priority:false`.
 
-**Regras por domínio nas edições.** Valem as mesmas regras ao mudar um desenho, e só o que a mudança traz de novo é recusado: as violações do desenho anterior e do novo são comparadas pelo tipo e pelos pinos das redes (`drawingViolations`).
+**Regras por domínio nas edições.** Valem as mesmas regras ao mudar um desenho, e só o que a mudança traz de novo é recusado: as violações do desenho anterior e do novo são comparadas pelo tipo e pelos pinos das redes (`drawingViolations`, `newViolations`). Duas redes que já se cruzavam podem continuar se cruzando, ali ou em outro ponto, mas não mais vezes; um encontro em vértice ou junção conta uma vez.
 
 | Situação | O que acontece |
 |---|---|
@@ -532,6 +532,7 @@ Só falhas de um desenho (`LayoutError`: `domain-geometry`, `connectivity`, `rou
 | Componente movido pelo texto | os fios dele são traçados de novo e os demais ficam. Se o texto tem a seção `wires`, o traçado novo é escrito nas linhas desses fios (`writeDrawnWires`) |
 | Componente movido, girado ou espelhado no Canvas | os fios acompanham. Ao soltar, se surgir violação nova, só os fios dela são traçados de novo, no mesmo passo de desfazer |
 | Fio desenhado ou remodelado à mão sobre um eixo, ou entre potência e térmico | traçado de novo em volta; sem caminho, a edição é desfeita |
+| Segmento, vértice ou junção de um eixo arrastado para fora da reta | a edição é desfeita; só o eixo ligado a um `gearbox` aceita curvas |
 | Reroteamento impossível | fica o último desenho válido, com o motivo na linha de estado e no console (Canvas) ou na aba Texto e no console (texto). A edição recusada no Canvas não deixa passo de desfazer nem de refazer |
 | Potência com térmico | os rótulos de rede são tentados antes da recusa |
 | Desenho antigo irregular | abre como está, com o aviso `irregular-drawing`; continua editável |
