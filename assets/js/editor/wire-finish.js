@@ -12,7 +12,7 @@
 //  - labels:       classified by name and island: `sameIsland` (a label whose name is also on another label of the SAME island: it adds
 //                  no connection), `remote` (the same name in different islands: the label is what connects them), `named` (the only label with
 //                  that name: it names the net, which is user intent, kept), `ground` (a reference symbol, never touched).
-import {computeNets, componentPorts, labelKey} from './document.js?v=1.1.183';
+import {computeNets, componentPorts, labelKey, endpointPosition} from './document.js?v=1.1.183';
 
 /** The registry as seen by the wires alone: a net label is a pin like any other, so names do not join pieces (same trick as rerouteWires). */
 export const wiresOnly = (registry) => ({__proto__: registry, getType: (t) => { const d = registry.getType(t); return d.netLabel ? {...d, netLabel: undefined} : d; }});
@@ -38,12 +38,29 @@ export function analyzeFinish(state, registry, {isGround = () => false} = {}) {
   const compOf = new Map(state.components.map((c) => [c.id, c]));
   const labelDesc = (c) => registry.getType(c.type).netLabel ? registry.getType(c.type) : null;
   const isLabelRef = (ref) => { const c = compOf.get(ref.split('.')[0]); return !!c && !!labelDesc(c); };
-  // junction degree
+  // junction degree: the wires that end at it, plus the pin that sits on it and that the document joins to it (computeNets: coincidence, domain rules),
+  // so that a junction on a pin is a branch, not a stub or a bend. Nothing is joined by proximity here: the islands are the document's.
   const locked = lockedWires(state, registry), lockedJ = new Set(state.wires.filter((w) => locked.has(w.id)).flatMap((w) => [w.from, w.to]).map((e) => e.junctionId).filter(Boolean));
+  const allIslands = islandsOf(state, registry), islandOfWire = new Map(allIslands.flatMap((i) => i.wires.map((w) => [w, i]))), islandOfJ = new Map(allIslands.flatMap((i) => i.junctions.map((j) => [j, i])));
+  const at = (p) => `${p.x},${p.y}`, pinsAt = new Map();   // island id + point -> a pin of that island sits there
+  for (const isl of allIslands) for (const ref of isl.pins) {
+    const [cid, pid] = ref.split('.'), pos = endpointPosition(state, registry, {componentId: cid, portId: pid});
+    if (pos) pinsAt.set(`${isl.id}|${at(pos)}`, true);
+  }
   const deg = new Map(state.junctions.filter((j) => !lockedJ.has(j.id)).map((j) => [j.id, 0]));
   for (const w of state.wires) for (const e of [w.from, w.to]) if (e.junctionId !== undefined && deg.has(e.junctionId)) deg.set(e.junctionId, deg.get(e.junctionId) + 1);
-  for (const [id, n] of deg) { if (n <= 1) out.freeEnds.push({kind: 'stub', junction: id}); else if (n === 2) out.redundantBends.push({junction: id}); }
-  for (const w of state.wires) for (const side of ['from', 'to']) if (w[side].point) out.freeEnds.push({kind: 'point', wire: w.id, side});
+  const onPin = new Set(state.junctions.filter((j) => pinsAt.has(`${islandOfJ.get(j.id)?.id}|${at(j.position)}`)).map((j) => j.id));
+  for (const [id, wires] of deg) {
+    const n = wires + (onPin.has(id) ? 1 : 0);
+    if (n <= 1) out.freeEnds.push({kind: 'stub', junction: id});
+    else if (wires === 2 && !onPin.has(id)) out.redundantBends.push({junction: id});   // two wires and nothing else: they could be one wire (a junction on a pin cannot be fused)
+  }
+  // a wire end at a free point is free only when no pin or junction of its island sits there (an end that lands on a pin is connected)
+  for (const w of state.wires) for (const side of ['from', 'to']) {
+    if (!w[side].point) continue;
+    const isl = islandOfWire.get(w.id), p = w[side].point;
+    if (!pinsAt.has(`${isl?.id}|${at(p)}`) && !state.junctions.some((j) => at(j.position) === at(p) && islandOfJ.get(j.id) === isl)) out.freeEnds.push({kind: 'point', wire: w.id, side});
+  }
   out.manualWires = [...locked];   // wires of an island with a free end: reported, never changed
   // islands, orphans and labels
   const islands = islandsOf(state, registry), byName = new Map();

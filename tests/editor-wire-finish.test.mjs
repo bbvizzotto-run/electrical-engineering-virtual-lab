@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import {readdirSync} from 'node:fs';
 import {fromJSON, computeNets, createRegistry} from '../assets/js/editor/document.js';
 import {analyzeFinish, finishCounts} from '../assets/js/editor/wire-finish.js';
-import {finishCandidate} from '../assets/js/editor-tools/wire-cleanup.js';
+import {finishCandidate, labelClasses} from '../assets/js/editor-tools/wire-cleanup.js';
+import {LEGIBILITY} from '../assets/js/editor/auto-layout.js';
 import {settleDiagram} from '../assets/js/fastsim/netlist-diagram.js';
 import {mergeTextIntoModel} from '../assets/js/fastsim/text-model.js';
 import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';
@@ -208,14 +209,33 @@ test('the guard looks at the real nets: a route that joins the wrong pins is ref
   assert.equal(run(d, {settle: moves}).applied.length, 1);
 });
 
-test('a label is priced by the class of its net, as the router does (power 120, thermal 100, signal 80), and branch defects count as hard', async () => {
-  const {LEGIBILITY} = await import('../assets/js/editor/auto-layout.js');
-  assert.deepEqual([LEGIBILITY.label.power, LEGIBILITY.label.thermal, LEGIBILITY.label.signal], [120, 100, 80]);
+test('label prices: FastSim by the pins of components (power 120), Spice by spiceNetClass (control signal 80, interface 80, ordinary power 120); branch defects are hard', () => {
+  assert.deepEqual([LEGIBILITY.label.power, LEGIBILITY.label.thermal, LEGIBILITY.label.signal, LEGIBILITY.label.interface], [120, 100, 80, 80]);
+  const f = fromJSON(pair(300, 'Vs'), reg).state;
+  assert.deepEqual([...labelClasses(f, reg)], [['L1', 'power'], ['L2', 'power']]);
+  const sreg = createRegistry([analogDomain]), sc = (id, type, x, y, params = {}) => ({id, type, domainId: 'analog', position: {x, y}, rotation: 0, mirror: false, params: {...Object.fromEntries(Object.entries(sreg.getType(type).params).map(([k, q]) => [k, q.default])), ...params}});
+  const sdoc = (parts, wires) => fromJSON({format: 'eevl-editor-document', version: 6, domain: 'analog', junctions: [], meta: {}, counters: {component: {}, wire: wires.length, junction: 0}, components: parts, wires}, sreg).state;
+  const w = (id, a, b) => ({id, from: {componentId: a.split('.')[0], portId: a.split('.')[1]}, to: {componentId: b.split('.')[0], portId: b.split('.')[1]}, vertices: []});
+  const control = sdoc([sc('G1', 'logic_not', 100, 100), sc('LBL1', 'netlabel', 200, 100, {name: 'c'})], [w('W1', 'G1.out', 'LBL1.p')]);   // out of a logic gate: a control node
+  const ordinary = sdoc([sc('R1', 'resistor', 100, 100, {value: 1000}), sc('LBL1', 'netlabel', 200, 110, {name: 'c'})], [w('W1', 'R1.b', 'LBL1.p')]);
+  assert.equal(LEGIBILITY.label[labelClasses(control, sreg).get('LBL1')], 80, 'control label: signal');
+  assert.equal(LEGIBILITY.label[labelClasses(ordinary, sreg).get('LBL1')], 120, 'ordinary Spice net: power');
   const r = run(pair(300, 'Vs'));
   for (const k of ['branchOverlaps', 'branchTouches', 'strayDots']) assert.ok(k in r.measures.before && r.measures.after[k] <= r.measures.before[k], k);
-  // a net of resistors is a power net: the label of the generic type (kind any) takes the class of the pins of components, not its own
-  const d = pair(300, 'Vs'), before = r.measures.before.legibility;
-  assert.ok(before > 2 * 80, `two power labels cost more than two signal labels: ${before}`);
+});
+
+test('audit: a junction that sits on a pin counts that pin (document incidence): a branch, not a stub or a bend; a free end that lands on a pin is not free', () => {
+  const comps = [comp('R1', 'resistor', 100, 100), comp('R2', 'resistor', 300, 100), comp('R3', 'resistor', 300, 300)];
+  const stubLike = doc(comps.slice(0, 2), [wire('W1', 'R1.n', 'J1')], [junction('J1', 300, 120)]);   // J1 on R2.p: the pins R1.n and R2.p are joined
+  const st = fromJSON(stubLike, reg).state;
+  assert.deepEqual(computeNets(st, reg).map((n) => n.ports.map((p) => `${p.componentId}.${p.portId}`).sort()), [['R1.n', 'R2.p']], 'the document joins them');
+  const a = analyzeFinish(st, reg);
+  assert.deepEqual([a.freeEnds.length, a.redundantBends.length, a.orphanWires.length], [0, 0, 0]);
+  assert.equal(run(stubLike).document, stubLike);
+  const branch = doc(comps, [wire('W1', 'R1.n', 'J1'), wire('W2', 'J1', 'R3.p', [{x: 300, y: 320}])], [junction('J1', 300, 120)]);   // J1: two wires and the pin of R2 = a branch of three
+  assert.equal(analyzeFinish(fromJSON(branch, reg).state, reg).redundantBends.length, 0);
+  const onPin = doc(comps.slice(0, 2), [wire('W1', 'R1.n', 'R2.p', [{x: 160, y: 200}, {x: 300, y: 200}]), {id: 'W2', from: {componentId: 'R1', portId: 'n'}, to: {point: {x: 160, y: 120}}, vertices: []}]);
+  assert.deepEqual(analyzeFinish(fromJSON(onPin, reg).state, reg).freeEnds, [], 'a point on the pin of its own island is connected');
 });
 
 test('Spice (analog domain): a pair of labels near each other becomes one wire with the same default router; the other nets keep their wires', () => {

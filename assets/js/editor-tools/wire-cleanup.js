@@ -20,7 +20,7 @@ import {fromJSON, computeNets, endpointPosition, componentPorts, labelKey} from 
 import {analyzeWires} from '../editor/wire-quality.js?v=1.1.183';
 import {branchReport} from '../editor/wire-junctions.js?v=1.1.183';
 import {drawingViolations, newViolations, LEGIBILITY, portClass, settleDrawing} from '../editor/auto-layout.js';
-import {ROUTING_RANK} from '../editor/routing-policy.js?v=1.1.183';
+import {ROUTING_RANK, spiceNetClass} from '../editor/routing-policy.js?v=1.1.183';
 import {analyzeFinish, islandsOf, finishCounts, lockedWires} from '../editor/wire-finish.js?v=1.1.183';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -39,19 +39,25 @@ function partition(state, registry, skip = new Set()) {
   return computeNets(state, registry).map((n) => n.ports.filter((p) => !skip.has(p.componentId) && !isLabel(p.componentId)).map((p) => refOf(p.componentId, p.portId)).sort().join(' '))
     .filter((t) => t.length).sort().join('\n');
 }
-/** Class of the net of a label (the most restrictive class of the pins of components in it): what the router prices the label by. */
-function labelClasses(state, registry) {
+/**
+ * Class of the net of a label: what the router prices the label by. FastSim and the generic registry: the most restrictive `portClass` of the pins of
+ * components in the net. Spice (analog domain): every pin is an electrical node, so the router uses `spiceNetClass` over the real card pins (labels and
+ * grounds left out): a net whose pins are all control pins is signal / interface, anything else is power.
+ */
+export function labelClasses(state, registry) {
   const byLabel = new Map(), comp = new Map(state.components.map((c) => [c.id, c]));
   for (const n of computeNets(state, registry)) {
-    let best = 'signal';
-    const labels = [];
+    const labels = [], pins = [];
     for (const p of n.ports) {
       const c = comp.get(p.componentId), d = registry.getType(c.type);
-      if (d.netLabel) { labels.push(c.id); continue; }
-      const port = componentPorts(registry, c).find((q) => q.id === p.portId), k = port ? portClass(port) : 'signal';
-      if ((ROUTING_RANK[k] ?? 3) < (ROUTING_RANK[best] ?? 3)) best = k;
+      if (d.netLabel) labels.push(c); else pins.push({c, portId: p.portId, port: componentPorts(registry, c).find((q) => q.id === p.portId)});
     }
-    for (const id of labels) byLabel.set(id, best);
+    for (const l of labels) {
+      let best;
+      if (registry.getType(l.type).domainId === 'analog') best = spiceNetClass(pins.filter((p) => p.c.type !== 'ground').map((p) => ({kind: 'card', c: p.c, portId: p.portId})));
+      else { best = 'signal'; for (const p of pins) { const k = p.port ? portClass(p.port) : 'signal'; if ((ROUTING_RANK[k] ?? 3) < (ROUTING_RANK[best] ?? 3)) best = k; } }
+      byLabel.set(l.id, best);
+    }
   }
   return byLabel;
 }
