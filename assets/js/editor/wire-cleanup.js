@@ -1,0 +1,180 @@
+// Optional finishing step for a drawing (a candidate that competes with the drawing as it is; nothing here edits a document in place).
+// `finishCandidate` takes an editor document and returns a NEW document, or the same one when nothing is worth changing, with the list of what was
+// done and what was refused and why. The drawing of the user is never taken apart: every change is checked on its own and kept only when
+//  - the pins stay joined exactly as before (the partition of the pins of components into nets, labels left out),
+//  - no hard defect appears (a wire through a body, a pin on a wire, an overlap, a crossing at a pin, overlapping bodies, a new domain violation),
+//  - and, for a label replaced by a wire, the weighted legibility of the drawing (the weights the automatic layout uses, labels included) goes down.
+// What it does (docs/VISUAL-EDITOR.md, "Acabamento dos exemplos"):
+//  1. dangling stubs (a junction where one wire ends), wire groups that touch no pin, and a junction where only two wires meet
+//     (a bend drawn as a branch) are removed or fused;
+//  2. a label whose name is also on another label of the SAME island of wires is redundant (it adds no connection): all but one are removed;
+//  3. a net whose two pieces are joined only by a pair of labels is wired instead, when the wire is short and clean; if its name was chosen by the user
+//     one of the labels stays (the name is shown only by a label), if the name is an automatic one (N001) both go.
+// Not touched: labels that name a net alone (user intent), ground and reference symbols, a label with more than one stub wire, pieces joined by more
+// than two labels, anything that is not an electrical or signal pin of a component, and wires with a free point end (the user may be drawing).
+import {fromJSON, computeNets, endpointPosition, componentPorts, transformPoint, labelKey} from './document.js?v=1.1.183';
+import {analyzeWires} from './wire-quality.js?v=1.1.183';
+import {drawingViolations, newViolations, LEGIBILITY, portClass, settleDrawing} from './auto-layout.js';
+import {analyzeFinish, islandsOf, finishCounts} from './wire-finish.js?v=1.1.183';
+
+/** Names that the editor gives by itself (auto-layout.js): any other is the user's. */
+const AUTO_NET_NAME = /^n?\d+$/i;
+const clone = (v) => JSON.parse(JSON.stringify(v));
+const refOf = (c, p) => `${c}.${p}`;
+const ends = (w) => [w.from, w.to];
+const touchesLabel = (w, id) => ends(w).some((e) => e.componentId === id);
+const nextId = (list, prefix, floor = 0) => `${prefix}${list.reduce((m, x) => Math.max(m, Number(new RegExp(`^${prefix}(\\d+)$`).exec(x.id)?.[1] ?? 0)), floor) + 1}`;
+
+/** Pins of components (labels excluded) joined as before and after: one text per net, only for the pins that exist in both. */
+function partition(state, registry, skip = new Set()) {
+  const isLabel = (id) => !!registry.getType(state.components.find((c) => c.id === id).type).netLabel;
+  return computeNets(state, registry).map((n) => n.ports.filter((p) => !skip.has(p.componentId) && !isLabel(p.componentId)).map((p) => refOf(p.componentId, p.portId)).sort().join(' '))
+    .filter((t) => t.includes(' ')).sort().join('\n');
+}
+/** The measures that decide whether a change is kept. `hard`: none of them may grow. `legibility`: lower is better. */
+function judge(state, registry, bodyOf) {
+  const q = analyzeWires(state, registry, {bodyOf});
+  const labels = state.components.filter((c) => registry.getType(c.type).netLabel);
+  const labelWeight = labels.reduce((s, c) => s + LEGIBILITY.label[labelClass(state, registry, c)], 0);
+  const hard = {throughBody: q.throughBody.length, pinsOnWire: q.pinsOnWire.length, overlaps: q.overlaps.length, crossingsNearPin: q.crossingsNearPin.length, bodyOverlaps: q.bodyOverlaps.length};
+  const legibility = LEGIBILITY.throughBody * q.throughBody.length + LEGIBILITY.nearPin * q.crossingsNearPin.length + LEGIBILITY.crossing * q.crossings.length
+    + LEGIBILITY.uTurn * q.uTurns.length + LEGIBILITY.bend * q.bends + LEGIBILITY.length * q.length / 10 + labelWeight;
+  return {hard, legibility, violations: drawingViolations(state, registry), q};
+}
+function labelClass(state, registry, c) {
+  const d = registry.getType(c.type);
+  try { return portClass(componentPorts(registry, c)[0]) in LEGIBILITY.label ? portClass(componentPorts(registry, c)[0]) : 'signal'; } catch { return 'signal'; }
+}
+const worse = (a, b) => Object.keys(a.hard).some((k) => b.hard[k] > a.hard[k]) || newViolations(a.violations, b.violations).length > 0;
+
+/** Wires that touch the pin of component `id` (its stubs). */
+const stubsOf = (doc, id) => doc.wires.filter((w) => touchesLabel(w, id));
+/** The end of a stub that is not the label. */
+const otherEnd = (w, id) => (w.from.componentId === id ? w.to : w.from);
+
+/** Fuses the two wires that meet at a junction of degree 2 into one wire (the junction goes away). */
+function fuseBend(doc, junctionId) {
+  const [a, b] = doc.wires.filter((w) => ends(w).some((e) => e.junctionId === junctionId));
+  if (!a || !b || a === b) return false;
+  const J = doc.junctions.find((j) => j.id === junctionId).position;
+  // orient both: a runs X -> J, b runs J -> Y
+  const toJ = a.to.junctionId === junctionId ? a : {...a, from: a.to, to: a.from, vertices: [...a.vertices].reverse()};
+  const fromJ = b.from.junctionId === junctionId ? b : {...b, from: b.to, to: b.from, vertices: [...b.vertices].reverse()};
+  a.from = toJ.from; a.to = fromJ.to; a.vertices = [...toJ.vertices, {...J}, ...fromJ.vertices];
+  doc.wires = doc.wires.filter((w) => w !== b);
+  doc.junctions = doc.junctions.filter((j) => j.id !== junctionId);
+  return true;
+}
+
+/**
+ * finishCandidate({registry, document, bodyOf, settle?, maxWire = 260}) -> {document, applied, refused, before, after}
+ * `settle({registry, before, after, reroute})` routes the new wires on `after` (settleDiagram for FastSim; the default is settleDrawing of the
+ * editor); it returns {status, document}. `bodyOf(component)` is the drawn body {x, y, w, h}. `maxWire`: longest wire (px of grid) that replaces a pair of labels.
+ */
+export function finishCandidate({registry, document, bodyOf, settle, maxWire = 260}) {
+  const original = fromJSON(document, registry);
+  let doc = original.toJSON();
+  const applied = [], refused = [];
+  const stateOf = (d) => fromJSON(d, registry).state;
+  const before = analyzeFinish(original.state, registry), judged0 = judge(original.state, registry, bodyOf);
+  let current = judged0;
+  const accept = (candidate, what, {requireBetter = false, skip = new Set()} = {}) => {
+    let st;
+    try { st = stateOf(candidate); } catch (e) { refused.push({...what, why: `invalid: ${e.message}`}); return false; }
+    if (partition(st, registry, skip) !== partition(stateOf(doc), registry, skip)) { refused.push({...what, why: 'connectivity'}); return false; }
+    const j = judge(st, registry, bodyOf);
+    if (worse(current, j)) { refused.push({...what, why: 'hard-defect'}); return false; }
+    if (requireBetter && !(j.legibility < current.legibility)) { refused.push({...what, why: 'not-better'}); return false; }
+    doc = fromJSON(candidate, registry).toJSON(); current = j; applied.push(what); return true;
+  };
+
+  // 1. structure ------------------------------------------------------------------------------------------------------------------
+  for (let guard = 0; guard < 64; guard++) {   // a stub can leave a new stub behind
+    const a = analyzeFinish(stateOf(doc), registry), stub = a.freeEnds.find((f) => f.kind === 'stub');
+    if (!stub) break;
+    const c = clone(doc); c.wires = c.wires.filter((w) => !ends(w).some((e) => e.junctionId === stub.junction)); c.junctions = c.junctions.filter((j) => j.id !== stub.junction);
+    if (!accept(c, {op: 'stub', junction: stub.junction})) break;
+  }
+  for (const o of analyzeFinish(stateOf(doc), registry).orphanWires) {
+    if (o.labels.length) continue;   // a label is there to name something: the user's
+    const c = clone(doc), gone = new Set(o.wires);
+    const js = new Set(c.wires.filter((w) => gone.has(w.id)).flatMap((w) => ends(w).map((e) => e.junctionId)).filter(Boolean));
+    c.wires = c.wires.filter((w) => !gone.has(w.id)); c.junctions = c.junctions.filter((j) => !js.has(j.id));
+    accept(c, {op: 'orphan-wires', wires: o.wires});
+  }
+  for (const b of analyzeFinish(stateOf(doc), registry).redundantBends) {
+    const c = clone(doc); if (fuseBend(c, b.junction)) accept(c, {op: 'bend-junction', junction: b.junction});
+  }
+
+  // 2. labels of one island --------------------------------------------------------------------------------------------------------
+  {
+    const a = analyzeFinish(stateOf(doc), registry), byIsland = new Map();
+    for (const l of a.labels.sameIsland) (byIsland.get(`${l.island}|${l.name}`) ?? byIsland.set(`${l.island}|${l.name}`, []).get(`${l.island}|${l.name}`)).push(l.label);
+    for (const ids of byIsland.values()) for (const id of ids.slice(1)) {
+      const c = clone(doc), stubs = stubsOf(c, id);
+      if (stubs.length > 1) { refused.push({op: 'same-island-label', label: id, why: 'several-wires'}); continue; }
+      c.wires = c.wires.filter((w) => !stubs.includes(w)); c.components = c.components.filter((x) => x.id !== id);
+      accept(c, {op: 'same-island-label', label: id}, {skip: new Set([id])});
+    }
+    for (const b of analyzeFinish(stateOf(doc), registry).redundantBends) { const c = clone(doc); if (fuseBend(c, b.junction)) accept(c, {op: 'bend-junction', junction: b.junction}); }
+  }
+
+  // 3. a pair of labels -> a wire --------------------------------------------------------------------------------------------------
+  {
+    const st = stateOf(doc), pairs = new Map();
+    for (const c of st.components) {
+      const d = registry.getType(c.type); if (!d.netLabel) continue;
+      const name = c.params[d.netLabel.param]; if (typeof name !== 'string' || !name) continue;
+      const k = `${d.domainId}:${labelKey(d, name)}`; (pairs.get(k) ?? pairs.set(k, []).get(k)).push(c);
+    }
+    const islands = islandsOf(st, registry), islandOf = new Map(islands.flatMap((i) => i.pins.map((p) => [p, i.id])));
+    const todo = [];
+    for (const [key, labels] of pairs) {
+      if (labels.length !== 2) { if (labels.length > 2) refused.push({op: 'label-pair', name: key.split(':').slice(1).join(':'), why: 'more-than-two-labels'}); continue; }
+      const [A, B] = labels, name = A.params[registry.getType(A.type).netLabel.param];
+      if (islandOf.get(refOf(A.id, componentPorts(registry, A)[0].id)) === islandOf.get(refOf(B.id, componentPorts(registry, B)[0].id))) continue;
+      const anchor = (L) => {
+        const stubs = stubsOf(doc, L.id);
+        if (stubs.length === 1) return {end: otherEnd(stubs[0], L.id), stub: stubs[0]};
+        return null;
+      };
+      const a = anchor(A), b = anchor(B);
+      if (!a || !b) { refused.push({op: 'label-pair', name, why: 'label-without-single-wire'}); continue; }
+      const pos = (e) => endpointPosition(st, registry, e);
+      todo.push({name, A, B, a, b, span: Math.abs(pos(a.end).x - pos(b.end).x) + Math.abs(pos(a.end).y - pos(b.end).y)});
+    }
+    todo.sort((x, y) => x.span - y.span);
+    for (const t of todo) {
+      const what = {op: 'label-pair', name: t.name, labels: [t.A.id, t.B.id], span: t.span};
+      if (t.span > maxWire) { refused.push({...what, why: 'too-far'}); continue; }
+      // the stubs may be gone or changed by an earlier pair: look them up again
+      const sa = stubsOf(doc, t.A.id), sb = stubsOf(doc, t.B.id);
+      if (sa.length !== 1 || sb.length !== 1) { refused.push({...what, why: 'changed'}); continue; }
+      const after = clone(doc), id = nextId(after.wires, 'W', after.counters?.wire ?? 0);
+      // a name chosen by the user is shown only by a label (the text of the netlist is written again without it): one label stays on the net, the other goes
+      const keepName = !AUTO_NET_NAME.test(t.name), gone = keepName ? [t.B] : [t.A, t.B], goneStubs = new Set(gone.map((c) => (c === t.A ? sa[0] : sb[0]).id));
+      after.wires = after.wires.filter((w) => !goneStubs.has(w.id));
+      after.components = after.components.filter((c) => !gone.some((g) => g.id === c.id));
+      const p0 = endpointPosition(st, registry, otherEnd(sa[0], t.A.id)), p1 = endpointPosition(st, registry, otherEnd(sb[0], t.B.id));
+      // first draft: an L (the router replaces it); a straight or diagonal draft would not be a valid wire by itself
+      after.wires.push({id, from: otherEnd(sa[0], t.A.id), to: otherEnd(sb[0], t.B.id), vertices: p0.x === p1.x || p0.y === p1.y ? [] : [{x: p1.x, y: p0.y}]});
+      after.counters = {...after.counters, wire: Math.max(after.counters?.wire ?? 0, Number(id.slice(1)))};
+      let routed;
+      try { routed = (settle ?? defaultSettle)({registry, before: doc, after, reroute: [id]}); } catch (e) { refused.push({...what, why: `route: ${e.message}`}); continue; }
+      if (!routed?.document || routed.status === 'refused') { refused.push({...what, why: 'no-valid-route'}); continue; }
+      // the router may renumber the wire: it is the one that joins the two anchors (or, when it was split by junctions, the pieces between them: measured together)
+      const rs = fromJSON(routed.document, registry).state, e0 = otherEnd(sa[0], t.A.id), e1 = otherEnd(sb[0], t.B.id);
+      const key = (e) => (e.componentId !== undefined ? `p:${e.componentId}.${e.portId}` : `j:${e.junctionId}`);
+      const direct = rs.wires.find((w) => (key(w.from) === key(e0) && key(w.to) === key(e1)) || (key(w.from) === key(e1) && key(w.to) === key(e0)));
+      const before0 = new Set(doc.wires.map((w) => w.id)), fresh = rs.wires.filter((w) => !before0.has(w.id) || w.id === id);
+      const pieces = direct ? [direct] : fresh;
+      const len = pieces.reduce((sum, w) => { const pts = [endpointPosition(rs, registry, w.from), ...w.vertices, endpointPosition(rs, registry, w.to)]; return sum + pts.slice(1).reduce((s2, p, i) => s2 + Math.abs(p.x - pts[i].x) + Math.abs(p.y - pts[i].y), 0); }, 0);
+      if (len > maxWire) { refused.push({...what, why: 'too-long', length: len}); continue; }
+      accept(routed.document, {...what, length: len, kept: keepName ? t.A.id : null}, {requireBetter: true, skip: new Set(gone.map((c) => c.id))});
+    }
+  }
+  const finalState = stateOf(doc);
+  return {document: applied.length ? doc : document, applied, refused, before: finishCounts(before), after: finishCounts(analyzeFinish(finalState, registry)),
+    measures: {before: {...judged0.hard, legibility: judged0.legibility}, after: {...current.hard, legibility: current.legibility}}};
+}
+const defaultSettle = ({registry, before, after, reroute}) => settleDrawing({registry, before, after, reroute});
