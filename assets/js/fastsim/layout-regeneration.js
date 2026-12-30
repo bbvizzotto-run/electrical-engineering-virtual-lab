@@ -46,7 +46,10 @@ const REFERENCES = {'0': '0', gnd: '0', GND: '0'};
 function withReference(nl) {
   const ref = new Map(Object.entries(REFERENCES));
   for (const c of nl.components) if (REFERENCE_NAMES[c.type]) for (const n of Object.values(c.ports ?? {})) ref.set(String(n), REFERENCE_NAMES[c.type]);
-  return {components: nl.components.map((c) => ({...c, ports: Object.fromEntries(Object.entries(c.ports ?? {}).map(([p, n]) => [p, ref.get(String(n)) ?? String(n)]))}))};
+  const components = nl.components.map((c) => ({...c, ports: Object.fromEntries(Object.entries(c.ports ?? {}).map(([p, n]) => [p, ref.get(String(n)) ?? String(n)]))}));
+  // a net named 0/gnd/GND is the reference by its name, with or without a symbol: it counts as a reference of the electrical domain
+  if (nl.components.some((c) => Object.values(c.ports ?? {}).some((n) => REFERENCES[String(n)]))) components.push({id: '@reference', type: 'ground', params: {}, ports: {p: '0'}});
+  return {components};
 }
 /** The netlist as the text of the model writes it (names: reference, ports, labels, `netNames`, then n1, n2...): what a reader sees, and what the copy is drawn from. */
 function textNetlist(model) {
