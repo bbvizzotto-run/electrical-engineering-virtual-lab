@@ -148,3 +148,19 @@ o perfil da aba de origem. A escolha não redesenha o documento atual e não é 
 `layout` e `wires`; a geometria explícita continua protegida. O console registra se a tentativa hierárquica foi
 selecionada, rejeitada ou não avaliada, e as métricas da tentativa quando disponíveis. As regras de aceitação
 continuam no auto-layout compartilhado. O seletor não aparece em uma incorporação Lecture.
+
+#### Regenerar layout / comparar perfis (desenvolvimento)
+
+Com `?devLayout=1`, o botão **Regenerar layout / comparar perfis** redesenha uma **cópia temporária** do modelo aberto
+(`assets/js/fastsim/layout-regeneration.js`, com as verificações genéricas em `assets/js/editor/layout-regeneration.js`).
+Nada é instalado: o documento aberto, sua geometria, histórico, abas, cenários e arquivo salvo não mudam, e o resultado nunca entra no autosave.
+- **Fonte da conectividade:** o texto como o leitor o vê (nomes da referência, portas, rótulos, `netNames`, depois `n1`, `n2`…) obtido do desenho aberto, ou a netlist
+  quando existe. Se desenho e netlist coexistem e descrevem circuitos diferentes, a regeneração é **recusada** (`sources-diverge`); nenhuma fonte é escolhida em silêncio.
+  Desenhos com barramentos, feixes ou regiões SEP são recusados (`unsupported-drawing`, entrega própria); falha de leitura do texto é `extraction-failed`.
+- **Cópia:** sem posições, rotações, fios, junções nem `drawings`; ambos os perfis partem da MESMA entrada e da mesma API (`buildDiagram`).
+- **Verificação por perfil:** instâncias, tipos, parâmetros, partição dos pinos e nome da rede de cada pino iguais aos da fonte; qualquer diferença torna o perfil
+  `FAIL` e é listada. O desenho publicado entra só como referência visual (métricas), nunca como baseline do algoritmo.
+- **Perfil efetivo:** o relatório diz se o desenho hierárquico foi realmente selecionado ou se ficou o convencional (motivos: `skipped:ordered`, `rejected:<guarda>`,
+  `aligned:rejected:<guarda>`, `failure:<código>`, `not-evaluated`). Um recuo para o convencional nunca é chamado de sucesso hierárquico.
+- Console: uma linha por perfil com comprimento/curvas/cruzamentos/pinos sobre fio. Para ensaios em navegador, `window.__devLayoutRegeneration` guarda o resultado completo
+  (somente sob `devLayout`).

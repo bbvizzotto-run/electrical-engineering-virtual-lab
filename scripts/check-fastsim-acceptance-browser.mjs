@@ -195,6 +195,16 @@ try {
   assert.match(await out(), /ordered-test: Hierarchical profile not evaluated/);
   assert.doesNotMatch(await out(), /ordered-test: Hierarchical profile rejected/);
 
+  // "Regenerar layout / comparar perfis": a temporary copy from the connectivity alone; the open drawing (stored positions and wires) is not touched.
+  await openDev(stored, 'stored-buck.evlm');
+  const storedGeometry = await geom();
+  await ev(`document.querySelector('#layout-dev-regen').click()`);
+  await wait(() => ev(`!!window.__devLayoutRegeneration`), 'regeneration reported');
+  const regen = JSON.parse(await ev(`JSON.stringify((({ok, source, profiles}) => ({ok, source, profiles: Object.fromEntries(Object.entries(profiles).map(([k, p]) => [k, {ok: p.ok, effective: p.verdict.effective, equal: p.differences.equal}]))}))(window.__devLayoutRegeneration))`));
+  assert.deepEqual(regen, {ok: true, source: 'diagram', profiles: {conventional: {ok: true, effective: 'conventional', equal: true}, hierarchical: {ok: true, effective: regen.profiles.hierarchical.effective, equal: true}}});
+  assert.equal(await geom(), storedGeometry, 'regeneration leaves the open drawing as it was');
+  assert.match(await out(), /Profile hierarchical: drawing actually/);
+
   await page.navigate('/experiments/fast-sim/index.html?test=1&devLayout=hierarchy');
   await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'direct hierarchy ready');
   assert.equal(await ev(`document.querySelector('#layout-dev-profile').value`), 'hierarchy');
@@ -203,6 +213,10 @@ try {
   await page.navigate('/experiments/fast-sim/index.html?test=1&lesson=1&setup=1&devLayout=hierarchy');
   await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'Lecture ready');
   assert.equal(await ev(`document.querySelector('#layout-dev').hidden`), true, 'development selector hidden in Lecture setup');
+  await page.navigate('/experiments/fast-sim/index.html?test=1');
+  await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'normal use ready');
+  assert.equal(await ev(`document.querySelector('#layout-dev').hidden`), true, 'regeneration is absent in normal use');
+  assert.equal(await ev(`typeof window.__devLayoutRegeneration`), 'undefined');
   assert.deepEqual(runtimeErrors, [], `no console errors: ${runtimeErrors.join('\n')}`);
   console.log('Acceptance trial of the widgets in the FastSim: passed.');
 } finally { await page.close(); }

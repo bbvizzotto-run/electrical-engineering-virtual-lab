@@ -789,6 +789,12 @@ Após a #1021, manter entregas separadas e revisáveis:
   e realimentação e o desempenho em diagramas grandes. Cada novo perfil deve
   concorrer com os anteriores sem regredir os critérios já estabelecidos.
 
+### Regeneração de desenvolvimento (implementada na PR de regeneração)
+
+`assets/js/editor/layout-regeneration.js` reúne as verificações compartilhadas (partição dos pinos, diferenças de conectividade e nomes, veredito do perfil efetivo) e
+`assets/js/fastsim/layout-regeneration.js` o adaptador do FastSim; o Spice pode reutilizar as primeiras com sua própria extração. O comportamento, as recusas e os limites
+estão em [docs/FAST-SIM-TEXT.md](FAST-SIM-TEXT.md) (“Regenerar layout / comparar perfis”). O planejamento das etapas seguintes está na PR #1035.
+
 ### Shared application shell and figures
 
 The editor shell, mobile controller and stylesheet live in `assets/js/ui/editor-shell.js`, `assets/js/ui/editor-mobile.js` and `assets/css/editor-shell.css`. EEVL Spice and FastSim use them directly (`initDockShell`); each app supplies its own storage key and panel dimensions. Both place the inputs on the left and the results (workspace over figures) on the right, and both side columns fold to a rail. The figure panel and its rendering dependencies live in `assets/js/ui/figures/`, with separate figure-window channels for the two editors. Legacy entry points re-export shared implementations for compatibility. The FastSim numerical engine is unchanged.

@@ -2086,6 +2086,16 @@ if (devLayout) {
   const select = $('#layout-dev-profile');
   select.value = devHierarchy ? 'hierarchy' : 'conventional';
   select.addEventListener('change', () => { devHierarchy = select.value === 'hierarchy'; });
+  // Development only: draws the open model again on a temporary copy, with both profiles from the same connectivity, and reports what each gave. Nothing is installed.
+  $('#layout-dev-regen').addEventListener('click', async () => {
+    try {
+      const {regenerateLayout, regenerationReport} = await import('../../assets/js/fastsim/layout-regeneration.js');
+      const result = regenerateLayout({...structuredClone(model), diagram: doc.toJSON()});
+      window.__devLayoutRegeneration = result;   // for the browser checks; never read by the application
+      for (const line of regenerationReport(result, tr)) log(line, result.ok ? 'info' : 'warn');
+      say(tr(result.ok ? 'layout.devRegenDone' : 'layout.devRegenRefusedShort'));
+    } catch (e) { log(String(e?.message ?? e), 'error'); }
+  });
 }
 const modeToggle = mountModeToggle($('#canvas-mode'), {tr, onChange: (m) => { canvasMode = m; $('#canvas').dataset.canvasMode = m; faceCtl.releaseAll(); refreshWidgetFaces($('#canvas'), doc.state.components); }});
 document.addEventListener('languagechange', modeToggle.repaint);   // also after the first load of the texts
