@@ -262,7 +262,7 @@ Copie estas medidas, em vez de calcular outras:
 
 ## 7. Questões para o aluno responder
 
-O aluno responde na própria aula, sem nota, e recebe um comentário na hora. Cada questão é um objeto, com `data-role="question"` e o tipo em `data-question`. Copie a estrutura do exemplo do tipo:
+O aluno responde na própria aula e recebe um comentário na hora. Cada questão é um objeto, com `data-role="question"` e o tipo em `data-question`. Copie a estrutura do exemplo do tipo:
 
 ```html
 <div data-role="question" data-question="choice" id="questao-escolha">
@@ -377,6 +377,7 @@ end</code></pre>
 | Comentário | `feedback` no fim da alternativa ou da resposta errada, dizendo qual foi o erro provável |
 | Pistas e solução | `hint` aparece depois de cada erro, um por vez. `solution` explica a resposta, e é obrigatória na dissertativa |
 | Tentativas | Sem limite. `data-attempts="3"` só se o professor pedir |
+| Nota | Todas as questões valem o mesmo. Só se o professor pedir: `data-weight="2"` vale o dobro, `data-weight="0"` é só para praticar, e `data-penalty="25"` tira 25% por erro. Não valem na dissertativa |
 | Um passo de cada vez | `data-appear="object"` faz a questão esperar um clique. `items` não vale aqui |
 
 - **Uma questão por slide.** O comentário e a solução aparecem abaixo dela e precisam de espaço. Prefira enunciados de até 3 linhas.
@@ -384,7 +385,7 @@ end</code></pre>
 - Prefira os tipos que a aula corrige sozinha. Deixe a dissertativa para o que pede explicação.
 - Nas alternativas erradas, use erros que os alunos cometem de verdade.
 - Resolva cada questão antes de escrever o gabarito, e confira contas, unidades e tolerância.
-- Avise ao professor que não há nota, e que quem abre o código do arquivo consegue ler o gabarito.
+- Avise ao professor que a aula não mostra nota ao aluno, e que quem abre o código do arquivo consegue ler o gabarito.
 - Uma pergunta para a turma discutir, sem resposta escrita, continua em uma caixa de texto.
 - Se a aula recebida tem `data-lesson-id` no `main`, mantenha-o. Em uma aula nova, não o escreva.
 

@@ -85,7 +85,7 @@ const sameValues = (a, b) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {})
 /** A copy of the values of the run that the caller cannot change afterwards (vectors and matrices included). */
 export const snapshotValues = (v) => (v === undefined || v === null ? v : Object.freeze(structuredClone(v)));
 
-export function evlmView(text, { lang = 'pt-BR', values, previous = null, revision, merge = true, files = null, path = '', moves = 'reroute' } = {}) {   // moves: 'keep' for a text written by the Canvas (mergeTextIntoModel); files/path: the .evlm files `component('x.evlm')` reads, as in compileEvlm
+export function evlmView(text, { lang = 'pt-BR', values, previous = null, revision, merge = true, files = null, path = '', moves = 'reroute', hierarchy = false } = {}) {   // moves: 'keep' for a text written by the Canvas (mergeTextIntoModel); files/path: the .evlm files `component('x.evlm')` reads, as in compileEvlm
   values = snapshotValues(values);
   const rev = revision ?? (previous ? (previous.text === text ? previous.revision : previous.revision + 1) : 1);
   const viewRev = previous ? (previous.text === text && sameValues(previous.values, values) ? previous.viewRevision : previous.viewRevision + 1) : 1;
@@ -99,7 +99,7 @@ export function evlmView(text, { lang = 'pt-BR', values, previous = null, revisi
   for (const [k, lvl] of Object.entries(x.levels)) addDrawing(x.ir.models[k], lvl.model, sources[k], lvl);
   const root = { model: x.model };
   const parsed = { ok: true, model: root.model, errors: [], warnings: [] };
-  const merged = merge ? mergeTextIntoModel(previous?.model ?? null, parsed, { moves }) : { model: root.model, mode: 'netlist', layout: null };
+  const merged = merge ? mergeTextIntoModel(previous?.model ?? null, parsed, { moves, hierarchy: hierarchy === true }) : { model: root.model, mode: 'netlist', layout: null };
   return {
     text, values, revision: rev, viewRevision: viewRev, drawnRevision: rev, drawnText: text, stale: false, editable: true, ok: x.ok, ir: x.ir, model: merged.model, mode: merged.mode, layout: merged.layout, root: x.ir.root, sources, ids,
     placeholders: x.placeholders, problems: x.problems, canSimulate: x.canSimulate,

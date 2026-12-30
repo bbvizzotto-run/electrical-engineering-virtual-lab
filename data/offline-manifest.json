@@ -5087,6 +5087,7 @@
         "assets/js/lecture/question-algorithm.js",
         "assets/js/lecture/question-answers.js",
         "assets/js/lecture/question-form.js",
+        "assets/js/lecture/question-score.js",
         "assets/js/lecture/question-test.js",
         "assets/js/lecture/question-view.js",
         "assets/js/lecture/question.js",

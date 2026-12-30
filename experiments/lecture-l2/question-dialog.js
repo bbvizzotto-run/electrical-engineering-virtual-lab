@@ -401,8 +401,9 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
       const hints = more(label('question-hints-title'), form.hints.length > 0 || opened.has('hints'), makeElement('p', 'hint', label('question-hints-hint')),
         ...list('hints', path => [field(label('question-one-hint'), path, { text: true, hidden: true, hint: label('question-one-hint') })], { add: 'question-add-hint', item: 'question-one-hint', least: 0 }));
       hints.dataset.part = 'hints';
-      const options = more(label('question-more'), opened.has('more') || !!form.attempts || form.reveal !== 'done' || moments.some(moment => form.feedback[moment]),
+      const options = more(label('question-more'), opened.has('more') || !!form.attempts || form.reveal !== 'done' || !['', '1'].includes(form.points) || !['', '0'].includes(form.penalty) || moments.some(moment => form.feedback[moment]),
         row(field(label('question-attempts-title'), 'attempts', { short: true, hint: label('question-attempts-hint') }), choice(label('question-reveal'), 'reveal', ['done', 'check', 'never'].map(value => [value, label(`question-reveal-${value}`)]))),
+        row(field(label('question-points'), 'points', { short: true, hint: '1' }), field(label('question-penalty'), 'penalty', { short: true, hint: '0' })), makeElement('p', 'hint', label('question-points-hint')),
         ...moments.map(moment => field(label(`question-when-${moment}`), `feedback.${moment}`, { text: true })));
       options.dataset.part = 'more';
       parts.push(hints, options);

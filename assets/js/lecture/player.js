@@ -70,7 +70,9 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     return at === -1 ? slides.length - 1 : at;
   };
   // The questions are read as they are in the file, before the drawings and the colors.
-  const quiz = questions?.(document, main.lang, { id: main.dataset.lessonId ?? null });
+  // Who wants the grade of the lesson listens to this. The lesson itself does not show it. See docs/EEVL-LECTURE-SCORE.md.
+  const tellResult = result => { if (result) main.dispatchEvent(new document.defaultView.CustomEvent('eevl-lecture-result', { detail: result })); };
+  const quiz = questions?.(document, main.lang, { id: main.dataset.lessonId ?? null, graded: tellResult });
   const asked = quiz ? Array.from(main.querySelectorAll('[data-role="question"]'), quiz.prepare) : [];
   for (const element of main.querySelectorAll('pre[data-language]')) paintCode?.(element);
   const [previousText, nextText, goText, fullText, exitText, barText, slideText, ofText, readText, slidesText, readTitle, slidesTitle, , moreText, slidesPdf, readingPdf, paperText, noPaperText, stillText, cancelText, plainText] = TEXTS[main.lang.split('-')[0]] ?? TEXTS.en;
@@ -354,7 +356,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const stages = slides.map(prepare);
   for (const image of main.querySelectorAll('img[data-crop]')) cropImage?.(image);
   for (const table of main.querySelectorAll('table')) drawTable?.(table);
-  if (quiz) asked.forEach(question => quiz.mount(question));
+  if (quiz) { asked.forEach(question => quiz.mount(question)); tellResult(quiz.result()); }
   if (reading) {
     regroup(stages);
     outline();

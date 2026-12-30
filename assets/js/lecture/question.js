@@ -316,10 +316,12 @@ export function checkLectureQuestion(question, path, tools) {
   const type = question.attrs['data-question'];
   need(typeof type === 'string' && Object.hasOwn(TYPES, type), `${path}.data-question`, `Tipo de questão desconhecido. Use ${LECTURE_QUESTION_TYPES.join(', ')}.`);
   const { part: own, attrs: names, when = ['correct', 'partial', 'incorrect'], open = false, scripted = false, written: algorithm = false } = TYPES[type];
-  const attrs = element(question, ['div'], path, ['data-role', 'data-question', 'data-title', ...LECTURE_FONT_ATTRIBUTES.filter(name => name !== 'data-highlight'), ...(open ? [] : ['data-attempts', 'data-reveal']), ...names], 'Uma questão é um div.');
+  const attrs = element(question, ['div'], path, ['data-role', 'data-question', 'data-title', ...LECTURE_FONT_ATTRIBUTES.filter(name => name !== 'data-highlight'), ...(open ? [] : ['data-attempts', 'data-reveal', 'data-weight', 'data-penalty']), ...names], 'Uma questão é um div.');
   if (Object.hasOwn(attrs, 'data-title')) need(attrs['data-title'].trim() && attrs['data-title'].length <= 200, `${path}.data-title`, 'Use um nome de até 200 caracteres.');
   if (Object.hasOwn(attrs, 'data-attempts')) need(integer(attrs['data-attempts'], 1, 20), `${path}.data-attempts`, 'Use um número inteiro de 1 a 20.');
   if (Object.hasOwn(attrs, 'data-reveal')) need(['done', 'check', 'never'].includes(attrs['data-reveal']), `${path}.data-reveal`, 'Use done, check ou never.');
+  if (Object.hasOwn(attrs, 'data-weight')) need(integer(attrs['data-weight'], 0, 100), `${path}.data-weight`, 'Use um peso inteiro de 0 a 100. Com 0, a questão é só para praticar.');
+  if (Object.hasOwn(attrs, 'data-penalty')) need(integer(attrs['data-penalty'], 0, 100), `${path}.data-penalty`, 'Use um desconto por erro inteiro de 0 a 100, em porcentagem.');
   if (Object.hasOwn(attrs, 'data-lines')) need(integer(attrs['data-lines'], 2, 40), `${path}.data-lines`, 'Use um número inteiro de 2 a 40.');
   if (type === 'truefalse') need(['true', 'false'].includes(attrs['data-answer']), `${path}.data-answer`, 'Use data-answer="true" ou "false".');
   settings(attrs, path);

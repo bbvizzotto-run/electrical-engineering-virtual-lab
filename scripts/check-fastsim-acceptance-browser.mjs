@@ -3,6 +3,7 @@
 // breaks a rule of the domains is refused, with the error, and its netlist still runs.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-fastsim-acceptance-browser.mjs [--shots=<dir>]
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {launchPage} from './lib/browser-page.mjs';
 import {runEvlm} from '../assets/js/evlm/run.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
@@ -59,6 +60,7 @@ try {
   await cdp('Page.addScriptToEvaluateOnNewDocument', {source: `try{localStorage.setItem('eevl-language','en');localStorage.setItem('eevl-theme','light');localStorage.setItem('eevl-fast-sim-live','1')}catch{}`});
   await page.navigate('/experiments/fast-sim/index.html?test=1');
   await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), 'ready');
+  assert.equal(await ev(`document.querySelector('#layout-dev').hidden`), true, 'development selector hidden by default');
   // an output of a widget does not connect to an electrical pin
   await ev(`${T}.openModelText(${J(MODEL.replace("    D2 = display", '    R1 = resistor(R=10)\n    D2 = display').replace("    D2 = place", '    R1 = place(x=400, y=280)\n    D2 = place'))},'pins.evlm')`);
   await wait(() => ev(`!!${T}.doc.getComponent('R1')`), 'model with a resistor');
@@ -133,6 +135,74 @@ try {
   assert.ok(Math.abs(await simulate() - 1) < 1e-9, 'and it runs');
   await undrawnTrial({ev, wait, cdp, sleep});
 
+  await page.navigate('/experiments/fast-sim/index.html?test=1&devLayout=1');
+  await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'development ready');
+  assert.equal(await ev(`document.querySelector('#layout-dev').hidden`), false);
+  const stored = readFileSync(new URL('../experiments/fast-sim/examples/buck-live.evlm', import.meta.url), 'utf8');
+  const bareBuck = stored.replace(/^  (?:layout|wires)\n[\s\S]*?^  end\n/gm, '');
+  const openDev = (source, name) => ev(`${T}.openModelText(${J(source)},${J(name)})`);
+  const geom = () => ev(`JSON.stringify(${T}.evlmDoc.view.model.diagram)`);
+  await openDev(bareBuck, 'conventional.evlm');
+  const conventional = await geom();
+  const selectProfile = (value) => ev(`(()=>{const s=document.querySelector('#layout-dev-profile');s.value=${J(value)};s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+  await selectProfile('hierarchy');
+  assert.equal(await geom(), conventional, 'selection does not redraw the open document');
+  await openDev(bareBuck, 'hierarchy.evlm');
+  assert.equal(await ev(`${T}.evlmDoc.view.layout.hierarchyTrials.some(x=>x.trial?.selected)`), true);
+  assert.notEqual(await geom(), conventional);
+  await shot('04-hierarchy-dev');
+  await selectProfile('conventional');
+  await openDev(bareBuck, 'conventional-again.evlm');
+  assert.equal(await geom(), conventional);
+
+  // Keep the profile even on tabs which do not have a text document yet.
+  const activeTab = () => ev(`${T}.projectTabs.activeId`);
+  const switchTab = (id) => ev(`${T}.projectTabs.switchTo(${J(id)})`);
+  const newTab = () => ev(`document.querySelector('#act-new').click()`);
+  const docProfile = () => ev(`${T}.evlmDoc?.hierarchy ?? null`);
+  const out = () => ev(`document.querySelector('#console-out').textContent`);
+  assert.match(await out(), /Hierarchical profile selected/);
+  await newTab(); const blankConventional = await activeTab();
+  assert.equal(await docProfile(), null);
+  await selectProfile('hierarchy');
+  await newTab(); const blankHierarchy = await activeTab();
+  assert.notEqual(blankHierarchy, blankConventional);
+  assert.equal(await docProfile(), null);
+  await selectProfile('conventional');
+  await switchTab(blankConventional);
+  await switchTab(blankHierarchy);
+  await apply(bareBuck);
+  assert.equal(await docProfile(), true, 'blank hierarchy tab keeps its profile even after switching away and changing the selector');
+  await selectProfile('hierarchy');
+  await switchTab(blankConventional);
+  await apply(bareBuck);
+  assert.equal(await docProfile(), false, 'blank conventional tab keeps its profile');
+  await switchTab(blankHierarchy);
+  assert.equal(await docProfile(), true, 'existing EVLM tab keeps its profile');
+  // JSON has a drawing but no EVLM document; generating its text must preserve the tab profile.
+  const jsonSource = await ev(`JSON.stringify(${T}.buildModel())`);
+  await openDev(jsonSource, 'legacy.json');
+  assert.equal(await docProfile(), null);
+  await selectProfile('conventional');
+  await ev(`${T}.generateText()`);
+  assert.equal(await docProfile(), true, 'JSON conversion uses the tab profile, not the selector');
+  await selectProfile('hierarchy');
+  const xy = readFileSync(new URL('../experiments/fast-sim/examples/widgets-xy.evlm', import.meta.url), 'utf8');
+  await openDev(xy.replace(/^  (?:layout|wires)\n[\s\S]*?^  end\n/gm, ''), 'rejected.evlm');
+  assert.match(await out(), /Hierarchical profile rejected/);
+  // The exact already-ordered trial shape is covered in fastsim-autolayout.test.mjs.
+  await ev(`${T}.reportLayout({layout:{hierarchyTrials:[{where:'ordered-test',trial:{selected:false,baselinePenalty:0,candidatePenalty:null,skipped:'ordered'}}]}})`);
+  assert.match(await out(), /ordered-test: Hierarchical profile not evaluated/);
+  assert.doesNotMatch(await out(), /ordered-test: Hierarchical profile rejected/);
+
+  await page.navigate('/experiments/fast-sim/index.html?test=1&devLayout=hierarchy');
+  await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'direct hierarchy ready');
+  assert.equal(await ev(`document.querySelector('#layout-dev-profile').value`), 'hierarchy');
+  await openDev(bareBuck, 'direct-hierarchy.evlm');
+  assert.equal(await docProfile(), true);
+  await page.navigate('/experiments/fast-sim/index.html?test=1&lesson=1&setup=1&devLayout=hierarchy');
+  await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'Lecture ready');
+  assert.equal(await ev(`document.querySelector('#layout-dev').hidden`), true, 'development selector hidden in Lecture setup');
   assert.deepEqual(runtimeErrors, [], `no console errors: ${runtimeErrors.join('\n')}`);
   console.log('Acceptance trial of the widgets in the FastSim: passed.');
 } finally { await page.close(); }

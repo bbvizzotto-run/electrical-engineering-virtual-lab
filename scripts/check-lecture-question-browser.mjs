@@ -211,7 +211,8 @@ try {
   assert.equal(await ev("document.querySelector('.lecture-bar [data-restart]').textContent"), 'Apagar as respostas?');
   await page.shot('recomecar-todas');
   await ev("document.querySelector('.lecture-bar [data-restart]').click()");
-  assert.deepEqual(await ev(`[localStorage.getItem('eevl-lecture-answers/1/${ID}'), document.querySelector('.lecture-bar [data-restart]').hidden]`), [null, true]);
+  // The answers go, and what each one was worth stays: docs/EEVL-LECTURE-SCORE.md.
+  assert.deepEqual(await ev(`[Object.values(JSON.parse(localStorage.getItem('eevl-lecture-answers/1/${ID}'))).every(({ answer, tries, grade }) => answer === null && tries === 0 && grade.tried), document.querySelector('.lecture-bar [data-restart]').hidden]`), [true, true]);
   for (const type of TYPES) assert.equal((await seen(type)).message, '');
   console.log('OK: impressão, recomeçar uma questão e recomeçar todas.');
 

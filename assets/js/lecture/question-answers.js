@@ -196,6 +196,7 @@ export function createLectureAnswers() {
     const named = name => children.filter(child => child.attrs['data-part'] === name);
     return {
       type, statement: part(question, 'statement').children, attempts: Number(attrs['data-attempts'] ?? Infinity), reveal: attrs['data-reveal'] ?? 'done',
+      weight: type === 'essay' ? null : Number(attrs['data-weight'] ?? 1), penalty: Number(attrs['data-penalty'] ?? 0),
       hints: named('hint').map(hint => hint.children), feedback: Object.fromEntries(named('feedback').map(node => [node.attrs['data-when'], node.children])),
       solution: part(question, 'solution')?.children ?? null, ...readAnswers(question, type),
       ...(type === 'truefalse' ? { answer: attrs['data-answer'] === 'true' } : {}),

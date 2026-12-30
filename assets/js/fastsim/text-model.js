@@ -1360,7 +1360,8 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
     try {
       const drawn = src.wiring && dst && isObj(dst.diagram) ? followWiring(dst.diagram, src, regOld) : src;
       if (drawn !== src) layout.rerouted = true;
-      const r = buildDiagram({ model: drawn, previous: dst && isObj(dst.diagram) ? dst.diagram : null, subs: subsNew, router: opts.router ?? 'grid' });
+      const r = buildDiagram({ model: drawn, previous: dst && isObj(dst.diagram) ? dst.diagram : null, subs: subsNew, router: opts.router ?? 'grid', hierarchy: opts.hierarchy === true });
+      if (opts.hierarchy === true) (layout.hierarchyTrials ??= []).push({where, trial: r.stats.hierarchyTrial ?? null});
       const errors = r.diagnostics.filter((d) => d.severity === 'error');   // without a drawing, what else it could not keep does not matter
       for (const w of r.warnings) warnings.push(`${where}: ${w}`);
       if (errors.length) return refuse(next, errors, where);
