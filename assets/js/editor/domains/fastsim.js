@@ -1087,13 +1087,15 @@ resizableBlock('ss', ['u'], ['y'], {prefix: 'SS', cat: 'linear', params: {domain
  * reset takes the state back to the initial value x0 and keeps it there; pause holds the output. `wrap-pause`: u + pause only; the state wraps inside [lower, upper) (default [−π, π): choosing this layout sets lower/upper to -pi/pi while they are still -inf/inf), to integrate a speed into an angle. Reset wins over pause. They act through the state, without feedthrough
  * (one step later), so the integrator's own output may drive them (anti-windup). docs/FAST-SIM.md, `integrator`.
  */
-export const INTEGRATOR_LAYOUTS = Object.freeze(['normal', 'reset', 'reset-pause', 'wrap-pause']);
+export const INTEGRATOR_LAYOUTS = Object.freeze(['normal', 'reset', 'reset-pause', 'wrap-pause', 'ext-limits']);
+// `ext-limits`: lower `lo` enters below the box, upper `hi` above it (signals read at every step; `lower` / `upper` are then ignored). No reset or pause.
 // Command inputs are all below the box (which grows 20 px to make room): reset `r` and pause `h` side by side, one alone in the middle. u and y keep y = 20.
 const integratorPorts = (p) => {
-  const lay = p?.layout, rst = lay === 'reset' || lay === 'reset-pause', hold = lay === 'reset-pause' || lay === 'wrap-pause', H = rst || hold ? 60 : 40;
-  return {W: 80, H, ports: [port('in', 'u', 0, 20), ...(rst ? [port('in', 'r', hold ? 30 : 40, H)] : []), ...(hold ? [port('in', 'h', rst ? 50 : 40, H)] : []), port('out', 'y', 80, 20)]};
+  const lay = p?.layout, rst = lay === 'reset' || lay === 'reset-pause', hold = lay === 'reset-pause' || lay === 'wrap-pause', ext = lay === 'ext-limits', H = rst || hold || ext ? 60 : 40;
+  return {W: 80, H, ports: [port('in', 'u', 0, 20), ...(ext ? [port('in', 'hi', 40, 0), port('in', 'lo', 40, H)] : []), ...(rst ? [port('in', 'r', hold ? 30 : 40, H)] : []), ...(hold ? [port('in', 'h', rst ? 50 : 40, H)] : []), port('out', 'y', 80, 20)]};
 };
-const INT_PARAMS = {ki: txt('1'), x0: txt('0'), lower: txt('-inf'), upper: txt('inf'), layout: {type: 'enum', options: [...INTEGRATOR_LAYOUTS], default: 'normal', since: true}};
+const NOT_EXT = {layout: ['normal', 'reset', 'reset-pause', 'wrap-pause']};   // lower / upper only apply when the limits are not external
+const INT_PARAMS = {ki: txt('1'), x0: txt('0'), lower: {...txt('-inf'), when: NOT_EXT}, upper: {...txt('inf'), when: NOT_EXT}, layout: {type: 'enum', options: [...INTEGRATOR_LAYOUTS], default: 'normal', since: true}};
 {
   const first = integratorPorts({});
   def('integrator', {prefix: 'INT', cat: 'linear', layout: integratorPorts, W: first.W, H: first.H, ports: first.ports,

@@ -32,6 +32,22 @@
       "example": "h=satura"
     },
     {
+      "kind": "sinal (entrada)",
+      "var": "real escalar ou vetor (no contínuo também complexo)",
+      "unit": "a do sinal integrado (ex.: rad/s para obter rad)",
+      "id": "lo",
+      "text": "Limite inferior externo, só no tipo «Com limites externos». Sinal lido a cada passo (escalar ou um por elemento); a saída e o estado nunca ficam abaixo dele. Obrigatório.",
+      "example": "lo=limInf"
+    },
+    {
+      "kind": "sinal (entrada)",
+      "var": "real escalar ou vetor (no contínuo também complexo)",
+      "unit": "a do sinal integrado (ex.: rad/s para obter rad)",
+      "id": "hi",
+      "text": "Limite superior externo, só no tipo «Com limites externos». Entra por cima. Sinal lido a cada passo (escalar ou um por elemento); a saída e o estado nunca passam dele. Obrigatório.",
+      "example": "hi=limSup"
+    },
+    {
       "id": "y",
       "kind": "sinal (saída)",
       "var": "real escalar ou vetor (largura de x0 se for vetor, senão a de u)",
