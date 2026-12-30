@@ -17,7 +17,7 @@ for (const name of (await readdir(fonts)).filter(name => name.endsWith('.woff2')
 const mathlive = (await read(library, 'mathlive.min.mjs')).replace(/<\/script/gi, '<\\/script');
 const exported = /export\s*\{([^}]*)\}\s*;?\s*(?:\/\/[^\n]*)?\s*$/.exec(mathlive);
 const local = /([\w$]+) as MathfieldElement/.exec(exported[1])?.[1] ?? 'MathfieldElement';
-const code = (await read(here, 'csp-markup.js')).replaceAll('export function', 'function') + (await read(here, 'prototype.js')).replace(/^import .*\n/gm, '');
+const code = (await read(here, 'csp-markup.js') + await read(here, 'visual-source.js')).replace(/^export (?=function|const)/gm, '') + (await read(here, 'prototype.js')).replace(/^import .*\n/gm, '');
 // The library keeps its own scope: only the element leaves it.
 const script = `const MathfieldElement = (() => {\n${mathlive.slice(0, exported.index)}\nreturn ${local};\n})();\n${code}`;
 const style = faces + await read(here, 'prototype.css');

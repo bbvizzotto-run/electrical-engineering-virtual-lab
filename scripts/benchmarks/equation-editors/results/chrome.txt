@@ -1,0 +1,52 @@
+mathlive 0.112.1: 853597 bytes, gzip 231685, sha256 ea52a9d268fea63213fb76f328a3674fc09ba4702162bf11538b0771d2f760c0
+Chrome/159.0.8154.112
+published: 165 equations, 6850 violations
+reference: 165 equations, 0 violations
+adapted: 165 equations, 0 violations
+Drawings that differ from the reference: 0 []
+Equations of the site and by topic: 165 of 165 read back equal; KaTeX draws 161, and after an edit 160 of those keep the drawing; the visual field may change 162
+  the drawing changes: \def\a{x}\a+1 → {x}\a+1 (only in LaTeX)
+  only in LaTeX, by caution: \mathbf{X} = \mathbf{A}\,(\mathbf{x} - 128)\,\mathbf{A}^{\mathsf{T}},\qquad \mathbf{A}\mathbf{A}^{\mathsf{T}} = \mathbf{I}\;\Rightarrow\; \textstyle\sum x^2 = \sum X^2 → \mathbf{X}=\mathbf{A}\,(\mathbf{x}-128)\,\mathbf{A}^{\mathsf{T}},\qquad\mathbf{AA}^{\mathsf{T}}=\mathbf{I}\;\Rightarrow\;\textstyle\sum x^2 = \sum X^2
+  only in LaTeX, by caution: \text{DC: } d_b = q^{(b)}_{00} - q^{(b-1)}_{00},\qquad \text{AC: } (r, s),\; s = \lceil \log_2(|q| + 1) \rceil → \text{DC: }d_{b}=q_{00}^{(b)}-q_{00}^{(b-1)},\qquad\text{AC: }(r,s),\;s=\lceil\log_2(|q|+1)\rceil
+Equations that a rewriting could lose: 63 of 66 read back equal; KaTeX draws 60, and after an edit 52 of those keep the drawing; the visual field may change 47
+  the drawing changes: y''+f''(t) → y^{\doubleprime}+f^{\doubleprime}(t) (only in LaTeX)
+  the drawing changes: \def\a{x}\a+1 → {x}\a+1 (only in LaTeX)
+  the drawing changes: \newcommand{\a}{x}\a+1 → \newcommand{x}\a+1 (only in LaTeX)
+  the drawing changes: \providecommand{\a}{x}\a+1 → \providecommand{x}\a+1 (only in LaTeX)
+  the drawing changes: \verb|a_b| → \verb|a_{b}| (only in LaTeX)
+  the drawing changes: \begin{equation}x\end{equation} → x (only in LaTeX)
+  the drawing changes: \begin{CD}A@>a>>B\end{CD} → A@>a>>B\end{CD} (only in LaTeX)
+  the drawing changes: \bm{x} → \mathbf{x} (only in LaTeX)
+  only in LaTeX, by caution: a+b% comentário
++c → a+b+c
+  only in LaTeX, by caution: \boldsymbol{\alpha} → \bm{\alpha}
+  only in LaTeX, by caution: x'_{n}'' → x_{n}^{\prime\doubleprime}
+  only in LaTeX, by caution: \text{taxa de $x$} → \text{taxa de }x
+  only in LaTeX, by caution: \color{red}x → \textcolor{red}{x}
+  only in LaTeX, by caution: \relax x → x
+  only in LaTeX, by caution: \begin{bmatrix*}[r]1\end{bmatrix*} → \begin{bmatrix*}1\end{bmatrix*}
+  only in LaTeX, by caution: \operatorname*{argmax}_x → \operatorname*{\mathrm{argmax}}_{x}
+Hostile: [["\\href{javascript:alert(1)}{x}",true,0],["\\htmlStyle{color:red;background:url(https://example.com/a.pn",true,0],["\\htmlData{x=\"><img src=x onerror=alert(1)>}{y}",true,0],["\\text{<img src=x onerror=alert(1)>}",true,0],["\\htmlStyle{background:\\75rl(https://example.com/b.png);--x:u",true,0],["\\htmlStyle{width:1px} [data-csp]{display:none}{x}",true,0],["\\class{a\" onclick=\"alert(1)}{x}",true,0],["\\cssId{a\"><script>alert(1)</script>}{x}",true,0],["\\textcolor{red;}<style>*{display:none}</style>{x}",true,0],["\\frac{",true,0],["}{",true,0],["\\begin{bmatrix}a&b",true,0],["\\left(x",true,0],["{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{",false,0],["\\",true,0]] ran: false violations: [] asked from the network: []
+Rules made by the hostile text and its pages: 5 , all of one element, without an address
+Typed: V=\frac12+x^2+\alpha
+Undo: V=\frac12+x^2+alpha
+Selection: ha marked: 1
+Suggestions: \frac▢▢​/\frak
+  violations after typing, suggestions and matrix: []
+  violations after virtual keyboard: []
+  violations after the menu of MathLive: [["style-src-attr inline mathlive.min.mjs:3238",744]]
+  violations after the same, with menuItems empty: []
+Virtual keyboard: 136 keys. Left out: [] rules: 124
+Stage at half size, clicks at the right letter: 6 of 6
+reference, short (2 letters, 200 edits, 0 rules): key p50 8.9 ms, p95 31.8 ms; hook p50 0.00 ms, p95 0.00 ms; heap 4.8 MB; import 25 ms, first field 5 ms
+reference, long (256 letters, 200 edits, 0 rules): key p50 12.6 ms, p95 34.9 ms; hook p50 0.00 ms, p95 0.00 ms; heap 3.8 MB; import 33 ms, first field 9 ms
+adapted, short (2 letters, 200 edits, 7 rules): key p50 9.3 ms, p95 32.5 ms; hook p50 0.00 ms, p95 0.10 ms; heap 3.5 MB; import 34 ms, first field 10 ms
+adapted, long (256 letters, 200 edits, 38 rules): key p50 12.7 ms, p95 38.5 ms; hook p50 0.50 ms, p95 1.00 ms; heap 3.9 MB; import 30 ms, first field 10 ms
+Session, 165 equations opened and changed: 456 rules, heap 4.2 MB
+Session, 330 equations opened and changed: 456 rules, heap 4.4 MB
+Session, 495 equations opened and changed: 456 rules, heap 4.5 MB
+Session, 660 equations opened and changed: 456 rules, heap 4.7 MB
+Session, 825 equations opened and changed: 456 rules, heap 4.7 MB
+Errors in the page: 1 [
+  'LatexResourceLimitError: Maximum LaTeX nesting depth (128) exceeded'
+]

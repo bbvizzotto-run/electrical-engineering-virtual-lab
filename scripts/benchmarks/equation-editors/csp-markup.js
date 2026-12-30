@@ -68,7 +68,9 @@ export function createCspMarkup(root) {
       if (key === 'style') style = plain(value);
       if (key === 'part') part = true;
       if (key === 'style') continue;
-      if (ATTRIBUTE.test(key) && key !== 'data-csp') out += ` ${attribute}="${escaped(plain(value))}"`;
+      // fill="url(…)" could name another address.
+      if (/^(?:fill|stroke)$/.test(key) && /[(\\]/.test(plain(value))) unknown.add(`${name.toLowerCase()} ${key}=url`);
+      else if (ATTRIBUTE.test(key) && key !== 'data-csp') out += ` ${attribute}="${escaped(plain(value))}"`;
       else if ((key === 'href' || key === 'xlink:href') && /^#[\w-]+$/.test(value)) out += ` href="${value}"`;
       else unknown.add(`${name.toLowerCase()} ${key}`);
     }
@@ -106,6 +108,8 @@ export function createCspMarkup(root) {
   return {
     markup, unknown, adopt,
     get rules() { return made; },
+    /** The rules as the browser keeps them, for the tests. */
+    get text() { return [...sheet.cssRules].map(rule => rule.cssText).join('\n'); },
     /** What each math-field needs, before it goes to the page. */
     prepare(field) {
       adopt(field.shadowRoot);

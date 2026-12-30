@@ -351,7 +351,7 @@ teclado físico e virtual, SVG e entradas inválidas. Medir violações CSP, fid
 LaTeX/KaTeX, latência, tamanho, memória e esforço de manutenção. Só aprovar integração
 ou extração após comparar com as alternativas; o KaTeX permanece na exibição final.
 
-#### 7.2.2 Ensaio L4b.0: resultados (29/12/2026)
+#### 7.2.2 Ensaio L4b.0: resultados (29 e 30/12/2026)
 
 **[Verificado por execução]** `mathlive@0.112.1` (npm; SHA-256 do `.tgz`
 `b481d73e3c4f2cfaf452f78a5880eddb88887cfed39a3bcf29df404eb748aceb`), com a CSP lida da página do
@@ -360,7 +360,7 @@ A biblioteca **não** entrou no repositório.
 
 **A adaptação não muda o código do MathLive.** O MathLive passa a marcação por um gancho público,
 `MathfieldElement.createHTML`, antes do `innerHTML`. O adaptador
-([`csp-markup.js`](../scripts/benchmarks/equation-editors/csp-markup.js), 120 linhas) lê essa
+([`csp-markup.js`](../scripts/benchmarks/equation-editors/csp-markup.js), 124 linhas) lê essa
 marcação, tira cada atributo `style` e o transforma numa regra de uma folha construída
 (`CSSStyleSheet`), escrita por CSSOM, que a CSP permite. O elemento guarda só o número da regra.
 Marcas e atributos fora de uma lista ficam de fora, e declarações com `url()` também. Assim, a
@@ -369,23 +369,30 @@ atributos de estilo, e não com eles.
 
 | Critério | Resultado |
 |---|---|
-| Violações da CSP, 165 equações (118 do site e 47 por tema) | Sem adaptador: 6.850 no Chrome e cerca de 6.490 no Firefox. Com adaptador: **0** nos dois |
+| Violações da CSP, 165 equações (118 do site e 47 por tema) | Sem adaptador: 6.850 no Chrome e 6.488 no Firefox (o número varia em poucas unidades entre execuções). Com adaptador: **0** nos dois |
 | Desenho | **Idêntico, ponto a ponto**, ao do MathLive com atributos liberados, nas 165, nos dois navegadores |
 | Abrir e ler sem editar | 165 de 165 com o **mesmo texto**, inclusive `\SI`, `\phasor` e comandos inexistentes |
-| Depois de uma edição | O texto é normalizado (`E_b` vira `E_{b}`; 59 de 165 ficam iguais). Das 161 que o KaTeX desenha, 160 mantêm o mesmo desenho. A exceção é `\def\a{x}\a+1`, que perde a definição |
-| Entrada hostil (13 casos) | Nada executado, nenhum elemento ou endereço estranho no campo. Acima de 128 níveis o MathLive recusa a equação, e o campo **não** devolve o texto |
+| Depois de uma edição | O texto é normalizado (`E_b` vira `E_{b}`). Das 161 que o KaTeX desenha, 160 mantêm o mesmo desenho; a exceção é `\def`. Numa segunda lista, de 66 comandos e ambientes que poderiam se perder, 8 dos 60 que o KaTeX desenha mudam: `\def`, `\newcommand`, `\providecommand`, `\verb`, `equation`, `CD`, `\bm` (vira `\mathbf`) e `f''` (vira `\doubleprime`, que o KaTeX não desenha) |
+| Quais equações o campo visual pode mudar | Um campo escondido ensaia uma edição e compara o resultado ([`visual-source.js`](../scripts/benchmarks/equation-editors/visual-source.js)). Libera 162 das 165 e 47 das 66, e **nenhuma** das que mudam de desenho. Algumas ficam só em LaTeX por cautela |
+| Entrada hostil (15 casos) | Nestes casos: nada executado, nenhum elemento estranho no campo, nenhum pedido `https` nem recusa da CSP, e nenhuma regra gerada com endereço ou com mais de um elemento. É um teste de casos, e não uma prova de segurança |
+| Mais de 128 níveis | O MathLive lança um erro no meio da mudança, e aquele campo deixa de aceitar letras, mesmo com outra equação. O protótipo não entrega ao campo nada acima de 60 níveis |
+| Sessão longa | 825 aberturas com edição, em 5 tamanhos: as regras param em 456, e a memória vai de 4,2 a 4,7 MB. As regras não são apagadas; o total depende dos estilos diferentes, e não das aberturas |
 | Teclado, seleção, desfazer, sugestões, matriz, teclado virtual (136 teclas) | Funcionam, com 0 violações |
 | Menu próprio do MathLive | 744 violações: as amostras de cor não passam pelo gancho. `menuItems = []` tira o menu e as violações |
 | Clique em palco com metade do tamanho | Cursor na letra certa em 6 de 6 |
 | Tamanho | 853.597 B, 231.685 B com gzip. As 20 fontes são **idênticas, byte a byte**, às de `assets/vendor/katex/fonts` |
-| Tempo | Importar: cerca de 40 ms. Primeiro campo: cerca de 13 ms. Custo do adaptador por tecla: p50 0,7 ms e p95 1,3 ms numa equação de 256 letras; menos de 0,2 ms numa curta |
-| Tecla até o desenho | p50 de 15 a 17 ms com e sem adaptador. O p95 variou de 35 a 166 ms entre as repetições, **também sem adaptador**: é ruído deste ambiente, e não serve de medida |
+| Tempo | Importar: de 25 a 45 ms. Primeiro campo: de 5 a 13 ms. Custo do adaptador por tecla: p50 de 0,5 a 0,7 ms e p95 de 1,0 a 1,3 ms numa equação de 256 letras; menos de 0,2 ms numa curta |
+| Tecla até o desenho | p50 de 9 a 17 ms com e sem adaptador. O p95 variou de 32 a 166 ms entre as repetições, **também sem adaptador**: é ruído deste ambiente, e não serve de medida |
 | Memória da página | 3,5 a 4,7 MB, sem diferença atribuível ao adaptador |
 
 **O que uma integração precisa tratar:**
 
 - Não regravar o LaTeX de quem só abriu a equação. Depois de uma edição, aceitar a forma normalizada.
-- `\def` e equações que o campo recusa abrem só em LaTeX.
+- A fonte é o LaTeX. O campo visual só a muda quando o ensaio de edição mostra que nada se perde; senão, fica
+  só para leitura, e a interface avisa. [`prototype-check.mjs`](../scripts/benchmarks/equation-editors/prototype-check.mjs)
+  é o teste de regressão disso.
+- Quem digita `f''` no campo visual recebe `\doubleprime`. Converter para `''` antes de guardar. **[Pendente]**
+- Apagar regras sem uso, se uma sessão real passar muito do que foi medido.
 - Tab na última caixa seleciona a equação inteira, e a tecla seguinte a apaga. O protótipo troca isso:
   Tab vai para a próxima caixa, depois para o fim, e depois sai do campo.
 - `menuItems = []`, sons desligados e `fontsDirectory` nas fontes do KaTeX.
@@ -408,13 +415,26 @@ próprio não se justifica com estes resultados.
 **Achado à parte:** `\vec` no KaTeX 0.16.22 escreve um atributo `style` num SVG, e a CSP recusa cada um, com
 mensagem no console. A regra só repete a largura que o elemento em volta já tem.
 
-**Reprodução:**
+**Reprodução.** Cada resultado acima sai de um destes comandos, com as mesmas equações
+([`corpus.mjs`](../scripts/benchmarks/equation-editors/corpus.mjs)). As saídas completas, com as versões, estão em
+[`results`](../scripts/benchmarks/equation-editors/results/chrome.txt) (Chrome,
+[Firefox](../scripts/benchmarks/equation-editors/results/firefox.txt) e
+[Guppy](../scripts/benchmarks/equation-editors/results/guppy.txt)). As faixas de tempo juntam esta e outras execuções.
 
 ```text
-npm pack mathlive@0.112.1 && tar xzf mathlive-0.112.1.tgz
-node scripts/benchmarks/equation-editors/run.mjs package
-node scripts/benchmarks/equation-editors/build-prototype.mjs package prototipo.html
+npm pack mathlive@0.112.1 guppy-js@2.0.0-beta.3
+mkdir mathlive guppy
+tar xzf mathlive-0.112.1.tgz -C mathlive --strip-components=1
+tar xzf guppy-js-2.0.0-beta.3.tgz -C guppy --strip-components=1
+node scripts/benchmarks/equation-editors/run.mjs mathlive
+node scripts/benchmarks/equation-editors/firefox.mjs mathlive <executável do Firefox>
+node scripts/benchmarks/equation-editors/guppy.mjs guppy
+node scripts/benchmarks/equation-editors/prototype-check.mjs mathlive
+node scripts/benchmarks/equation-editors/build-prototype.mjs mathlive prototipo.html
 ```
+
+O `.tgz` do Guppy tem SHA-256 `da2f26173eefb4cedf7faa966cb555194a234a6c7342a41062c5006dc1937864`. A comparação das
+fontes é um `cmp` entre as duas pastas.
 
 O protótipo é um arquivo só, com a biblioteca, as fontes e uma CSP por hash.
 

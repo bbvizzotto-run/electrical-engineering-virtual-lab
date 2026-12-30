@@ -1,5 +1,6 @@
 // Page of the study. ?adapter=0 leaves MathLive as published.
 import { createCspMarkup } from './csp-markup.js';
+import { visualEditable } from './visual-source.js';
 
 const violations = [];
 document.addEventListener('securitypolicyviolation', event => violations.push(`${event.effectiveDirective} ${event.blockedURI} ${event.sourceFile?.split('/').pop() ?? ''}:${event.lineNumber}`));
@@ -25,4 +26,4 @@ adapter?.adopt(document);
 const first = field('x');
 const ready = performance.now();
 first.remove();
-globalThis.study = { MathfieldElement, adapter, field, violations, times: { import: imported - started, first: ready - imported }, ready: document.fonts.ready.then(() => true) };
+globalThis.study = { visualEditable, MathfieldElement, adapter, field, violations, times: { import: imported - started, first: ready - imported }, ready: document.fonts.ready.then(() => true) };

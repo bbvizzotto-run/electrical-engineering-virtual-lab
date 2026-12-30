@@ -20,5 +20,8 @@ label { display: block; margin: 8px 0 4px; }
 .line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .line label { margin: 0; }
 .line select { flex: 1 1 180px; min-width: 0; }
+#trial { position: absolute; left: -9999px; top: 0; width: 600px; visibility: hidden; }
+math-field:read-only, math-field[read-only] { border-style: dashed; border-color: var(--line); }
+button:disabled { opacity: .45; cursor: default; }
 #notice { min-height: 1.45em; margin: 8px 0; }
 #policy { font-size: 14px; }
