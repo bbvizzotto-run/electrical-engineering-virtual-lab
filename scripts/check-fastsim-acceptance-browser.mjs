@@ -3,6 +3,7 @@
 // breaks a rule of the domains is refused, with the error, and its netlist still runs.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-fastsim-acceptance-browser.mjs [--shots=<dir>]
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {launchPage} from './lib/browser-page.mjs';
 import {runEvlm} from '../assets/js/evlm/run.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
@@ -59,6 +60,7 @@ try {
   await cdp('Page.addScriptToEvaluateOnNewDocument', {source: `try{localStorage.setItem('eevl-language','en');localStorage.setItem('eevl-theme','light');localStorage.setItem('eevl-fast-sim-live','1')}catch{}`});
   await page.navigate('/experiments/fast-sim/index.html?test=1');
   await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), 'ready');
+  assert.equal(await ev(`document.querySelector('#layout-dev').hidden`), true, 'development selector hidden by default');
   // an output of a widget does not connect to an electrical pin
   await ev(`${T}.openModelText(${J(MODEL.replace("    D2 = display", '    R1 = resistor(R=10)\n    D2 = display').replace("    D2 = place", '    R1 = place(x=400, y=280)\n    D2 = place'))},'pins.evlm')`);
   await wait(() => ev(`!!${T}.doc.getComponent('R1')`), 'model with a resistor');
@@ -133,6 +135,25 @@ try {
   assert.ok(Math.abs(await simulate() - 1) < 1e-9, 'and it runs');
   await undrawnTrial({ev, wait, cdp, sleep});
 
+  await page.navigate('/experiments/fast-sim/index.html?test=1&devLayout=1');
+  await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'development ready');
+  assert.equal(await ev(`document.querySelector('#layout-dev').hidden`), false);
+  const stored = readFileSync(new URL('../experiments/fast-sim/examples/buck-live.evlm', import.meta.url), 'utf8');
+  const bareBuck = stored.replace(/^  (?:layout|wires)\n[\s\S]*?^  end\n/gm, '');
+  const openDev = (source, name) => ev(`${T}.openModelText(${J(source)},${J(name)})`);
+  const geom = () => ev(`JSON.stringify(${T}.evlmDoc.view.model.diagram)`);
+  await openDev(bareBuck, 'conventional.evlm');
+  const conventional = await geom();
+  const selectProfile = (value) => ev(`(()=>{const s=document.querySelector('#layout-dev-profile');s.value=${J(value)};s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+  await selectProfile('hierarchy');
+  assert.equal(await geom(), conventional, 'selection does not redraw the open document');
+  await openDev(bareBuck, 'hierarchy.evlm');
+  assert.equal(await ev(`${T}.evlmDoc.view.layout.hierarchyTrials.some(x=>x.trial?.selected)`), true);
+  assert.notEqual(await geom(), conventional);
+  await shot('04-hierarchy-dev');
+  await selectProfile('conventional');
+  await openDev(bareBuck, 'conventional-again.evlm');
+  assert.equal(await geom(), conventional);
   assert.deepEqual(runtimeErrors, [], `no console errors: ${runtimeErrors.join('\n')}`);
   console.log('Acceptance trial of the widgets in the FastSim: passed.');
 } finally { await page.close(); }
