@@ -158,6 +158,8 @@ const lessonStart = readLessonStart(location.search);
 const devLayoutQuery = new URLSearchParams(location.search).get('devLayout');
 const devLayout = !lessonStart && ['1', 'hierarchy'].includes(devLayoutQuery);
 let devHierarchy = devLayout && devLayoutQuery === 'hierarchy';
+// The profile belongs to the active tab, even before it has an EVLM document.
+let tabHierarchy = devHierarchy;
 // In a slide each frame shows one part of the simulation; the editor of the lesson (setup=1) keeps the whole application.
 const LESSON_PARTS = ['circuit', 'figure', 'workspace', 'params'];
 const lessonPartName = lessonStart && !lessonStart.setup ? (LESSON_PARTS.includes(lessonStart.part) ? lessonStart.part : 'circuit') : '';
@@ -301,7 +303,7 @@ let onTabsChanged = () => {};   // the Compare tab lists the saved runs of the o
 const keptDocuments = new Map();
 let documentKey = 0;
 // The selector applies only to new documents; editing or revisiting an open document keeps its profile.
-const createLayoutDocument = (text, options = {}, hierarchy = evlmDoc?.hierarchy ?? devHierarchy) => createEvlmDocument(text, {...options, ...(hierarchy === true && devLayout ? {hierarchy: true} : {})});
+const createLayoutDocument = (text, options = {}, hierarchy = tabHierarchy) => createEvlmDocument(text, {...options, ...(hierarchy === true && devLayout ? {hierarchy: true} : {})});
 function keepDocument() {
   if (!evlmDoc) return null;
   for (const [k, kept] of keptDocuments) if (kept.evlmDoc === evlmDoc) keptDocuments.delete(k);
@@ -310,16 +312,17 @@ function keepDocument() {
   return documentKey;
 }
 function takeDocument(snap) {
+  tabHierarchy = devLayout && snap.evlmHierarchy === true;
   const kept = keptDocuments.get(snap.evlmKey);
   keptDocuments.delete(snap.evlmKey);
   if (kept) { ({evlmDoc, undrawn} = kept); return; }
-  evlmDoc = snap.evlmText == null ? null : createLayoutDocument(snap.evlmText, {lang}, snap.evlmHierarchy === true); undrawn = null;
-  if (snap.undrawnText != null) { const v = (evlmDoc ?? createLayoutDocument(snap.undrawnText, {lang}, snap.evlmHierarchy === true)).setText(snap.undrawnText, {accept: () => false}); if (v.layout?.refused) undrawn = {text: snap.undrawnText, view: v}; }
+  evlmDoc = snap.evlmText == null ? null : createLayoutDocument(snap.evlmText, {lang}); undrawn = null;
+  if (snap.undrawnText != null) { const v = (evlmDoc ?? createLayoutDocument(snap.undrawnText, {lang})).setText(snap.undrawnText, {accept: () => false}); if (v.layout?.refused) undrawn = {text: snap.undrawnText, view: v}; }
 }
 const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; exampleLinks?.select(id); onTabsChanged(); tourEvent('tab:changed'); }, host: document.getElementById('doc-tabs'), tr,
   alwaysShow:true, onNew:newModelAction,
   requestClose:(name) => confirmCanvasClose(name, lang), save:saveModelFile,
-  capture: () => ({model:structuredClone(wholeModel()), path:[...path], symbolView, history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty, lock, evlmText:evlmDoc?.drawnText ?? evlmDoc?.text ?? null, evlmGenerated, evlmHierarchy: evlmDoc?.hierarchy === true, undrawnText:appliedUndrawn() ? undrawn.text : null, evlmKey:keepDocument()}),
+  capture: () => ({model:structuredClone(wholeModel()), path:[...path], symbolView, history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty, lock, evlmText:evlmDoc?.drawnText ?? evlmDoc?.text ?? null, evlmGenerated, evlmHierarchy: tabHierarchy, undrawnText:appliedUndrawn() ? undrawn.text : null, evlmKey:keepDocument()}),
   restore: (snap) => {
     lock = null;
     loadModel(structuredClone(snap.model), tr('file.openUndo'), {silent: true});
@@ -1542,7 +1545,7 @@ let modelCatalogReady = false;
 function openModelText(text, name, tabName, origin, protect = null) {
   if (/\.evlib$/i.test(name) || /^(\s|%[^\n]*\n)*evlib\b/.test(text)) { libraryPanel.offer(text, name); return {ok: true}; }   // opening a library shows its summary; Install puts it in the palette
   if (looksLikeComponentModel(text)) { say(tr('model.isComponentModel', {name})); return {ok: false, message: tr('model.isComponentModel', {name})}; }
-  return projectTabs.open({origin, name: tabName ?? name.replace(/\.(json|evlm|eevl)$/i, ''), load: () => openModelTextHere(text, name, protect)});
+  return projectTabs.open({origin, name: tabName ?? name.replace(/\.(json|evlm|eevl)$/i, ''), load: () => openModelTextHere(text, name, protect, devHierarchy)});
 }
 /** Protects the open model ({kind, ...}) or frees it (null), and shows it in every part of the page. */
 function setLock(next) {
@@ -1621,18 +1624,18 @@ function copyLocked() {
 /** Back to the model as it was opened: values, probes and results of the reader are left. */
 function restoreLocked() {
   if (!lock?.text) return;
-  const r = openModelTextHere(lock.text, lock.name, lock, evlmDoc?.hierarchy ?? devHierarchy);
+  const r = openModelTextHere(lock.text, lock.name, lock);
   if (r.ok) { projectTabs.markClean(); say(tr('lock.restored')); }
 }
-function openModelTextHere(text, name, protect = null, hierarchy = devHierarchy) {
+function openModelTextHere(text, name, protect = null, hierarchy = tabHierarchy) {
   const previous = lock;
   lock = null;
   const r = readModelText(text, name, hierarchy);
   setLock(!r.ok ? previous : protect ? {...protect, text, name, probes: authorProbes(), base: {values: currentValues(), simulation: simulationSign()}} : null);
-  if (r.ok) startScenarios();
+  if (r.ok) { tabHierarchy = devLayout && hierarchy === true; startScenarios(); }
   return r;
 }
-function readModelText(text, name, hierarchy = devHierarchy) {
+function readModelText(text, name, hierarchy = tabHierarchy) {
   try {
     if (text.length > MAX_FILE_BYTES) throw new Error(tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576}));
     const isText = /\.(evlm|eevl)$/i.test(name) || /^(\s|%[^\n]*\n)*(evlm|model)\b/.test(text);
@@ -1661,7 +1664,7 @@ function readModelText(text, name, hierarchy = devHierarchy) {
   say(tr('file.opened', {name})); log(tr('file.opened', {name}));
   return {ok: true};
 }
-function newModelAction() { projectTabs.open({name: tr('tabs.untitled'), reusePristine:false, load: () => { setLock(null); loadModel(newModel(), tr('file.newUndo')); evlmDoc = null; evlmGenerated = false; startScenarios(); return {ok: true}; }}); say(tr('file.newDone')); }
+function newModelAction() { projectTabs.open({name: tr('tabs.untitled'), reusePristine:false, load: () => { setLock(null); loadModel(newModel(), tr('file.newUndo')); evlmDoc = null; evlmGenerated = false; tabHierarchy = devHierarchy; startScenarios(); return {ok: true}; }}); say(tr('file.newDone')); }
 async function openExample(id) {
   const ex = EXAMPLES.find((e) => e.id === id); if (!ex) return {ok: false};
   const name = tr('example.name.' + id);
@@ -1880,7 +1883,7 @@ function applyText() {
   if (!/^(\s|%[^\n]*\n)*evlm\b/.test(text) && /^(\s|%[^\n]*\n)*model\b/.test(text)) { say(tr('text.oldForm')); return; }
   // a text whose drawing would break a hard rule does not replace the drawing on the screen: document, netlist and drawing stay, and the text waits in its tab
   const drawn = doc.state.components.length > 0, keep = (v) => drawn && !!v.layout?.refused;
-  const d = evlmDoc ?? createLayoutDocument(text, {lang}, devHierarchy), v = d.setText(text, {accept: (next) => !keep(next)});
+  const d = evlmDoc ?? createLayoutDocument(text, {lang}), v = d.setText(text, {accept: (next) => !keep(next)});
   showViewProblems(v);
   if (keep(v)) {
     undrawn = {text, view: v}; textDirty = true;
@@ -1901,7 +1904,7 @@ function applyText() {
 /** What the automatic layout could not keep (docs/VISUAL-EDITOR.md, "Diagnósticos"), in the output and in the interface language. */
 function reportLayout(v) {
   if (devLayout) for (const {where, trial} of v.layout?.hierarchyTrials ?? []) {
-    log(`${where}: ${tr(trial?.selected ? 'layout.devSelected' : trial ? 'layout.devRejected' : 'layout.devSkipped')}${trial ? ` — ${JSON.stringify(trial)}` : ''}`, 'info');
+    log(`${where}: ${tr(!trial || trial.skipped ? 'layout.devSkipped' : trial.selected ? 'layout.devSelected' : 'layout.devRejected')}${trial ? ` — ${JSON.stringify(trial)}` : ''}`, 'info');
   }
   for (const d of v.layout?.diagnostics ?? []) log(layoutText(d), {info: 'info', error: 'error'}[d.severity] ?? 'warn');
 }
@@ -3710,7 +3713,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {get scopes() { return scopes; }, get scopeData() { return scopeData; }, get recorded() { return recorded; }, scnResults, clearSimulationResults, get commandsOn() { return commandsOn(); }, get liveOn() { return !!liveRun; }, getScript: () => codeEditor.getText(), setScript: (text) => { codeEditor.setText(text); keepScript(); syncScriptRun(); }, reader: {get code() { return readerCode; }, get rows() { return readerRows; }, get figs() { return readerFigs; }, get busy() { return !!readerWorker; }}, libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
+    window.__fastSimTest = {get scopes() { return scopes; }, get scopeData() { return scopeData; }, get recorded() { return recorded; }, scnResults, clearSimulationResults, get commandsOn() { return commandsOn(); }, get liveOn() { return !!liveRun; }, getScript: () => codeEditor.getText(), setScript: (text) => { codeEditor.setText(text); keepScript(); syncScriptRun(); }, reader: {get code() { return readerCode; }, get rows() { return readerRows; }, get figs() { return readerFigs; }, get busy() { return !!readerWorker; }}, libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, reportLayout, get evlmDoc() { return evlmDoc; }};
   }
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});
