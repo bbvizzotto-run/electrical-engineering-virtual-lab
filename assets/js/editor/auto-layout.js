@@ -45,7 +45,7 @@ const PROFILES = Object.freeze({
 /** Step costs of the legible profiles (a grid step is 10): the ratios the per-example ceilings were measured with. */
 const LEGIBLE_WEIGHTS = Object.freeze({mechanical: {flatCross: 50, bend: 24}, power: {flatCross: 80, bend: 30}, thermal: {flatCross: 30, bend: 16}, signal: {flatCross: 25, bend: 14}});
 /** Weights that compare finished drawings, in tenths of a grid step (the ratios of `wireQualityScore`, plus what a label costs the reader). */
-const LEGIBILITY = Object.freeze({throughBody: 500, nearPin: 150, crossing: 300, uTurn: 200, bend: 40, length: 2, nameLost: 300, label: Object.freeze({power: 120, thermal: 100, interface: 80, signal: 80, mechanical: 8000})});
+export const LEGIBILITY = Object.freeze({throughBody: 500, nearPin: 150, crossing: 300, uTurn: 200, bend: 40, length: 2, nameLost: 300, label: Object.freeze({power: 120, thermal: 100, interface: 80, signal: 80, mechanical: 8000})});
 const POWER_REACH = 1.25;   // a power net keeps its wire over a longer span than a control net
 const SHAFT_CORNER = 200;   // a corner of a shaft of a gearbox that cannot be straight, in tenths of a grid step: as few as possible
 /** Names that the editor gives by itself. Any other name was chosen by the user: only a label shows it, and a net drawn without one loses it when the text is written again. */

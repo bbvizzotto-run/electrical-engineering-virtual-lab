@@ -152,7 +152,7 @@ function connectionsEqual(a, b) {
   return partition(a) === partition(b);
 }
 /** Size of the body of a component; an instance is the size of the frame its values choose (stretched, one-line: D13). */
-function bodySize(c) { const sub = getSubSpec(c.type), s = getSpec(c.type, c.params) ?? (sub ? sizedSubSpec(sub, c.params) : null) ?? DESC[c.type]; return { W: s?.W ?? 60, H: s?.bodyH ?? s?.H ?? 40, ...(s?.bodyH !== undefined ? { y0: s.bodyY } : {}) }; }
+export function bodySize(c) { const sub = getSubSpec(c.type), s = getSpec(c.type, c.params) ?? (sub ? sizedSubSpec(sub, c.params) : null) ?? DESC[c.type]; return { W: s?.W ?? 60, H: s?.bodyH ?? s?.H ?? 40, ...(s?.bodyH !== undefined ? { y0: s.bodyY } : {}) }; }
 /** `settleDrawing` (editor/auto-layout.js) for a FastSim diagram: a move keeps the domain rules, by routing the wires again, or is refused. */
 export function settleDiagram({ before, after, ...args }) {   // `before` and `after`: documents, or states of the editor
   const document = (x) => (x && !x.format ? { format: FORMAT, ...x } : x);
