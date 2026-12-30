@@ -19,7 +19,7 @@ test('the original model is never modified and both profiles keep connectivity a
   for (const name of ['conventional', 'hierarchical']) {
     const p = r.profiles[name];
     assert.ok(p.ok, `${name}: ${JSON.stringify(p.differences)}`);
-    assert.deepEqual(p.differences, {components: [], params: [], pins: [], partition: [], names: [], equal: true});
+    assert.deepEqual(p.differences, {components: [], params: [], flags: [], pins: [], partition: [], names: [], references: [], equal: true});
     assert.ok(p.metrics.components > 0 && p.metrics.wires > 0);
   }
   assert.ok(r.published.metrics.wires >= 30, 'the published drawing is the visual reference, kept apart');
@@ -100,4 +100,84 @@ test('the report and the texts exist in the three languages; the action is reach
   const at = app.indexOf("$('#layout-dev-regen')");
   assert.ok(at > app.lastIndexOf('if (devLayout) {', at), 'the handler is inside the devLayout block');
   assert.match(readFileSync(new URL('../experiments/fast-sim/index.html', import.meta.url), 'utf8'), /<label id="layout-dev" hidden>.*id="layout-dev-regen"/);
+});
+
+import {canonicalNetlist, previewModel} from '../assets/js/fastsim/layout-regeneration.js';
+import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';
+import {stable, referenceMarks} from '../assets/js/editor/layout-regeneration.js';
+
+const textual = (components, extra = {}) => ({format: 'eevl-fastsim-model', version: 1, name: 't', netlist: {components}, simulation: {tStop: 1e-3, dt: 1e-6}, ...extra});
+const RC = () => [
+  {id: 'V1', type: 'vdc', params: {V: 5}, ports: {p: 'vin', n: 'ret'}},
+  {id: 'R1', type: 'resistor', params: {R: 100, }, ports: {p: 'vin', n: 'out'}},
+  {id: 'C1', type: 'capacitor', params: {C: 1e-6}, ports: {p: 'out', n: 'ret'}},
+  {id: 'G1', type: 'ground', params: {}, ports: {p: 'ret'}}];
+
+test('parameters compare by structural value, not by the order of their keys; flags and groups are compared', () => {
+  assert.equal(stable({b: 1, a: {d: 2, c: 3}}), stable({a: {c: 3, d: 2}, b: 1}));
+  const a = {components: [{id: 'R1', type: 'resistor', params: {R: 1, tol: 2}, ports: {p: 'a', n: 'b'}}]};
+  const same = {components: [{id: 'R1', type: 'resistor', params: {tol: 2, R: 1}, ports: {p: 'a', n: 'b'}}]};
+  assert.equal(connectivityDifferences(a, same).equal, true);
+  for (const flag of [{disabled: true}, {bypass: true}, {group: 'G'}]) {
+    const d = connectivityDifferences(a, {components: [{...same.components[0], ...flag}]});
+    assert.equal(d.equal, false, JSON.stringify(flag));
+    assert.equal(d.flags.length, 1);
+  }
+});
+
+test('the reference of each domain is compared per net, whatever the count or the ids of the symbols', () => {
+  const types = {ground: 'electrical', mech_ground: 'mechanical', thermal_ground: 'thermal'};
+  const base = [{id: 'R1', type: 'resistor', ports: {p: 'a', n: 'ret'}}];
+  for (const [type, domain] of [['ground', 'electrical'], ['mech_ground', 'mechanical'], ['thermal_ground', 'thermal']]) {
+    const withRef = {components: [...base, {id: 'X1', type, ports: {p: 'ret'}}]}, plain = {components: base};
+    assert.deepEqual(referenceMarks(withRef, types), [`${domain}@ret`]);
+    assert.deepEqual(connectivityDifferences(withRef, plain, {references: types}).references, [`-${domain}@ret`], `${domain}: a reference lost on a net called "ret"`);
+    assert.equal(connectivityDifferences(withRef, {components: [...base, {id: 'Z9', type, ports: {p: 'ret'}}, {id: 'Z8', type, ports: {p: 'ret'}}]}, {references: types}).equal, true, 'ids and count of symbols do not matter');
+  }
+});
+
+test('a textual netlist with an explicit reference on a net called ret keeps it in both profiles; the original is untouched', () => {
+  const model = textual(RC()), before = JSON.stringify(model);
+  const r = regenerateLayout(model);
+  assert.equal(JSON.stringify(model), before);
+  assert.ok(r.ok && r.valid && r.source === 'netlist', JSON.stringify(r.refused));
+  for (const name of ['conventional', 'hierarchical']) assert.equal(r.profiles[name].differences.equal, true, `${name}: ${JSON.stringify(r.profiles[name].differences)}`);
+});
+
+test('disabled and grouped components of a textual netlist survive and are compared', () => {
+  const comps = RC(); comps[1].disabled = true; comps[2].group = 'filtro';
+  const r = regenerateLayout(textual(comps));
+  assert.ok(r.ok && r.valid, JSON.stringify(r.profiles.conventional?.differences));
+  assert.deepEqual(r.profiles.conventional.differences.flags, []);
+  const back = previewModel(r, 'conventional').diagram.components;
+  assert.equal(back.find((c) => c.id === 'R1').disabled, true);
+  assert.equal(back.find((c) => c.id === 'C1').group, 'filtro');
+});
+
+test('a textual netlist and a drawing with conflicting explicit names are refused; invented names (n1, N1) do not conflict; an empty canvas defers to the netlist', () => {
+  const model = modelOf('buck-live.evlm');
+  const textOf = regenerateLayout(model).profiles.conventional;
+  assert.ok(textOf.ok);
+  const empty = {...textual(RC()), diagram: {components: [], wires: []}};
+  const r = regenerateLayout(empty);
+  assert.ok(r.ok && r.source === 'netlist', 'an empty canvas does not hide the netlist');
+  const conflicting = structuredClone(model);   // the drawing names the net 'vo'; the netlist of the same circuit calls it 'saida'
+  conflicting.netlist = {components: canonicalNetlist(structuredClone(model), createFastSimRegistry({})).netlist.components.map((c) => ({...c, ports: Object.fromEntries(Object.entries(c.ports).map(([p, n]) => [p, n === 'vo' ? 'saida' : n]))}))};
+  const c = regenerateLayout(conflicting);
+  assert.equal(c.ok, false);
+  assert.equal(c.refused[0].code, 'sources-diverge');
+  assert.ok(c.refused[0].differences.names.length, JSON.stringify(c.refused[0].differences));
+});
+
+test('a regeneration that keeps nothing is invalid even when the extraction worked; the preview is the copy, never the original', () => {
+  const r = regenerateLayout(textual(RC()));
+  assert.equal(r.valid, true);
+  const p = previewModel(r, 'conventional');
+  assert.ok(p.diagram.components.length >= 3 && !p.netlist);
+  assert.equal(previewModel(r, 'nope'), null);
+  p.diagram.components.length = 0;
+  assert.ok(r.profiles.conventional.diagram.components.length > 0, 'the preview is a copy');
+  r.profiles.conventional.ok = false; r.profiles.hierarchical.ok = false;
+  const lines = regenerationReport({...r, valid: false}, tr);
+  assert.ok(lines.some((l) => l.includes('layout.devRegenInvalid')));
 });

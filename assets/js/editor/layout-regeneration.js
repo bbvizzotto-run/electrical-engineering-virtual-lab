@@ -17,18 +17,43 @@ export function pinPartition(netlist) {
   return [...nets.values()].map((pins) => pins.sort().join(' ')).sort();
 }
 
+/** JSON of a value with the keys of every object sorted: equal values give equal text whatever the order of the keys. */
+export function stable(v) {
+  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
+  if (v && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(',')}}`;
+  return JSON.stringify(v) ?? 'null';
+}
+/** Functional flags of a component: disabled, bypass and the group it belongs to. */
+const flagsOf = (c) => `${c.disabled === true ? 'disabled' : ''}|${c.bypass === true ? 'bypass' : ''}|${c.group ?? ''}`;
+/**
+ * The reference condition of each net: which reference kind (`types`: component type -> domain) touches it, whatever the count or the ids of the symbols.
+ * A net that is "ret" with an explicit ground is not the same as a plain net called "ret".
+ */
+export function referenceMarks(netlist, types = {}) {
+  const marks = new Set();
+  for (const c of netlist?.components ?? []) if (types[c.type]) for (const n of Object.values(c.ports ?? {})) marks.add(`${types[c.type]}@${n}`);
+  return [...marks].sort();
+}
+
 /**
  * What differs between two netlists of the same circuit: pins that exist in only one, nets that are joined or split (partition, names aside) and pins whose net has
  * another name. Empty lists mean that the second one is the same circuit with the same names. Components compare by id and type; parameters by value.
  */
-export function connectivityDifferences(a, b) {
-  const out = {components: [], params: [], pins: [], partition: [], names: []};
+export function connectivityDifferences(a, b, opts = {}) {
+  const out = {components: [], params: [], flags: [], pins: [], partition: [], names: [], references: []};
+  const refTypes = opts.references ?? {};
+  const ra = referenceMarks(a, refTypes), rb = referenceMarks(b, refTypes);   // taken with the reference symbols; the rest compares the circuit without them
+  const plain = (n) => ({components: (n?.components ?? []).filter((c) => !refTypes[c.type])});
+  a = plain(a); b = plain(b);
   const byId = (n) => new Map((n?.components ?? []).map((c) => [c.id, c]));
   const A = byId(a), B = byId(b);
   for (const [id, c] of A) {
     const d = B.get(id);
     if (!d || d.type !== c.type) out.components.push(id);
-    else if (JSON.stringify(c.params ?? {}) !== JSON.stringify(d.params ?? {})) out.params.push(id);
+    else {
+      if (stable(c.params ?? {}) !== stable(d.params ?? {})) out.params.push(id);
+      if (flagsOf(c) !== flagsOf(d)) out.flags.push(`${id}: ${flagsOf(c)} -> ${flagsOf(d)}`);
+    }
   }
   for (const id of B.keys()) if (!A.has(id)) out.components.push(id);
   const pa = pinNets(a), pb = pinNets(b);
@@ -36,6 +61,7 @@ export function connectivityDifferences(a, b) {
   const sa = pinPartition(a), sb = pinPartition(b), setB = new Set(sb), setA = new Set(sa);
   out.partition = [...sa.filter((s) => !setB.has(s)).map((s) => `-${s}`), ...sb.filter((s) => !setA.has(s)).map((s) => `+${s}`)];
   for (const [k, n] of pa) if (pb.has(k) && pb.get(k) !== n) out.names.push(`${k}: ${n} -> ${pb.get(k)}`);
+  out.references = [...ra.filter((m) => !rb.includes(m)).map((m) => `-${m}`), ...rb.filter((m) => !ra.includes(m)).map((m) => `+${m}`)];
   out.equal = Object.values(out).every((l) => !l.length);
   return out;
 }
