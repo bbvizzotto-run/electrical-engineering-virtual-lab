@@ -27,6 +27,7 @@ Para corrigir a aula, edite o arquivo dela, exporte de novo e troque o pacote na
 | Sem rede, ou sessão encerrada | A aula avisa. **Tentar de novo** registra; ou o aluno entra de novo e reabre a atividade na mesma aba |
 | Registro recusado | A aula avisa, e registra ao reabrir a atividade |
 | Respostas longas demais para o Moodle | As notas vão todas. As respostas mais longas ficam só na aba, e a aula avisa |
+| Nem o detalhe das notas cabe (com `scormstandard`, a partir de umas 80 questões) | A nota e a conclusão ficam no Moodle, e o detalhe fica na aba. Em outro navegador, as questões aparecem em branco, e a aula avisa. A nota não diminui, e uma aula concluída continua concluída |
 | Outro aluno no mesmo navegador | Não vê as respostas do primeiro |
 | Moodle sem sessão | A aula avisa, funciona para estudo, e nada fica guardado |
 | Página fora do Moodle | Aula comum, com aviso |
@@ -45,7 +46,7 @@ Dois arquivos, `imsmanifest.xml` e `index.html`. A página é a mesma que o edit
 
 **De quem é o que ficou na aba.** O SCORM 1.2 não diz à aula qual é a atividade nem a tentativa. Por isso a sessão dá um nome a cada tentativa e o registra no Moodle ao abrir, antes de qualquer resposta. O que ficou na aba, em `sessionStorage`, só é usado quando o Moodle devolve o mesmo nome. Se o nome não chegou a ser registrado, nada fica na aba, e o aviso diz para não sair da aula. Sem `cmi.core.student_id`, também não.
 
-**Limite de tamanho.** Como vem instalado, o Moodle guarda até 64.000 caracteres. Com a opção `scormstandard`, obedece aos 4.096. A sessão tenta tudo, confere o que ficou, e só então reduz: primeiro saem as respostas mais longas, e por último as notas. Nesse último caso, a nota que o Moodle já tem não diminui.
+**Limite de tamanho.** Como vem instalado, o Moodle guarda até 64.000 caracteres. Com a opção `scormstandard`, obedece aos 4.096. A sessão tenta tudo, confere o que ficou, e só então reduz: primeiro saem as respostas mais longas, e por último as notas. Nesse último caso, quem reabre em outro navegador não tem o histórico das questões. A sessão guarda então a nota e a conclusão que o Moodle tinha, e as leva em todo registro seguinte da tentativa. O SCORM 1.2 não deixa ler os resultados por questão que já estão lá; por isso, dali em diante, ela só envia os que estão certos, que não pioram nenhum. Para concluir uma aula que ficou pela metade, o aluno precisa responder de novo ao que aparece em branco.
 
 ## Quatro cuidados que o Moodle real mostrou
 
@@ -87,4 +88,4 @@ bash scripts/benchmarks/lecture-scorm/moodle/install.sh /opt/moodle-teste --maqu
 CHROME=/caminho/do/chrome node scripts/benchmarks/lecture-scorm/moodle.mjs /opt/moodle-teste/moodle
 ```
 
-O roteiro exporta duas aulas pelo menu do editor e lê as notas do banco e do livro de notas, e não da tela. A última saída, com o commit do Moodle, está em [`results/moodle.txt`](../scripts/benchmarks/lecture-scorm/results/moodle.txt).
+O roteiro exporta três aulas pelo menu do editor e lê as notas do banco e do livro de notas, e não da tela. A última saída, com o commit do Moodle, está em [`results/moodle.txt`](../scripts/benchmarks/lecture-scorm/results/moodle.txt).

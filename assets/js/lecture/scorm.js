@@ -28,6 +28,8 @@ export function lectureScorm(window) {
       ready: 'Conectado ao Moodle.', named: 'Conectado ao Moodle como {name}.', sofar: 'Nota até agora: {grade} de 100.', review: 'Visualização ou revisão: o que você mudar agora não altera a nota.',
       saved: 'Registrado no Moodle: nota {grade} de 100 ({answered} de {counted} questões).', done: 'Registrado no Moodle: aula concluída.', kept: 'Respostas guardadas no Moodle.',
       tab: 'As respostas mais longas não cabem no Moodle: ficam só nesta aba.', page: 'As respostas mais longas não cabem no Moodle: duram só até você sair desta página.',
+      tabAll: 'A nota está no Moodle. O que não cabe nele é o detalhe de cada questão: fica só nesta aba.', pageAll: 'A nota está no Moodle. O que não cabe nele é o detalhe de cada questão: dura só até você sair desta página.',
+      gone: 'O detalhe das questões respondidas antes não coube no Moodle, e elas aparecem em branco. A nota já registrada não diminui.', best: 'Registrado no Moodle: nota {grade} de 100.',
       failed: 'O Moodle não respondeu, e o registro não foi feito.', failedTab: 'Suas respostas estão guardadas nesta aba. Se a sua sessão acabou, entre de novo e reabra a atividade nesta aba.', failedPage: 'Não saia da aula: suas respostas só estão nesta página.',
       lost: 'O Moodle não confirmou o registro. Suas respostas estão guardadas nesta aba. Saia da atividade e abra de novo, nesta aba, para registrar.',
       refused: 'O Moodle não registrou esta tentativa. Saia da atividade e abra de novo antes de responder: o que for respondido agora se perde ao sair.' },
@@ -35,6 +37,8 @@ export function lectureScorm(window) {
       ready: 'Connected to Moodle.', named: 'Connected to Moodle as {name}.', sofar: 'Grade so far: {grade} of 100.', review: 'Preview or review: what you change now does not change the grade.',
       saved: 'Recorded in Moodle: grade {grade} of 100 ({answered} of {counted} questions).', done: 'Recorded in Moodle: lesson completed.', kept: 'Answers kept in Moodle.',
       tab: 'The longest answers do not fit in Moodle: they stay only in this tab.', page: 'The longest answers do not fit in Moodle: they last only until you leave this page.',
+      tabAll: 'The grade is in Moodle. What does not fit there is the detail of each question: it stays only in this tab.', pageAll: 'The grade is in Moodle. What does not fit there is the detail of each question: it lasts only until you leave this page.',
+      gone: 'The detail of the questions answered before did not fit in Moodle, and they appear blank. The grade already recorded does not go down.', best: 'Recorded in Moodle: grade {grade} of 100.',
       failed: 'Moodle did not answer, and nothing was recorded.', failedTab: 'Your answers are kept in this tab. If your session is over, log in again and reopen the activity in this tab.', failedPage: 'Do not leave the lesson: your answers are only in this page.',
       lost: 'Moodle did not confirm the record. Your answers are kept in this tab. Leave the activity and open it again, in this tab, to record them.',
       refused: 'Moodle did not record this attempt. Leave the activity and open it again before you answer: what you answer now is lost when you leave.' },
@@ -42,6 +46,8 @@ export function lectureScorm(window) {
       ready: 'Conectado a Moodle.', named: 'Conectado a Moodle como {name}.', sofar: 'Nota hasta ahora: {grade} de 100.', review: 'Vista previa o revisión: lo que cambie ahora no altera la nota.',
       saved: 'Registrado en Moodle: nota {grade} de 100 ({answered} de {counted} preguntas).', done: 'Registrado en Moodle: lección terminada.', kept: 'Respuestas guardadas en Moodle.',
       tab: 'Las respuestas más largas no caben en Moodle: quedan solo en esta pestaña.', page: 'Las respuestas más largas no caben en Moodle: duran solo hasta que salga de esta página.',
+      tabAll: 'La nota está en Moodle. Lo que no cabe allí es el detalle de cada pregunta: queda solo en esta pestaña.', pageAll: 'La nota está en Moodle. Lo que no cabe allí es el detalle de cada pregunta: dura solo hasta que salga de esta página.',
+      gone: 'El detalle de las preguntas respondidas antes no cupo en Moodle, y aparecen en blanco. La nota ya registrada no baja.', best: 'Registrado en Moodle: nota {grade} de 100.',
       failed: 'Moodle no respondió, y no se registró nada.', failedTab: 'Sus respuestas están guardadas en esta pestaña. Si su sesión terminó, entre de nuevo y vuelva a abrir la actividad en esta pestaña.', failedPage: 'No salga de la lección: sus respuestas solo están en esta página.',
       lost: 'Moodle no confirmó el registro. Sus respuestas están guardadas en esta pestaña. Salga de la actividad y ábrala de nuevo, en esta pestaña, para registrarlas.',
       refused: 'Moodle no registró este intento. Salga de la actividad y ábrala de nuevo antes de responder: lo que responda ahora se pierde al salir.' },
@@ -114,11 +120,11 @@ export function lectureScorm(window) {
     hash, seed, tries, answer, seen, checked: !!(state & 1), done: !!(state & 2), ...(grade ? { grade: { best: grade[0], errors: grade[1], tried: !!(grade[2] & 1), closed: !!(grade[2] & 2) } } : {}),
   }]));
   const line = item => Array.isArray(item) && typeof item[0] === 'string' && Array.isArray(item[2]) && (item[3] === null || Array.isArray(item[3]));
-  /** `cut`: something did not fit. `floor`: the grade of when not even the grades did. */
+  /** `cut`: something did not fit: 1, some answers; 2, not even the grades. `gone`: [grade, whether it was completed], of before that. */
   function read(text) {
     try {
-      const { eevl, run, turn, cut = 0, floor = 0, questions } = JSON.parse(text);
-      return eevl === 1 && typeof run === 'string' && Number.isInteger(turn) && Array.isArray(questions) && questions.every(line) ? { run, turn, cut, floor: Number(floor) || 0, entries: unpack(questions) } : null;
+      const { eevl, run, turn, cut = 0, gone = null, questions } = JSON.parse(text);
+      return eevl === 1 && typeof run === 'string' && Number.isInteger(turn) && Array.isArray(questions) && questions.every(line) ? { run, turn, cut, gone: Array.isArray(gone) ? gone : null, entries: unpack(questions) } : null;
     } catch { return null; }
   }
 
@@ -140,13 +146,16 @@ export function lectureScorm(window) {
   let entries = (pending ?? recorded)?.entries ?? {};
   /** The LMS has the name of this attempt. */
   let known = !!recorded;
-  // Even the grades did not fit, and they are not in this tab: the one that the LMS has was right, and it does not go down.
-  const floor = pending?.floor ?? (recorded?.cut === 2 ? Number(get('cmi.core.score.raw')) || 0 : recorded?.floor ?? 0);
+  const ended = ['completed', 'passed'].includes(get('cmi.core.lesson_status'));
+  // Even the grades did not fit, and they are not in this tab: what the LMS has was right. From here on in this attempt the grade does not go down, and a
+  // lesson that was completed still is. It goes in every record, because the next ones can fit.
+  const gone = pending ? pending.gone : recorded?.cut === 2 ? [Number(get('cmi.core.score.raw')) || 0, ended ? 1 : 0] : recorded?.gone ?? null;
+  const best = () => Math.max(gone?.[0] ?? 0, result?.score ?? 0);
 
   let result = null;
-  let last = ['completed', 'passed'].includes(get('cmi.core.lesson_status'));
+  let last = ended;
   let place = '';
-  const over = () => (result?.counted ? result.complete : last);
+  const over = () => !!gone?.[1] || (result?.counted ? result.complete : last);
   /** What a notice says, and what cannot wait. */
   const outcome = () => JSON.stringify([result?.score, over(), result?.questions.map(({ state, grade }) => [state, grade])]);
 
@@ -168,25 +177,25 @@ export function lectureScorm(window) {
       return yes(api.LMSCommit('')) && !blind;
     } finally { if (own) Object.defineProperty(navigator, 'sendBeacon', own); else delete navigator.sendBeacon; }
   }
-  const saved = (questions, extra = {}) => JSON.stringify({ eevl: 1, run, turn, ...(floor ? { floor } : {}), ...extra, questions });
+  const saved = (questions, extra = {}) => JSON.stringify({ eevl: 1, run, turn, ...(gone ? { gone } : {}), ...extra, questions });
   function keep() {
     if (!known || !student) return false;
     try { window.sessionStorage.setItem(backup, saved(pack(entries))); return true; } catch { return false; }
   }
   /** Some LMSs have more room than SCORM 1.2 says. One that does not says "false", or keeps only the beginning. */
   const holds = text => { try { return yes(api.LMSSetValue('cmi.suspend_data', text)) && get('cmi.suspend_data') === text; } catch { return false; } };
-  /** Puts as much as fits: first the longest answers go out, and only then the grades. Returns whether everything is there, or null when nothing is. */
+  /** Puts as much as fits: first the longest answers go out, and only then the grades. Returns the `cut`, or null when nothing is there. */
   function suspend() {
     const lines = pack(entries);
-    if (holds(saved(lines))) return true;
+    if (holds(saved(lines))) return 0;
     const size = item => JSON.stringify(item[2]).length;
     for (const at of lines.map((_item, index) => index).sort((a, b) => size(lines[b]) - size(lines[a]))) {
       const [id, hash, [seed], grade] = lines[at];
       lines[at] = [id, hash, [seed], grade];
       const text = saved(lines, { cut: 1 });
-      if (text.length <= 4096 && holds(text)) return false;
+      if (text.length <= 4096 && holds(text)) return 1;
     }
-    return holds(saved([], { cut: 2 })) ? false : null;
+    return holds(saved([], { cut: 2 })) ? 2 : null;
   }
   const TYPES = { choice: 'choice', truefalse: 'true-false', numeric: 'numeric', matching: 'matching' };
   let waiting = 0;
@@ -195,25 +204,27 @@ export function lectureScorm(window) {
   let lost = false;
   /** Gives everything to the LMS. `sent` is true only when it has it. */
   function record() {
-    let sent = false, whole = null;
+    let sent = false, cut = null;
     try {
-      whole = suspend();
+      cut = suspend();
       const end = over();
       const values = [
-        ...(result?.score != null && result.answered ? [['cmi.core.score.min', '0'], ['cmi.core.score.max', '100'], ['cmi.core.score.raw', String(Math.max(floor, result.score))]] : []),
+        ...(result?.score != null && result.answered ? [['cmi.core.score.min', '0'], ['cmi.core.score.max', '100'], ['cmi.core.score.raw', String(best())]] : []),
         ['cmi.core.lesson_status', end ? 'completed' : 'incomplete'], ['cmi.core.exit', end ? '' : 'suspend'],
       ];
       const refused = values.filter(([name, value]) => !yes(api.LMSSetValue(name, value))).map(([name]) => name);
-      if (whole === null) refused.push('cmi.suspend_data');
+      if (cut === null) refused.push('cmi.suspend_data');
       if (refused.length) window.console.warn('SCORM:', refused.join(', '), api.LMSGetLastError());
-      // For the reports of the teacher. An LMS can have no place for these.
+      // For the reports of the teacher. An LMS can have no place for these. It does not say what it has: without the history of the questions, only what
+      // is right now is sent, because nothing that was there was better.
       (result?.questions ?? []).forEach(({ id, type, weight, grade }, index) => {
+        if (gone && !(grade >= 99.99)) return;
         for (const [name, value] of [['id', id], ['type', TYPES[type] ?? 'fill-in'], ...(weight === null ? [] : [['weighting', String(weight)]]),
           ['result', grade === null ? 'neutral' : grade >= 99.99 ? 'correct' : grade > 0 ? String(Math.round(grade) / 100) : 'wrong']]) api.LMSSetValue(`cmi.interactions.${index}.${name}`, value);
       });
       sent = commit() && !refused.length;
     } catch (error) { window.console.warn('SCORM:', error.message); }
-    return { sent, whole };
+    return { sent, cut };
   }
   /**
    * Whether the server answers, and still gives this page: asked by the window of the LMS (this one asks for nothing). It is the best that can be seen
@@ -249,7 +260,7 @@ export function lectureScorm(window) {
       return;
     }
     const first = !known && !turn && !last;
-    const { sent, whole } = record();
+    const { sent, cut } = record();
     if (!sent) {
       lost = true;
       say('lost', keep() ? texts.lost : texts.refused);
@@ -258,14 +269,14 @@ export function lectureScorm(window) {
     changed = false;
     known = true;
     // What the LMS does not have stays in the tab.
-    const inTab = !whole && keep();
-    if (whole) forget();
+    const inTab = cut > 0 && keep();
+    if (!cut) forget();
     // The one that only gives the name of the attempt.
     if (first) return;
     const news = outcome() !== told;
     told = outcome();
-    const grade = result?.counted ? result.answered ? fill('saved', { grade: decimal(Math.max(floor, result.score)), answered: result.answered, counted: result.counted }) : texts.kept : over() ? texts.done : texts.kept;
-    if (!whole) say('cut', grade, inTab ? texts.tab : texts.page);
+    const grade = result?.counted ? gone ? fill('best', { grade: decimal(best()) }) : result.answered ? fill('saved', { grade: decimal(best()), answered: result.answered, counted: result.counted }) : texts.kept : over() ? texts.done : texts.kept;
+    if (cut) say('cut', grade, texts[(inTab ? 'tab' : 'page') + (cut === 2 ? 'All' : '')]);
     // What is only being written does not need a notice each time, but for one that comes after a failure.
     else if (news || notice.dataset.scormNotice === 'failed') say('saved', grade);
   }
@@ -289,7 +300,7 @@ export function lectureScorm(window) {
   };
   const greet = () => {
     const name = get('cmi.core.student_name'), hello = name ? fill('named', { name }) : texts.ready;
-    say('ready', hello, ...(result?.answered ? [fill('sofar', { grade: decimal(Math.max(floor, result.score)) })] : []));
+    say('ready', hello, ...(result?.answered || gone ? [fill('sofar', { grade: decimal(best()) })] : []), ...(gone ? [texts.gone] : []));
   };
   let begun = false;
   main.addEventListener('eevl-lecture-result', ({ detail }) => {

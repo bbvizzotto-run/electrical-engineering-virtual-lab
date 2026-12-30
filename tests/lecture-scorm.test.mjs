@@ -180,19 +180,51 @@ test('quando não cabe, saem só as respostas mais longas; as notas vão todas, 
   assert.deepEqual([page.notice()[0], server[DATA].length > 9000, waits(tab)], ['saved', true, 0]);
 });
 
-test('nem as notas cabem: a que o Moodle já tem não diminui', async () => {
-  const tab = browser(), server = attempt(), questions = Array.from({ length: 200 }, (_, index) => [`questao-de-nome-comprido-${index + 1}`, 1]);
-  let page = await enter(tab, lms(server, tab), { questions });
-  for (const [id] of questions) await page.check(id, true);
-  assert.deepEqual([server[RAW], JSON.parse(server[DATA]).questions, page.notice()[0]], ['100', [], 'cut']);
-  server[STATUS] = 'incomplete';
-  // In another computer, and once more: now what there is of the answers fits.
-  for (const [id] of questions.slice(0, 2)) {
-    page = await enter(browser(), lms(server, tab), { questions });
-    await page.check(id, true);
-    assert.deepEqual([server[RAW], page.notice()[1].includes('nota 100 de 100')], ['100', true]);
+const MANY = Array.from({ length: 200 }, (_, index) => [`questao-de-nome-comprido-${index + 1}`, 1]);
+const results = server => MANY.map((_, index) => server[`cmi.interactions.${index}.result`]);
+
+test('nem as notas cabem: em outro navegador, a nota, a conclusão e os resultados que o Moodle tem ficam', async () => {
+  const tab = browser(), server = attempt();
+  let page = await enter(tab, lms(server, tab), { questions: MANY });
+  for (const [id] of MANY) await page.check(id, true);
+  assert.deepEqual([server[RAW], server[STATUS], JSON.parse(server[DATA]).questions, page.notice()[0]], ['100', 'completed', [], 'cut']);
+  assert.match(page.notice()[1], /nota 100 de 100 .*A nota está no Moodle\. O que não cabe nele é o detalhe de cada questão: fica só nesta aba\./);
+  await page.leave();
+  // The same attempt, not in review, with nothing in the tab. Right, wrong, and then once more: now what there is of the answers fits.
+  for (const [[id], right] of [[MANY[0], true], [MANY[1], false], [MANY[2], false]]) {
+    const other = browser();
+    page = await enter(other, lms(server, other), { questions: MANY });
+    assert.match(page.notice()[1], /Nota até agora: 100 de 100\. O detalhe das questões respondidas antes não coube/);
+    await page.check(id, right);
+    assert.deepEqual([server[RAW], server[STATUS], server['cmi.core.exit'], results(server).every(result => result === 'correct')], ['100', 'completed', '', true]);
+    assert.equal(page.notice()[1], 'Registrado no Moodle: nota 100 de 100.');
     await page.leave();
+    assert.deepEqual([server[RAW], server[STATUS]], ['100', 'completed']);
   }
+  assert.deepEqual(JSON.parse(server[DATA]).gone, [100, 1]);
+  // In the tab that has everything nothing is missing.
+  const complete = attempt();
+  page = await enter(tab, lms(complete, tab), { questions: MANY });
+  for (const [id] of MANY) await page.check(id, true);
+  await page.leave();
+  page = await enter(tab, lms(complete, tab), { questions: MANY });
+  assert.deepEqual([page.result().score, page.notice()[1]], [100, 'Conectado ao Moodle como Ana. Nota até agora: 100 de 100.']);
+});
+
+test('nem as notas cabem, antes do fim: não termina sem o aluno terminar, e o que é novo e certo entra', async () => {
+  const tab = browser(), server = attempt(), other = browser();
+  let page = await enter(tab, lms(server, tab), { questions: MANY });
+  for (const [id] of MANY.slice(0, 120)) await page.check(id, true);
+  await page.check(MANY[120][0], false);
+  assert.deepEqual([server[RAW], server[STATUS]], ['60', 'incomplete']);
+  await page.leave();
+  page = await enter(other, lms(server, other), { questions: MANY });
+  await page.check(MANY[0][0], false); await page.check(MANY[150][0], true);
+  const now = results(server);
+  assert.deepEqual([server[RAW], server[STATUS], now[0], now[119], now[120], now[150], now[199]], ['60', 'incomplete', 'correct', 'correct', 'wrong', 'correct', 'neutral']);
+  // Everything again: what is worked out goes over what was kept, and the lesson ends.
+  for (const [id] of MANY) await page.check(id, true);
+  assert.deepEqual([server[RAW], server[STATUS]], ['100', 'completed']);
 });
 
 test('no Moodle sem sessão, nada é lido nem gravado no armazenamento comum', async () => {

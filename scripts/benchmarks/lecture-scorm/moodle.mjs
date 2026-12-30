@@ -27,10 +27,16 @@ await writeFile(wide, `<!doctype html>\n<html lang="pt-BR">\n<head>\n<meta chars
 <pre data-part="script" hidden><code>function y = resposta(x)\n  y = 2*x;\nend</code></pre><ul data-part="answers" hidden><li data-name="y" data-tolerance="0.01"></li></ul></div></section>
 <section id="programa"><h2>Algoritmo</h2>${program}</section>\n</main>\n</body>\n</html>`);
 await writeFile(full, await buildScorm(wide));
+// More questions than the grades of them can fit in 4096 characters.
+const crowd = Array.from({ length: 110 }, (_, index) => `questao-${index + 1}`), many = join(folder, 'muitas.html'), manyZip = join(folder, 'muitas.zip');
+await writeFile(many, `<!doctype html>\n<html lang="pt-BR">\n<head>\n<meta charset="utf-8">\n<title>Muitas questões</title>\n</head>\n<body>\n<main data-eevl-lecture-version="1" data-lesson-id="${'e2'.repeat(16)}" lang="pt-BR">\n<h1>Muitas questões</h1>
+${crowd.map(id => `<section id="s-${id}"><h2>${id}</h2><div data-role="question" data-question="truefalse" data-answer="true" id="${id}"><div data-part="statement"><p>Enunciado.</p></div></div></section>`).join('\n')}\n</main>\n</body>\n</html>`);
+await writeFile(manyZip, await buildScorm(many));
 const activity = php('course', `Aula RC ${Date.now()}`, file).cmid, popup = php('course', `Aula RC em janela ${Date.now()}`, file, 1).cmid;
 /** The same package again, in two other activities. */
 const [twin, other] = [2, 3].map(count => php('course', `Aula RC ${count} ${Date.now()}`, file).cmid);
 const complete = php('course', `Aula completa ${Date.now()}`, full).cmid;
+const crowded = php('course', `Muitas questões ${Date.now()}`, manyZip).cmid;
 
 const RIGHT = 'function r = resposta(valor, passos)\n  r = valor;\n  while passos > 0\n    r = r - (r^2 - valor)/(2*r);\n    passos = passos - 1;\n  end\nend';
 const page = await launchPage({ shots: process.env.SHOTS ?? null, args: ['--mute-audio'] }), { wait, shot } = page;
@@ -264,6 +270,27 @@ try {
   await go(`${site}/my/`);
   assert.deepEqual([ana.last['cmi.core.lesson_status'], (await state('ana', complete)).last['cmi.core.lesson_location']], ['completed', 'programa']);
   console.log('OK: narração, aplicativo dentro da aula, questão com script e algoritmo; suspend_data tem', ana.last['cmi.suspend_data'].length, 'caracteres.');
+
+  // Not even the grades fit, and the student goes on in another browser: here, a tab that kept nothing.
+  strict(1);
+  try {
+    await enter({ module: crowded });
+    const right = ids => inside(`(${JSON.stringify(ids)}.forEach(id => { const item = document.querySelector('#' + id); item.querySelector('input').click(); [...item.querySelectorAll('.question-tools > button')].find(button => button.textContent === 'Conferir').click(); }), 1)`);
+    await right(crowd.slice(0, 99));
+    await wait(async () => (await state('ana', crowded)).grade === 90, 'Nota de 99 questões', 30000);
+    assert.equal((await notice())[0], 'cut');
+    await go(`${site}/my/`);
+    await ev('(sessionStorage.clear(), 1)');
+    await enter({ module: crowded });
+    assert.match((await notice())[1], /Nota até agora: 90 de 100\. O detalhe das questões respondidas antes não coube/);
+    await inside("(document.querySelectorAll('#questao-1 input')[1].click(), 1)"); await check('questao-1');
+    ana = await state('ana', crowded);
+    assert.deepEqual([ana.grade, ana.last['cmi.core.score.raw'], ana.last['cmi.interactions_0.result'], ana.last['cmi.interactions_98.result']], [90, '90', 'correct', 'correct']);
+    await right(crowd);
+    await wait(async () => (await state('ana', crowded)).grade === 100, 'Nota de todas', 30000);
+    assert.equal((await state('ana', crowded)).last['cmi.core.lesson_status'], 'completed');
+  } finally { strict(0); }
+  console.log('OK: com 110 questões e os limites do padrão, a nota e os resultados ficam no Moodle em outro navegador, e a aula termina.');
 
   // A session that does not open: what is in localStorage is of anybody.
   const { identifier } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "if (location.pathname.endsWith('/player.php')) { let api; Object.defineProperty(window, 'API', { configurable: true, get: () => api, set: value => { value.LMSInitialize = () => 'false'; api = value; } }); }" });
