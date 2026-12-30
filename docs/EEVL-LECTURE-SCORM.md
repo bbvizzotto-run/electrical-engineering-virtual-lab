@@ -29,12 +29,15 @@ A saída completa está em [`results/moodle.txt`](../scripts/benchmarks/lecture-
 | Janela nova, configurada no Moodle | A nota também chega |
 | Sem rede | A aula avisa que não registrou; **Tentar de novo** registra |
 | Sessão do Moodle encerrada | A aula avisa; ao entrar de novo na mesma aba, registra o que faltou |
+| Registro recusado (outra entrada no Moodle com a aula aberta) | A aula avisa, e registra ao reabrir a atividade |
+| Respostas acima de 4.096 caracteres | A nota é registrada; as respostas ficam na aba, e a aula avisa |
+| Algo pendente na aba, e uma tentativa nova | Não passa de uma tentativa para a outra |
 | Fora do Moodle | Aula comum, com aviso |
 
 ## Três cuidados que só o Moodle real mostrou
 
 1. **"Gravado" pode não ser verdade.** Se o pedido falha, o Moodle tenta `navigator.sendBeacon`, que não tem resposta, e `LMSCommit` devolve `true` (`mod/scorm/request.js`). O adaptador observa se isso aconteceu durante a chamada e, nesse caso, não diz que registrou.
-2. **O que falhou não é enviado de novo.** O Moodle marca cada valor como enviado antes de enviar (`CollectData`, em `mod/scorm/datamodels/scorm_12.js`), e o próximo `LMSCommit` vai vazio e devolve `true`. Por isso o adaptador primeiro confere se o servidor responde e ainda reconhece o aluno, e só então entrega os valores. O que não foi confirmado fica em `sessionStorage`, por aluno e por aula, e é registrado na próxima abertura, se for mais novo que o do Moodle.
+2. **O que falhou não é enviado de novo.** O Moodle marca cada valor como enviado antes de enviar (`CollectData`, em `mod/scorm/datamodels/scorm_12.js`), e o próximo `LMSCommit` vai vazio e devolve `true`. Por isso o adaptador primeiro confere se o servidor responde e ainda reconhece o aluno, e só então entrega os valores. O que não foi confirmado fica em `sessionStorage`, por aluno e por aula, e é registrado na próxima abertura da mesma tentativa, se for mais novo que o do Moodle.
 3. **Quem só abre a aula seria dado como terminado.** Em `LMSFinish`, o Moodle troca `not attempted` por `completed`. O adaptador informa `incomplete` ao abrir.
 
 ## Política provisória de nota
@@ -50,7 +53,8 @@ Para decidir: abrir a solução e recomeçar permite 100; uma questão sem limit
 ## Limites
 
 - **Avaliação formativa.** A nota é calculada no navegador, e o gabarito está na página. Um aluno pode alterar os dois.
-- **4.096 caracteres** em `cmi.suspend_data`. Três questões curtas usaram cerca de 430. Respostas longas podem não caber: nesse caso a nota vai, as respostas não, e a aula avisa. Esse caminho não foi testado.
+- **4.096 caracteres** em `cmi.suspend_data`. Três questões curtas usaram cerca de 450. Quando não cabem, as respostas só voltam na mesma aba: em outro computador, o aluno vê as últimas que couberam.
+- O que fica na aba some quando ela é fechada.
 - O ensaio aceita questões que se conferem sem script. Calculadas e exercícios com algoritmo precisam que o motor entregue o resultado de cada questão.
 - **Não testado:** Moodle da UFSM, outras versões do Moodle, aplicativo do Moodle, celular, Firefox, Safari, aulas com simuladores ou narração.
 

@@ -150,6 +150,43 @@ try {
   assert.deepEqual([Object.keys(ana.attempts).length, ana.last['cmi.core.score.raw']], [2, '33.33']);
   console.log('OK: com a sessão encerrada a aula avisa; ao entrar de novo, o que ficou na aba é registrado.');
 
+  // Another entrance in Moodle, with this lesson still open: the server answers, and refuses the key of the old session.
+  await login('beto');
+  await enter();
+  await cdp('Network.clearBrowserCookies');
+  await ev(`(async () => { const page = await (await fetch('/login/index.php')).text(), token = /name="logintoken" value="([^"]+)"/.exec(page)[1];
+    await fetch('/login/index.php', { method: 'POST', body: new URLSearchParams({ logintoken: token, username: 'beto', password: 'aluno' }) }); return 1; })()`);
+  await option('questao-tipo', 0); await check('questao-tipo'); await sleep(1000);
+  assert.deepEqual([(await notice())[0], (await state('beto')).grade], ['lost', null]);
+  await go(`${site}/my/`);
+  await enter();
+  await wait(async () => (await notice())[0] === 'saved', 'Registro depois de recusado');
+  assert.equal((await state('beto')).grade, 33.33);
+  console.log('OK: um registro recusado pelo Moodle é feito ao reabrir a atividade.');
+
+  // More than SCORM 1.2 can keep: the grade goes, and the answers stay in the tab.
+  const long = `ação ${'9'.repeat(5000)}`;
+  await texts('questao-corte', [long]); await sleep(2500);
+  assert.deepEqual([(await notice())[0], (await state('beto')).grade], ['full', 33.33]);
+  await go(`${site}/my/`);
+  await enter();
+  assert.equal(await inside("document.querySelector('#questao-corte input').value"), long);
+  await texts('questao-corte', ['1591']); await check('questao-corte');
+  assert.deepEqual([(await notice())[0], (await state('beto')).grade], ['saved', 66.67]);
+  console.log('OK: respostas acima de 4.096 caracteres ficam na aba, e a nota é registrada.');
+
+  // Something of a finished attempt waits in the tab, and the student asks for another one.
+  await texts('questao-lacunas', ['20', '-90']); await check('questao-lacunas');
+  assert.equal((await state('beto')).last['cmi.core.lesson_status'], 'completed');
+  await cdp('Network.clearBrowserCookies');
+  const waits = () => inside("Object.keys(window.sessionStorage).some(name => name.startsWith('eevl-lecture-scorm/'))");
+  await inside("([...document.querySelectorAll('#questao-tipo button')].find(button => button.textContent === 'Recomeçar').click(), 1)"); await sleep(1500);
+  assert.equal(await waits(), true);
+  await login('beto');
+  await enter({ again: true });
+  assert.deepEqual([await inside("document.querySelector('#questao-corte input').value"), await waits(), Object.keys((await state('beto')).attempts).length <= 2, (await state('beto')).grade], ['', false, true, 100]);
+  console.log('OK: o que ficou na aba não passa para outra tentativa.');
+
   // In a window of its own.
   await login('beto');
   await go(`${site}/mod/scorm/view.php?id=${popup}`);

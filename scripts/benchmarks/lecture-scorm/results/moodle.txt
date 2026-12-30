@@ -1,7 +1,7 @@
 Chrome/159.0.8154.112, Moodle 4.5.17+ (Build: 20261215)
 OK: a nota da primeira questão chega ao livro de notas: 33.33
 OK: resposta parcialmente certa, nota 50
-OK: sair e voltar continua a mesma tentativa, com as respostas; suspend_data tem 434 caracteres
+OK: sair e voltar continua a mesma tentativa, com as respostas; suspend_data tem 450 caracteres
 OK: outro aluno no mesmo navegador não vê as respostas do primeiro.
 OK: quem só abre e sai fica sem nota, e a atividade não consta como terminada.
 OK: terminada, nota 100 e situação completed
@@ -10,9 +10,14 @@ OK: segunda tentativa com nota 0; o livro fica com a maior, 100
 OK: tela cheia dentro da atividade, e a nota continua a ser registrada.
 OK: sem rede a aula avisa que o registro falhou, e Tentar de novo o envia.
 OK: com a sessão encerrada a aula avisa; ao entrar de novo, o que ficou na aba é registrado.
+OK: um registro recusado pelo Moodle é feito ao reabrir a atividade.
+OK: respostas acima de 4.096 caracteres ficam na aba, e a nota é registrada.
+OK: o que ficou na aba não passa para outra tentativa.
 OK: em janela nova, a nota também chega: 33.33
 OK: fora do Moodle é uma aula comum, com o aviso.
-Mensagens no console: 2 [
-  'Permissions policy violation: unload is not allowed in this document. http://localhost:8085/lib/javascript.php/1798637870/mod/scorm/request.js',
-  'Failed to load resource: the server responded with a status of 404 (not found) http://localhost:8085/theme/yui_image.php?file=3.18.1/arrows.png'
+Mensagens no console: 4 [
+  'Permissions policy violation: unload is not allowed in this document. http://localhost:8085/lib/javascript.php/1798643406/mod/scorm/request.js',
+  'Failed to load resource: the server responded with a status of 404 (not found) http://localhost:8085/theme/yui_image.php?file=3.18.1/arrows.png',
+  'Failed to load resource: the server responded with a status of 404 (Not Found) http://localhost:8085/mod/scorm/player.php',
+  "TypeError: Cannot read properties of null (reading 'firstChild')"
 ]

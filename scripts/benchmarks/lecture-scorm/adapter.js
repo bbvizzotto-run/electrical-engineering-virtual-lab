@@ -75,22 +75,23 @@ export function lectureScorm(window, rules) {
   const questions = [...main.querySelectorAll('[data-role="question"]')].map(element => ({ id: element.id, data: rules.read(nodeOf(element)) }));
 
   // What the LMS has, or what it did not confirm in this tab, when this is the newer one. `turn` counts the changes: it does not depend on a clock.
+  // `run` is of one attempt: what waits in the tab never goes to another.
   const { sessionStorage } = window;
   const backup = `eevl-lecture-scorm/1/${main.dataset.lessonId}/${get('cmi.core.student_id')}`;
   const read = text => {
     try {
       const kept = JSON.parse(text);
-      return kept.version === 1 && Number.isInteger(kept.turn) && kept.answers && typeof kept.answers === 'object' ? kept : null;
+      return kept.version === 1 && typeof kept.run === 'string' && Number.isInteger(kept.turn) && kept.answers && typeof kept.answers === 'object' ? kept : null;
     } catch { return null; }
   };
   const forget = () => { try { sessionStorage.removeItem(backup); } catch { /* It was not there. */ } };
   const recorded = read(get('cmi.suspend_data'));
   let pending = null;
   try { pending = read(sessionStorage.getItem(backup)); } catch { /* No storage in this browser. */ }
-  // Of another attempt: this one begins now, and the LMS had already confirmed something of that one.
-  if (pending && !recorded && pending.confirmed) { forget(); pending = null; }
-  const newer = !!pending && counts && pending.turn > (recorded?.turn ?? 0);
-  let { turn, answers } = newer ? pending : recorded ?? { turn: 0, answers: {} };
+  // An attempt without anything in the LMS can only be the one of the tab when the LMS never confirmed anything of it.
+  if (pending && counts && (recorded ? pending.run !== recorded.run || pending.turn <= recorded.turn : pending.confirmed)) { forget(); pending = null; }
+  const newer = !!pending && counts;
+  let { run, turn, answers } = newer ? pending : recorded ?? { run: Math.random().toString(36).slice(2, 10), turn: 0, answers: {} };
   let confirmed = !!recorded;
   answers = JSON.stringify(answers);
 
@@ -102,7 +103,7 @@ export function lectureScorm(window, rules) {
       const checked = !!state?.checked;
       return { id, type: data.type, tried: checked || !!state?.done, over: !!state?.done, grade: checked ? rules.check(data, state.answer).grade : 0 };
     });
-    return { each, score: Math.round(each.reduce((sum, { grade }) => sum + grade, 0) / each.length * 100) / 100, over: each.every(({ over }) => over) };
+    return { each, score: Math.round(each.reduce((sum, { grade }) => sum + grade, 0) / Math.max(1, each.length) * 100) / 100, over: each.length > 0 && each.every(({ over }) => over) };
   }
 
   const started = Date.now();
@@ -128,13 +129,13 @@ export function lectureScorm(window, rules) {
   let changed = newer;
   let finished = false;
   let lost = false;
-  const keep = () => { try { sessionStorage.setItem(backup, JSON.stringify({ version: 1, turn, confirmed, answers: JSON.parse(answers) })); return true; } catch { return false; } };
+  const keep = () => { try { sessionStorage.setItem(backup, JSON.stringify({ version: 1, run, turn, confirmed, answers: JSON.parse(answers) })); return true; } catch { return false; } };
   const here = () => (keep() ? 'Suas respostas estão guardadas nesta aba.' : 'Suas respostas continuam nesta página.');
 
   /** Gives everything to the LMS. True only when it has it. */
   function record() {
     const { each, score, over } = result();
-    const kept = JSON.stringify({ version: 1, turn, answers: JSON.parse(answers) });
+    const kept = JSON.stringify({ version: 1, run, turn, answers: JSON.parse(answers) });
     const fits = kept.length <= ROOM;
     const values = [
       // Half of a text is not JSON anymore: what does not fit is not sent, and the student knows.
@@ -183,10 +184,10 @@ export function lectureScorm(window, rules) {
       return;
     }
     changed = false;
-    confirmed = true;
-    forget();
+    // What the LMS does not have stays in the tab.
+    if (fits) { confirmed = true; forget(); }
     const place = `${each.filter(({ tried }) => tried).length} de ${each.length} questões`, grade = String(score).replace('.', ',');
-    if (!fits) say('full', `Nota ${grade} registrada (${place}). As respostas são longas demais para o Moodle guardar: não feche antes de terminar.`);
+    if (!fits) say('full', `Nota ${grade} registrada (${place}). As respostas são longas demais para o Moodle guardar: ficam só nesta aba.`);
     else say('saved', `Registrado no Moodle: nota ${grade} de 100 (${place}).`);
   }
   function change(text) {
