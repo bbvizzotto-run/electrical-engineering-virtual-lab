@@ -39,13 +39,13 @@ ${wires}` : ''}${region ? `  drawings
   end
 ` : ''}end
 `;
-// A straight shaft from J1 to J2 at y = 220 and, above it, a resistor R fed by V (with or without the wires in the text): `ry` moves R, to the other side of the shaft for instance.
-export const shaftAndWire = ({ ry = 0, wires = true, jy = 200 } = {}) => `evlm 1
+// A straight shaft from J1 to J2 at y = 220 and, above it, a resistor R fed by V (with or without the wires in the text): `ry` moves R, to the other side of the shaft for instance; `gear` puts a gearbox in the place of J2.
+export const shaftAndWire = ({ ry = 0, wires = true, jy = 200, gear = false } = {}) => `evlm 1
 model eixo_e_fio
   netlist
     J1 = inertia(p=s, J=0.1)
-    J2 = inertia(p=s, J=0.1)
-    V = vdc(p=a, n=gnd, V=1)
+    J2 = ${gear ? 'gearbox(p=s, n=s2, ratio=1)' : 'inertia(p=s, J=0.1)'}
+${gear ? '    J3 = inertia(p=s2, J=0.1)\n' : ''}    V = vdc(p=a, n=gnd, V=1)
     R = resistor(p=a, n=gnd, R=1)
     G1 = ground(p=gnd)
     G2 = ground(p=gnd)
@@ -53,15 +53,15 @@ model eixo_e_fio
   simulation = transient(tStop=1e-3, dt=1e-5)
   layout
     J1 = place(x=100, y=${jy}, mirror=true)
-    J2 = place(x=600, y=200)
-    V = place(x=200, y=0)
+    J2 = place(x=600, y=${gear ? 190 : 200})
+${gear ? '    J3 = place(x=760, y=200)\n' : ''}    V = place(x=200, y=0)
     R = place(x=400, y=${ry})
     G1 = place(x=300, y=60)
     G2 = place(x=500, y=60)
   end
 ${wires ? `  wires
     W1 = wire(J1.p, J2.p)
-    W2 = wire(V.p, R.p, via=[200 -40; 400 -40])
+${gear ? '    W5 = wire(J2.n, J3.p)\n' : ''}    W2 = wire(V.p, R.p, via=[200 -40; 400 -40])
     W3 = wire(V.n, G1.p, via=[320 20])
     W4 = wire(R.n, G2.p, via=[520 20])
   end

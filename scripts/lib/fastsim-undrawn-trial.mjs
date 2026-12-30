@@ -89,4 +89,20 @@ export async function undrawnTrial({ev, wait, cdp, sleep, only = null}) {
     assert.equal(await at('R'), 400); assert.match(await said(), /routed again/i);
     assert.equal(await ev(`${T}.stack.undoDepth`), 1); await ev(`${T}.stack.undo(),0`); assert.equal(await drawing(), start);
   });
+  await step('reshape', async () => {   // a shaft dragged by its segment or by a junction goes back; the one of a gearbox may turn
+    const client = (x, y) => ev(`(()=>{const s=${T}.view.svg,p=new DOMPoint(${x},${y}).matrixTransform(s.getScreenCTM());return {x:p.x,y:p.y}})()`);
+    const drag = async (from, to) => {
+      const a = await client(...from), b = await client(...to), send = (type, p, buttons) => cdp('Input.dispatchMouseEvent', {type, ...p, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: 1});
+      await send('mouseMoved', a, 0); await send('mousePressed', a, 1); await sleep(80); for (let k = 1; k <= 8; k++) await send('mouseMoved', {x: a.x + (b.x - a.x) * k / 8, y: a.y + (b.y - a.y) * k / 8}, 1); await send('mouseReleased', b, 0); await sleep(150);
+    };
+    const steps = () => ev(`[${T}.stack.canUndo,${T}.stack.canRedo]`), full = () => ev(`JSON.stringify([${T}.doc.state.wires,${T}.doc.state.junctions])`), bent = () => ev(`document.querySelectorAll('#canvas [data-bent]').length`);
+    await open(shaftAndWire(), 'eixo.evlm'); let start = await full();
+    for (const y of [170, 270]) { await drag([350, 220], [350, y]); assert.match(await said(), /Edit undone.*straight/); assert.equal(await full(), start); assert.deepEqual(await steps(), [false, false]); }
+    await open(shaftAndWire().replace('W1 = wire(J1.p, J2.p)', 'N1 = junction(x=300, y=220)\n    W1 = wire(J1.p, N1)\n    W6 = wire(N1, J2.p)'), 'juncao.evlm'); start = await full(); assert.match(start, /"N1"/);
+    await drag([300, 220], [300, 260]); assert.match(await said(), /Edit undone.*straight/); assert.equal(await full(), start); assert.deepEqual(await steps(), [false, false]);
+    await drag([300, 220], [380, 220]); assert.equal(await ev(`${T}.doc.state.junctions[0].position.x`), 380, 'along the shaft'); assert.equal(await bent(), 0);
+    await open(shaftAndWire({gear: true}), 'engrenagem.evlm'); start = await full();
+    await drag([350, 220], [350, 270]); assert.notEqual(await full(), start, 'the shaft of a gearbox takes corners'); assert.equal(await bent(), 0);
+    await ev(`${T}.stack.undo(),0`); assert.equal(await full(), start);
+  });
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GridRouter, autoLayout, domainViolations, layoutMetricsByClass, assertDomainGeometry, compareLayoutQuality, clusterLabelPins } from '../assets/js/editor/auto-layout.js';
+import { GridRouter, autoLayout, domainViolations,drawingViolations,settleDrawing, layoutMetricsByClass, assertDomainGeometry, compareLayoutQuality, clusterLabelPins } from '../assets/js/editor/auto-layout.js';
 import { ROUTING_COST, crossingCost, labelCost, preferLabels, spiceNetClass } from '../assets/js/editor/routing-policy.js';
 import { createRegistry, fromJSON } from '../assets/js/editor/document.js';
 
@@ -143,6 +143,32 @@ test('fixed components that enclose a pin: the circuit is drawn with its connect
   for(const c of r.document.components) assert.deepEqual(c.position,positions[c.id]);
   // the comparator without priorities is checked too
   assert.ok(run({priority:false}).stats.domainViolations.length>0);
+});
+test('an older drawing may keep its forbidden crossings, there or elsewhere, but an edit cannot add another between the same nets', () => {
+  // four shafts in a square and a power wire that leaves it: one crossing, which no path avoids
+  const pins={r:[20,10],l:[0,10],t:[10,0],b:[10,20]}, corner=(a,b)=>({prefix:'Q',ports:[a,b].map(id=>({id,kind:'electrical',domain:'mechanical',offset:{x:pins[id][0],y:pins[id][1]}}))});
+  const reg4=createRegistry([{id:'fixture',types:{tl:corner('r','b'),tr:corner('l','b'),bl:corner('r','t'),br:corner('l','t'),power_down:at('electrical','electrical',10,20),power_up:at('electrical','electrical',10,0)}}]);
+  const parts=(d)=>[['TL','tl',0,0],['TR','tr',300,0],['BL','bl',0,200],['BR','br',300,200],['C','power_down',100,60],['D','power_up',100,d]].map(([id,type,x,y])=>comp(id,type,x,y));
+  const w=(id,a,p,b,q,vertices=[])=>({id,from:{componentId:a,portId:p},to:{componentId:b,portId:q},vertices});
+  const shafts=[w('W1','TL','r','TR','l'),w('W2','TL','b','BL','t'),w('W3','TR','b','BR','t'),w('W4','BL','r','BR','l')];
+  const drawing=(vertices,d=300)=>({format:'eevl-editor-document',version:5,domain:'fixture',components:parts(d),junctions:[],wires:[...shafts,w('W5','C','p','D','p',vertices)],meta:{},counters:{component:{},wire:5,junction:0}});
+  const three=[{x:110,y:240},{x:150,y:240},{x:150,y:180},{x:200,y:180},{x:200,y:260},{x:110,y:260}], one=[], elsewhere=[{x:110,y:160},{x:200,y:160},{x:200,y:260},{x:110,y:260}];
+  const count=(doc)=>drawingViolations(fromJSON(doc,reg4).state,reg4).filter(v=>v.code==='forbidden-crossing').length;
+  assert.deepEqual([one,three,elsewhere].map(v=>count(drawing(v))),[1,3,1]);
+  const settle=(before,after)=>settleDrawing({registry:reg4,before,after,options:{sizeOf,domain:'fixture'}});
+  const r=settle(drawing(one),drawing(three));
+  assert.equal(r.status,'refused'); assert.deepEqual(r.diagnostics.map(d=>[d.code,d.params.count]),[['domain-impossible',2]]);
+  assert.equal(settle(drawing(one),drawing(elsewhere)).status,'kept','one to one, in another place');
+  assert.equal(settle(drawing(one),drawing([],140)).status,'kept','one to none');
+  assert.equal(settle(drawing(three),drawing(one)).status,'kept','three to one');
+  assert.equal(settle(drawing([],140),drawing(one)).status,'refused','none to one');
+});
+test('a crossing at a corner or at a junction is met by several segments and counted once', () => {
+  const comps=[['A','shaftR',0,40],['B','shaftL',180,40],['C','power_down',80,0],['D','power_up',80,200]].map(([id,type,x,y])=>comp(id,type,x,y));
+  const w=(id,from,to,vertices=[])=>({id,from,to,vertices}), pin=(c)=>({componentId:c,portId:'p'});
+  const count=(junctions,wires)=>drawingViolations({components:comps,junctions,wires:[w('W1',pin('A'),pin('B')),...wires]},fixed).map(v=>v.at);
+  assert.deepEqual(count([],[w('W2',pin('C'),pin('D'),[{x:90,y:50},{x:90,y:120}])]),[{x:90,y:50}]);
+  assert.deepEqual(count([{id:'J1',position:{x:90,y:50}}],[w('W2',pin('C'),{junctionId:'J1'}),w('W3',{junctionId:'J1'},pin('D'))]),[{x:90,y:50}]);
 });
 test('only failures of a drawing are candidates to discard: a defect of the program is not swallowed', () => {
   const positions={A:{x:0,y:40},B:{x:180,y:40},C:{x:80,y:200},D:{x:80,y:300}};

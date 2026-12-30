@@ -13,7 +13,7 @@ import { evlmView } from '../assets/js/evlm/fastsim-view.js';
 import { createEvlmDocument } from '../assets/js/evlm/edit.js';
 import { applyDiagram, writeDrawnWires } from '../assets/js/evlm/fastsim-sync.js';
 import { exampleText, EXAMPLES_DIR } from './helpers/fastsim-examples.mjs';
-import { shaftAndWire as crossed } from './helpers/enclosed-shaft.mjs';
+import { shaftAndWire, shaftAndWire as crossed } from './helpers/enclosed-shaft.mjs';
 
 const reg = createFastSimRegistry({});
 const stateOf = (diagram) => fromJSON(diagram, reg).state;
@@ -113,9 +113,9 @@ test('power and thermal wires: labels are tried before a refusal', () => {
 function canvas(text) {
   const doc = createDocument({ domain: 'fastsim', registry: reg }), stack = createCommandStack(doc);
   stack.applyState(stateOf(evlmView(text).model.diagram)); stack.clearHistory();
-  const edit = (fn, only = null) => {
+  const edit = (fn, reshaped = false) => {
     const mark = stack.mark(); fn(stack);
-    const r = settleDiagram({ registry: reg, before: mark.state, after: doc.state, only });
+    const r = settleDiagram({ registry: reg, before: mark.state, after: doc.state, reshaped });
     if (r.status !== 'kept') stack.settle(mark, r.status === 'rerouted' ? stateOf(r.document) : mark.state);
     return r;
   };
@@ -140,10 +140,26 @@ test('Canvas: an edit with no valid drawing is taken back whole, and leaves no s
   const at = doc.state; assert.equal(edit((s) => s.moveComponents(['J2'], 0, 10)).status, 'refused'); assert.equal(doc.state, at);
   const free = doc.state; edit((s) => s.moveComponents(['G1'], 10, 0)); stack.undo(); assert.deepEqual(doc.state, free);
 });
+test('Canvas: reshaping a shaft by its segment or by a junction is taken back; the shaft of a gearbox may turn', () => {
+  const { doc, stack, edit, broken: now } = canvas(crossed()), start = doc.state, shaft = doc.state.wires.find((w) => w.from.componentId === 'J1').id;
+  for (const dy of [30, -30]) {
+    const r = edit((s) => s.moveWireSegment(shaft, 0, dy), true);
+    assert.equal(r.status, 'refused'); assert.deepEqual(r.diagnostics.map((d) => [d.code, d.params.components]), [['shaft-impossible', 'J1, J2']]);
+    assert.equal(doc.state, start); assert.deepEqual([stack.canUndo, stack.canRedo], [false, false]);
+  }
+  // the same shaft in two pieces that meet at a junction: across the line is refused, along it is not
+  stack.applyState({ ...start, junctions: [{ id: 'J90', position: { x: 300, y: 220 } }], wires: [...start.wires.filter((w) => w.id !== shaft),
+    { id: 'W90', from: { componentId: 'J1', portId: 'p' }, to: { junctionId: 'J90' }, vertices: [] }, { id: 'W91', from: { junctionId: 'J90' }, to: { componentId: 'J2', portId: 'p' }, vertices: [] }] });
+  stack.clearHistory(); const split = doc.state;
+  assert.equal(edit((s) => { s.moveJunction('J90', 0, 10); s.moveJunction('J90', 0, 20); }, true).status, 'refused'); assert.equal(doc.state, split); assert.equal(stack.canUndo, false);
+  assert.equal(edit((s) => s.moveJunction('J90', 40, 0), true).status, 'kept'); assert.equal(stack.undoDepth, 1); assert.deepEqual(now(), []);
+  const g = canvas(shaftAndWire({ gear: true })), own = g.doc.state.wires.find((w) => w.from.componentId === 'J1').id;
+  assert.equal(g.edit((s) => s.moveWireSegment(own, 0, 40), true).status, 'kept'); assert.ok(g.doc.state.wires.find((w) => w.id === own).vertices.length > 0); assert.deepEqual(g.broken(), []);
+});
 test('Canvas: a wire drawn by hand over a shaft goes around it, and is refused when it cannot', () => {
   const { doc, edit, broken: now } = canvas(crossed());
   edit((s) => s.moveComponents(['G1'], 0, 400));
-  const r = edit((s) => s.addWire({ from: { componentId: 'V', portId: 'n' }, to: { componentId: 'G1', portId: 'p' }, vertices: [{ x: doc.ports('G1')[0].x ?? 320, y: 20 }] }), ['forbidden-crossing']);
+  const r = edit((s) => s.addWire({ from: { componentId: 'V', portId: 'n' }, to: { componentId: 'G1', portId: 'p' }, vertices: [{ x: doc.ports('G1')[0].x ?? 320, y: 20 }] }), true);
   assert.equal(r.status, 'rerouted', JSON.stringify(r.diagnostics)); assert.deepEqual(now(), []);
   assert.ok(doc.nets().some((n) => ['V.n', 'G1.p'].every((x) => n.ports.some((p) => `${p.componentId}.${p.portId}` === x))));
 });
