@@ -288,10 +288,12 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
   let guard = null;                         // () -> null | reason why the document cannot change now (a protected model)
   let lastKey = null;                       // coalescing key of the top undo entry (null = closed)
   const listeners = new Set();
+  let held = null;                          // events of a held edit (mark({hold: true})): delivered when it is accepted, dropped when it is taken back
 
+  function deliver(event) { for (const fn of [...listeners]) { try { fn(event); } catch (e) { onListenerError(e); } } }
   function emit(type, label, prev) {
     const event = Object.freeze({type, label, state: doc.state, previous: prev, inTransaction: tx !== null});
-    for (const fn of [...listeners]) { try { fn(event); } catch (e) { onListenerError(e); } }
+    if (held) held.push(event); else deliver(event);
   }
   function push(entry) {
     undoStack.push(entry);
@@ -403,21 +405,45 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       tx = null; lastKey = null;
       if (prev !== before) { doc.replaceState(before, {validate: false}); emit('rollback', 'rollback', prev); }
     },
-    /** The point of the history before an edit made of several commands; `settle` ends that edit. */
-    mark() { const top = undoStack[undoStack.length - 1]; return {state: doc.state, top}; },
     /**
-     * Ends the edit started at `mark` with `state`: everything done since then is one step of undo that leads there, and `mark.state` itself leaves
-     * no trace of the edit in the history (neither undo nor redo brings the refused state back).
+     * The point of the history before an edit made of several commands; `settle` (or `release`) ends that edit. The mark keeps the whole history (both stacks, the
+     * entries that the edit may join, the coalescing key), so that taking the edit back leaves the history as it was, redo and the oldest entries included.
+     * `{hold: true}`: the listeners hear nothing of the edit until it is accepted (`settle` with another state than the mark's, or `release`); an edit taken back
+     * never reaches them, so nothing outside the document (dirty flag, results, revisions) changes for it.
+     */
+    mark({hold = false} = {}) {
+      const top = undoStack[undoStack.length - 1];
+      if (hold) held = held ?? [];
+      return {state: doc.state, top, undo: [...undoStack], redo: [...redoStack], topCopy: top ? {...top} : null, lastKey, held: hold};
+    },
+    /** Ends a held edit that `settle` did not handle (the edit stays as it is, or nothing came of it): the listeners hear what it did. */
+    release(mark) {
+      if (!mark?.held || !held) return;
+      const queued = held; held = null;
+      for (const event of queued) deliver(event);
+    },
+    /**
+     * Ends the edit started at `mark` with `state`: everything done since then is one step of undo that leads there. With `mark.state` itself the edit is taken back:
+     * the history is the one of the mark, the document is `mark.state`, and (held edit) no listener hears of it.
      */
     settle(mark, state) {
       if (tx) fail('transaction-open', 'Conclua a edição antes.');
-      const prev = doc.state, done = undoStack.splice(mark.top ? undoStack.lastIndexOf(mark.top) + 1 : 0);
+      const prev = doc.state, queued = mark.held ? held : null;
+      if (mark.held) held = null;
+      if (state === mark.state) {   // taken back whole: the history is the one of the mark
+        undoStack = [...mark.undo]; redoStack = [...mark.redo]; lastKey = mark.lastKey;
+        if (mark.top && mark.topCopy) Object.assign(mark.top, mark.topCopy);
+        if (prev !== state) doc.replaceState(state, {validate: false});
+        if (!queued && prev !== state) emit('do', mark.top?.label ?? '', prev);   // a held edit that is taken back is never heard
+        return;
+      }
+      const done = undoStack.splice(mark.top ? undoStack.lastIndexOf(mark.top) + 1 : 0);
       redoStack = []; lastKey = null;
-      if (done.length) { if (state !== mark.state) push({label: done[0].label, before: mark.state, after: state, key: null}); }
+      if (done.length) push({label: done[0].label, before: mark.state, after: state, key: null});
       else if (mark.top) Object.assign(mark.top, {after: state, key: null});   // the edit was joined to the step before it (arrow keys)
-      if (state === prev) return;
-      doc.replaceState(state, {validate: false});
-      emit('do', done[0]?.label ?? mark.top?.label ?? '', prev);
+      if (state !== prev) doc.replaceState(state, {validate: false});
+      for (const event of queued ?? []) deliver(event);
+      if (state !== prev) emit('do', done[0]?.label ?? mark.top?.label ?? '', prev);
     },
     /** begin; fn(stack); commit — rolls back and rethrows if fn throws. */
     transaction(label, fn) {

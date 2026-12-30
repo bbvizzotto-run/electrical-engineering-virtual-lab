@@ -64,7 +64,7 @@ function isStraight(points) {
  * onWireOpen(wireId) -> true when the host handled a double click on that wire (e.g. it opened the wire's properties); otherwise nothing changes.
  * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?, hidePorts?: unwired pins that the context leaves out (not drawn, no wire starts there), hideParams?: parameter names never written beside the symbol,
  *   labelSides?: sides tried for the label of a horizontal component, labelHit?: the label box also picks the component, before the pins around it}
- * settleEdit({before, after, kind: 'move'|'wire'}) -> null | {state, message, refused?}: called when components were moved or turned, or a wire was drawn or
+ * settleEdit({before, after, kind: 'move'|'wire'}) -> null | {state, message, refused?}: called when components were moved, turned, tilted, inserted, pasted or duplicated, or a wire was drawn, chamfered or
  *   reshaped, by hand. null keeps the edit; `state` replaces its result (wires routed again), and `state: null` takes the edit back; `message` is shown.
  * i18n: {t(key, params?)}. Returns the view API (see docs/API.md).
  */
@@ -783,12 +783,28 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // ---------- commands ----------
   /** The host may route wires again after an edit made by hand, or refuse it (settleEdit): null when the edit stays as it is. */
   function settle(mark, kind) {
-    if (!settleEdit || doc.state === mark.state) return null;
-    const r = settleEdit({before: mark.state, after: doc.state, kind});
-    if (!r) return null;
+    if (doc.state === mark.state) { if (mark.held) stack.settle(mark, mark.state); return null; }   // nothing came of the edit (or it was refused inside its own transaction): what was heard of it is dropped
+    if (!settleEdit) { stack.release(mark); return null; }
+    let r;
+    // an edit is never accepted by omission: if the host fails, the edit is taken back whole
+    try { r = settleEdit({before: mark.state, after: doc.state, kind}); }
+    catch (e) { console.error('settleEdit', e); r = {state: null, refused: true, message: t('status.refused', {reason: String(e?.message ?? e)})}; }
+    if (!r) { stack.release(mark); return null; }
     stack.settle(mark, r.state ?? mark.state);
     say(r.message, r.refused ? 'error' : undefined);
     return r;
+  }
+  /**
+   * An edit of several commands (insertion, paste, tilt, chamfer) that the host may refuse: the listeners hear nothing of it until it is accepted, and a refusal
+   * leaves history, document and selection as they were. `fn` is the edit; the result is {out: what fn returned, settled: null | the answer of settleEdit}.
+   */
+  function heldEdit(fn, kind = 'move') {
+    const mark = stack.mark({hold: true}), keys = [...selection];
+    let out, settledAs = null;
+    try { out = fn(); settledAs = settle(mark, kind); }
+    catch (e) { stack.settle(mark, mark.state); throw e; }   // a failure inside the edit takes it back whole, and nothing of it is published
+    if (settledAs?.refused) { setSelectionKeys(keys.filter((k) => (k.startsWith('c:') ? doc.getComponent(k.slice(2)) : doc.state.wires.some((w) => w.id === k.slice(2)))), {silent: true}); render(); }
+    return {out, settled: settledAs};
   }
   function settled(fn) { const mark = stack.mark(), out = fn(); settle(mark, 'move'); return out; }
   /** Seta do teclado e controle de toque: a região leva os membros e, se ficar dentro de outra, a transação inteira é desfeita. */
@@ -829,8 +845,11 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   });
   function doRotate45() {
     const ids = tiltableIds(), wires = diagonalWireIds();
-    if (ids.length) attempt(() => stack.rotate45(ids));
-    if (wires.length) attempt(() => stack.toggleWire45(wires));
+    // one transaction: a mixed selection (components and wires) is one step of undo, validated as a whole, and a refusal of any part takes everything back
+    heldEdit(() => attempt(() => stack.transaction('girar 45°', (s) => {
+      if (ids.length) s.rotate45(ids);
+      if (wires.length) s.toggleWire45(wires);
+    })), wires.length ? 'wire' : 'move');   // a tilt or a chamfer cannot leave a new forbidden crossing or a bent shaft
   }
   function doFlipVertical() { const ids = selectedComponents(); if (ids.length) settled(() => attempt(() => stack.flipVertical(ids))); }
   // ---------- copy / cut / paste / duplicate ----------
@@ -876,8 +895,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   const clipHas = () => !!clip && (clip.comps.length > 0 || clip.wires.length > 0);
   function doPaste() {
     if (!clipHas()) return false;
-    const d = grid * 2 * ++pasteCount, made = [], madeWires = [];
-    const ok = attempt(() => stack.transaction(t('undo.paste'), (s) => {
+    const step = pasteCount + 1, d = grid * 2 * step, made = [], madeWires = [];   // the shift only advances when the paste happens: a refusal does not move the next one
+    const {out: ok, settled: settledAs} = heldEdit(() => attempt(() => stack.transaction(t('undo.paste'), (s) => {
       const map = new Map(), jmap = new Map();
       const groups = new Map();
       for (const c of clip.comps) {
@@ -897,10 +916,11 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       if (made.some((id) => isRegion(doc.getComponent(id)))) regionTools.assertNoNesting();
       if (made.length) s.joinPortsToWires(made);   // pasted onto a wire: joins it and replaces the piece of wire under it, like an insertion
       return true;
-    }));
-    if (ok === undefined) return false;
+    })));   // paste and duplicate keep the domain rules: wires routed again, or the whole paste is taken back
+    if (ok === undefined || settledAs?.refused) return false;
+    pasteCount = step;
     setSelectionKeys([...made.map((id) => keyC(id)), ...madeWires.filter((id) => doc.state.wires.some((w) => w.id === id)).map((id) => keyW(id))]);
-    say(t('status.pasted', {count: made.length || madeWires.length}));
+    if (!settledAs) say(t('status.pasted', {count: made.length || madeWires.length}));
     return true;
   }
   function doCut() { if (doCopy({quiet: true})) { doDelete(); say(t('status.cut', {count: clip.comps.length || clip.wires.length})); } }
@@ -970,16 +990,16 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const {at, type, pos} = ghostPlan(world), d = registry.getType(type), label = !!d.netLabel;
     const params = label ? {[d.netLabel.param]: nextLabelName(d)} : presetDerived(d, {...insertParams?.(type), ...regionTools.insertParams(type, at, insertPreset)});
     // A pin dropped on a wire joins it (the wire is split at the pin): one undo entry for the insertion and the join.
-    const cid = attempt(() => stack.transaction(t('undo.insert'), (s) => {
+    const {out: cid, settled: settledAs} = heldEdit(() => attempt(() => stack.transaction(t('undo.insert'), (s) => {
       const id = s.addComponent({type, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), ...(params ? {params} : {})});
       s.joinPortsToWires([id]);
       if (isRegion(doc.getComponent(id))) regionTools.assertNoNesting();   // uma região dentro de outra é recusada (a transação inteira é desfeita)
       else { regionAssign = regionTools.assignOnInsert(s, id, at); regionTools.assertInserted(type, regionAssign); regionTools.assertPreset(type, insertPreset, params); }   // dentro de uma região: associação explícita, se o destino é único e compatível
       return id;
-    }));
-    if (cid === undefined) return;
+    })));   // the domain rules hold for an insertion too: wires routed again, or the insertion is taken back
+    if (cid === undefined || settledAs?.refused) return;
     if (!isRegion(doc.getComponent(cid))) interact({kind: 'background', point: at}); else setActiveRegion(cid);   // inserir também é interagir: a região sob o ponto vira a ativa
-    say(regionAssign?.reason ? regionNotice(regionAssign.reason) : t('status.inserted', {id: cid}));
+    if (!settledAs) say(regionAssign?.reason ? regionNotice(regionAssign.reason) : t('status.inserted', {id: cid}));
     if (label) lastLabelName = params[d.netLabel.param];
     const sticky = insertKeep || keepNow;
     if (!sticky) { tool = 'select'; insertType = null; ghostRot = 0; ghostMirror = false; ghostTilt = false; svg.dispatchEvent(new CustomEvent('eev-tool', {detail: tool})); }
