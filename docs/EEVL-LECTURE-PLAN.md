@@ -470,7 +470,7 @@ e as decisões estão na [issue #866](https://github.com/lucasbellinaso/electric
   e seguir os campos dele onde houver (enunciado, alternativas, notas parciais, feedback,
   tolerâncias, unidades, curingas da calculada). Ficam de fora as que dependem de scripts
   complexos do EEVL Scripts para calcular a resposta ou de funcionalidades sem equivalente.
-  Priorizar a exportação seletiva Moodle XML (7.6.8); importação de questões e GIFT ficam para
+  Planejar a exportação seletiva Moodle XML como complemento ao SCORM (7.6.8); importação de questões e GIFT ficam para
   decisão futura, sem restringir o formato nativo do Lecture.
 - **Laboratório.** Vincular a questão à sessão e à grandeza medida. Por exemplo, prever
   a ondulação pico a pico da corrente de um Buck em condução contínua, simular e comparar
@@ -577,9 +577,9 @@ notas privadas antes de compartilhar o arquivo.
 | L11f | Questão calculada e múltipla escolha calculada. **[Verificado]** no Chrome: aluno, formulário no editor e teste de 200 variantes | L11e |
 | L11g | Script oculto: cópias cifradas, senha opcional por aula, espera entre tentativas, aviso de reutilização, erros genéricos, exportação em claro. **[Verificado]** no Chrome, com a senha no editor. Falta o Moodle | L11f |
 | L11h | Exercício com algoritmo: editor do aluno, N casos e feedback escolhidos pelo professor. **[Verificado]** no Chrome: aluno, formulário e 1000 casos. O aluno escreve num campo de código da própria aula, que funciona sem internet, e não no EEVL Scripts do site | L11g, L7 |
-| L11i | **Exportar questões Moodle XML** (prioridade): seleção, equivalência por questão e relatório de incompatibilidades; importar o resultado no banco do Moodle real | L11b–L11h |
-| L11j | **Resultados portáteis do aluno**: contrato versionado, respostas, variantes, medições disponíveis, notas locais e hash de integridade; entrega manual por arquivo/texto | L11c, L11f, L11h |
-| L11k | **Exportação SCORM 1.2** para contabilizar desempenho formativo no Moodle, preservando HTML normal e offline | L11j, L10 |
+| L11i | **Exportar questões Moodle XML** (complementar, depois do SCORM): seleção, equivalência por questão e relatório de incompatibilidades; importar o resultado no banco do Moodle real | L11b–L11h |
+| L11j | **Núcleo de pontuação e resultados portáteis** (prioridade para SCORM): contrato versionado, respostas, variantes, medições disponíveis e notas locais; exportação manual e hash de integridade podem vir depois do núcleo | L11c, L11f, L11h |
+| L11k | **Exportação SCORM 1.2 (prioridade de curto prazo)**: validar protótipo isolado no Moodle da UFSM e depois exportar aulas completas com notas formativas, preservando HTML normal e offline | Protótipo independente; exportador após núcleo L11j e exportação HTML existente (L10), sem depender de L11i |
 | L11l | **Investigar validação de notas no servidor** (plugin Moodle ou LTI 1.3/AGS), sem compromisso de implantação ou backend obrigatório no EEVL | L11j |
 
 #### 7.6.8 Interoperabilidade com Moodle (proposta de 30/12/2026)
@@ -589,7 +589,17 @@ para uso em questionários nativos; um relatório de resultados ou SCORM leva o 
 em uma aula do Lecture. A exportação XML não envia notas nem equivale a exportar a aula inteira.
 Manter o HTML nativo como fonte; não limitar novas funcionalidades do Lecture ao subconjunto do Moodle.
 
-**L11i — Moodle XML.** No editor, oferecer exportação das questões da aula ou de uma seleção em
+**Prioridade revista em 30/12/2026:** SCORM 1.2 é a primeira integração Moodle, pois preserva
+os exercícios próprios do Lecture (incluindo algoritmos e simulações quando disponíveis) e
+transmite o desempenho diretamente ao livro de notas, sem exigir plugin ou servidor próprio.
+O autor confirmou que a atividade SCORM está habilitada no Moodle da UFSM (formulário aceita ZIP,
+limite observado de 50 MB) e informou que a tela cheia não é bloqueada. São observações do autor e
+não evidência de execução de um pacote Lecture. Ordem de entrega: L11k.0 (protótipo isolado na UFSM,
+sem depender dos demais) → núcleo de pontuação de L11j → L11k.1 (exportador da aula) → L11i
+(Moodle XML complementar). A exportação manual de resultados e o hash de L11j não bloqueiam o SCORM;
+L11l continua investigação posterior. Manter os identificadores de etapas para rastreabilidade.
+
+**L11i — Moodle XML (complementar).** No editor, oferecer exportação das questões da aula ou de uma seleção em
 arquivo XML UTF-8. Usar o modelo validado de questões (sem depender do DOM de apresentação).
 Preservar enunciados, alternativas, notas parciais, tolerâncias, unidades, feedback, imagens,
 LaTeX e categorias quando houver equivalência comprovada. O resultado é importado pelo professor
@@ -621,8 +631,31 @@ detectar corrupção acidental e identificar a versão/tentativa, **não autenti
 o aluno controla o navegador e pode recalcular o hash. Não confundir com assinatura ou
 com o hash de gabarito da hipótese em 7.6.5.
 
-**L11k — SCORM 1.2.** Investigar e prototipar a exportação adicional em ZIP, com manifesto,
-a aula e adaptador do runtime SCORM, sem alterar o formato HTML nem a impressão. Reportar
+**L11k — SCORM 1.2 (prioridade).**
+
+- **L11k.0 — prova de viabilidade independente.** Criar ZIP pequeno com `imsmanifest.xml` na raiz,
+  um SCO contendo uma aula HTML e três questões autocorrigíveis. Importar como atividade SCORM no
+  Moodle da UFSM em ambiente de teste. Confirmar identidade da sessão, envio de nota real ao livro
+  de notas, conclusão, reabertura, duas tentativas e tela cheia na atividade embutida; testar também
+  a abertura em nova janela configurada no Moodle. Sem alterações no Moodle institucional e sem
+  intervenção administrativa além das permissões usuais, se a instalação assim permitir.
+- **L11j — núcleo de scoring.** Reusar a correção existente, definir pontuação por questão e total
+  ponderado, questões de prática sem nota, notas parciais, não respondidas/pendentes e regras de
+  tentativas. Propor pesos iguais como padrão, configuráveis pelo professor, e uma escala normalizada
+  de 0–100 para SCORM. Definir com os autores a política de pontuação antes de implementar; não
+  alterar a correção individual existente. Separar pontuação, exportação manual e transporte SCORM.
+- **L11k.1 — exportador da aula inteira.** No menu de exportação, gerar ZIP com manifesto e o HTML
+  completo da aula (e recursos necessários, se não embutidos), com um SCO por aula na primeira versão.
+  Reusar o motor de apresentação, modos Slides/Leitura, exercícios, simuladores, áudio e tela cheia;
+  acrescentar somente o adaptador SCORM. Sem duplicar o documento ou converter questões para Moodle XML.
+  Manter o aluno na sessão SCORM iniciada pelo Moodle ao alternar modos ou tela cheia; se esta
+  for bloqueada, orientar a configuração de nova janela pelo Moodle, sem abrir um HTML desconectado.
+  Validar armazenamento/resumo de progresso nos limites do SCORM, reabertura e falha de envio;
+  não exigir que o aluno informe matrícula, copie código ou entregue arquivo quando conectado.
+  Avisar sobre tamanho do ZIP antes de baixar (limite do ambiente é configurável); não prometer
+  funcionamento offline de simuladores que dependem do site. Não alterar a exportação HTML ou PDF.
+
+Reportar
 pontuação e conclusão (por exemplo, `cmi.core.score.raw` e `cmi.core.lesson_status`),
 respeitando as regras de tentativas e a escala configuradas; só confirmar envio após retorno
 do ambiente. Se aberto fora do Moodle ou sem serviço disponível, manter o estudo local,
@@ -1201,7 +1234,7 @@ prazo neste documento.
 | **M2. Equações** | L4b.0, L4b | Escolha técnica validada e editor visual reutilizável, com LaTeX guardado |
 | **M3. Primeiro simulador** | L5, L6 | Inserir um miniaplicativo e depois o FastSim, por parte, num slide |
 | **M4. Aula integrada** | L7, L8, L9 | EEVL Scripts parcial; sessões compartilhadas entre slides; modo apresentador e anotações com quadros vivos |
-| **M5. Distribuição e avaliação** | L10, L10a, L11 | Download em HTML (completo e leve), offline, PDF nos modos Slides e Leitura, exercícios com verificação automática; exportação seletiva Moodle XML, resultados portáteis e SCORM formativo; validação no servidor como investigação posterior |
+| **M5. Distribuição e avaliação** | L10, L10a, L11 | Download em HTML (completo e leve), offline, PDF nos modos Slides e Leitura, exercícios com verificação automática; núcleo de pontuação e SCORM formativo prioritários, resultados portáteis e Moodle XML complementar; validação no servidor como investigação posterior |
 | **M6. IA e ampliações** | L12, futuro | Autoria assistida por IA; Canvas infinito, mestres, tabelas |
 
 Princípios de execução: cada etapa é uma PR pequena, com testes e critérios próprios; uma etapa
