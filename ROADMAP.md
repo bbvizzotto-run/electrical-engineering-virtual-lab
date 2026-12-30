@@ -480,9 +480,9 @@ aceitação estão em [Editor visual — posicionamento hierárquico por domíni
 
 - [ ] Acabamento dos esquemas: pontas órfãs, ramificações, labels redundantes e
   regressões de conectividade/edição pendentes da #1021.
-- [ ] Posicionamento hierárquico: widgets (controles à esquerda, resultados à
-  direita), regiões SEP declaradas, eletrônica de potência e mecânica, térmica e
-  mecânica, controle. Preservar associações SEP; compactar faixas ausentes;
+- [ ] Posicionamento hierárquico: regiões SEP declaradas, eletrônica de potência
+  e mecânica, térmica e mecânica, controle e, na faixa inferior, widgets
+  (controles à esquerda, resultados à direita). Preservar associações SEP; compactar faixas ausentes;
   aproximar conversores, máquinas e interfaces térmicas dos respectivos domínios.
   Finalizar widgets/medidores/rótulos por último.
 - [ ] Barramentos, referências e retornos comuns.

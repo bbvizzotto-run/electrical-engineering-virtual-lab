@@ -592,6 +592,8 @@ orçamento de busca existente, após os perfis convencionais. Classifica widgets
 pelo adaptador, demais peças pelas portas, incluindo máquinas como interfaces.
 Aplica o posicionador em camadas por grupo, compacta as faixas presentes e
 reutiliza orientação, alinhamento de eixos, geração de rótulos e roteamento.
+A planta física fica acima do controle e os widgets ficam na última faixa,
+com comandos à esquerda e resultados à direita. Faixas ausentes são omitidas.
 A ordem é medida pelo número de pares de centros de corpos fora da ordem
 vertical/horizontal preferida. Uma tentativa só vence se reduzir essa medida
 sem piorar a avaliação existente, defeitos, cruzamentos, curvas, retornos ou
@@ -612,7 +614,7 @@ sobreposições, toques, pontos soltos, corpos atravessados na finalização, av
 rótulo) rejeita o candidato por conta própria, com testes negativos para cada uma. Um candidato que já falha
 na partição de pinos, nos nomes apresentados ou em nomes perdidos é descartado antes do reparo local e do
 tardio (`droppedEarly`, `rejected: ['soundness']`), pois nenhum dos dois devolve nome nem muda a partição.
-Benchmark (31 exemplos de `experiments/fast-sim/examples`, sem geometria, 5 repetições, mediana/p95 em ms,
+Benchmark histórico da primeira disposição (widgets no topo; 31 exemplos de `experiments/fast-sim/examples`, sem geometria, 5 repetições, mediana/p95 em ms,
 convencional → hierarquia): 9 tentativas, 1 selecionada (buck-live), 2 puladas por já estarem ordenadas
 (dab-battery e rectifier-12-pulse-scr, sem roteamento extra), 20 sem tentativa (sem grupos distintos ou com
 `group`); resultado idêntico entre repetições em todos (determinismo) e desenho idêntico ao convencional
@@ -622,13 +624,16 @@ synchronous-generators 1673/1737 → 2070/2137 (583.656 → 849.445 expansões),
 soundness (buck-submodel, inverter-motor-live, pv-generator*, synchronous-generators), defeitos/curvas/
 avaliação (rl-pi), defeitos/curvas/sobreposições/avaliação/rótulos de sinal (widgets-xy). Os nomes `vin, vo` do buck-live já se
 perdem no desenho convencional; restaurá-los é correção da infraestrutura compartilhada, em PR própria.
-Compacidade da faixa de resultados: os instrumentos de resultado são distribuídos em uma grade quase
+Compacidade da faixa de resultados (mantida na nova posição inferior): os instrumentos de resultado são distribuídos em uma grade quase
 quadrada (`ceil(sqrt(n))` colunas, espaçamento de 100), na ordem de leitura, em vez de uma coluna alta. No
 buck-live (5 instrumentos, 3 colunas) a extensão entre os centros de componentes cai de 1150×1800 para
 1150×1400 e a avaliação, as curvas (7) e as demais guardas não mudam. A regra vale para qualquer modelo
 com instrumentos de resultado. Espaçamentos menores (40 a 60) e duas colunas com espaçamento 100 foram
 recusados pelas guardas (11 ou 9 curvas, avaliação 2244 a 2394), por isso o espaçamento é 100. Os
-controles continuam em uma coluna à esquerda. Limitações: os tempos são de uma máquina e de uma sessão de Node (não de navegador) e não há validação
+controles continuam em uma coluna à esquerda. Na mudança para a faixa inferior,
+no buck-live sem geometria, a ordem atual melhora de 44 para 0, os cruzamentos
+continuam em 0, as curvas caem de 9 (convencional) para 5 (hierarquia) e os
+rótulos passam de 12 para 15 (interface +1, sinal +2). Limitações: os tempos são de uma máquina e de uma sessão de Node (não de navegador) e não há validação
 visual no editor, exigida antes de ativar o perfil por padrão. O padrão de produção permanece inalterado nesta etapa.
 Regiões SEP, modelos agrupados/unifilares, fiação e posições explícitas não
 são reorganizados. A integração de regiões SEP e de templates de ponte dentro
@@ -641,9 +646,7 @@ preferenciais, sem impor um modelo de página ou criar objetos de região. A ord
 de leitura desejada, de cima para baixo, é:
 
 ```text
-┌───────────────────────┬────────────────────────┐
-│ Widgets de controle   │ Widgets de resultados  │
-├───────────────────────┴────────────────────────┤
+┌────────────────────────────────────────────────┐
 │ Regiões SEP (representação unifilar)            │
 ├────────────────────────────────┬───────────────┤
 │ Eletrônica de potência         │               │
@@ -652,7 +655,9 @@ de leitura desejada, de cima para baixo, é:
 │ Térmica                        │               │
 ├────────────────────────────────┴───────────────┤
 │ Controle e processamento de sinais  →          │
-└────────────────────────────────────────────────┘
+├───────────────────────┬────────────────────────┤
+│ Widgets de controle   │ Widgets de resultados  │
+└───────────────────────┴────────────────────────┘
 ```
 
 As faixas e colunas são referências de colocação, não caixas visíveis, nem
@@ -662,13 +667,13 @@ essa disposição não faz sentido, manter a solução convencional como candida
 
 | Grupo | Preferência de colocação |
 |---|---|
-| Widgets de controle | Faixa superior, à esquerda: sliders, entradas numéricas, chaves, botões e, quando disponíveis, controles giratórios. |
+| Widgets de controle | Faixa inferior, abaixo do controle, à esquerda: sliders, entradas numéricas, chaves, botões e, quando disponíveis, controles giratórios. |
 | Widgets de resultados | Na mesma faixa, à direita: mostradores, LEDs, osciloscópios, gráficos e demais indicadores, conforme disponíveis. |
-| Regiões SEP | Abaixo dos widgets. Distribuir regiões já declaradas preferencialmente lado a lado; preservar agrupamentos, barramentos, representação e associação explícita dos membros. |
+| Regiões SEP | Faixa superior. Distribuir regiões já declaradas preferencialmente lado a lado; preservar agrupamentos, barramentos, representação e associação explícita dos membros. |
 | Eletrônica de potência e demais redes elétricas convencionais | Abaixo das regiões SEP; fluxo preferencial da fonte/conversor para a carga, da esquerda para a direita. Separar carga e semicondutores de uma ponte, sem colocar a carga no meio das chaves. |
 | Mecânica | À direita da eletrônica de potência e da térmica; eixos preferencialmente horizontais, retilíneos quando não ligados à engrenagem, sem rótulos ou cruzamentos proibidos. |
 | Térmica | Abaixo da eletrônica de potência, próxima aos componentes dissipadores, à esquerda da faixa mecânica quando ambas existirem. |
-| Controle | Parte inferior; entradas e processamento das referências à esquerda, saídas à direita, caminhos de realimentação organizados sem inverter o fluxo principal desnecessariamente. |
+| Controle | Abaixo da planta, acima dos widgets; entradas e processamento das referências à esquerda, saídas à direita, caminhos de realimentação organizados sem inverter o fluxo principal desnecessariamente. |
 
 **Região SEP** significa especificamente o objeto de região unifilar definido
 pelo usuário, não a categoria de componentes de sistemas elétricos. O algoritmo
