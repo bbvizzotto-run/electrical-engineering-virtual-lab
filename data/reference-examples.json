@@ -2,8 +2,8 @@
  "format": 1,
  "examples": {
   "inverter-motor": {
-   "version": 2,
-   "sha256": "a4acd83d0d716605365bf7cf77eb75f3c7b8d3960a620ed0846bf55b1314d318",
+   "version": 3,
+   "sha256": "6f5fd612899733c28360092eef8d8c0f08ecb8850d3ab012435e3f0229fc9d78",
    "tolerance": 0.001,
    "points": 20409,
    "signals": {
@@ -46,6 +46,12 @@
      "date": "2026-12-27",
      "sha256": "a4acd83d0d716605365bf7cf77eb75f3c7b8d3960a620ed0846bf55b1314d318",
      "reason": "discretização por uma só exponencial, com Taylor de grau 16 (docs/WASM-KERNELS.md): muda o arredondamento; o arquivo do exemplo é o mesmo"
+    },
+    {
+     "version": 3,
+     "date": "2026-12-30",
+     "sha256": "6f5fd612899733c28360092eef8d8c0f08ecb8850d3ab012435e3f0229fc9d78",
+     "reason": "Sinal de torque ligado por baixo do eixo: o fio de sinal não cruza mais o eixo. O circuito e a simulação não mudam."
     }
    ]
   },
@@ -322,8 +328,8 @@
    ]
   },
   "inverter-motor-live": {
-   "version": 3,
-   "sha256": "abda4734a946eef32506182266e164dd1f40dcf7c9252b7bb7666d265a58e940",
+   "version": 4,
+   "sha256": "d8cbdeb520febde7a7de3a4762939f5649e61fe93cb2f29aeb93cdab86a65c13",
    "tolerance": 0.000001,
    "points": 61225,
    "signals": {
@@ -374,6 +380,12 @@
      "date": "2026-12-29",
      "sha256": "abda4734a946eef32506182266e164dd1f40dcf7c9252b7bb7666d265a58e940",
      "reason": "Limite da referência de velocidade em 1433 rpm (150 rad/s), a faixa toda do controle XY; antes parava em 1000 rpm. Descrição: roda ao vivo com ▶"
+    },
+    {
+     "version": 4,
+     "date": "2026-12-30",
+     "sha256": "d8cbdeb520febde7a7de3a4762939f5649e61fe93cb2f29aeb93cdab86a65c13",
+     "reason": "Sinal de torque ligado por baixo do eixo: o fio de sinal não cruza mais o eixo. O circuito e a simulação não mudam."
     }
    ]
   },
@@ -740,8 +752,8 @@
    ]
   },
   "maquina-rede-falta-rms": {
-   "version": 4,
-   "sha256": "2b1a2bc7524c483858061f987535fcc6fd7b2f7de34378a6567d8e4f5bdb77f9",
+   "version": 5,
+   "sha256": "cd823776c5826e0d0d96051a60c234646f30f2d1a25d58d4b9cdfc33391cce67",
    "tolerance": 0.000001,
    "points": 2003,
    "signals": {
@@ -785,6 +797,12 @@
      "date": "2026-12-26",
      "sha256": "2b1a2bc7524c483858061f987535fcc6fd7b2f7de34378a6567d8e4f5bdb77f9",
      "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
+    },
+    {
+     "version": 5,
+     "date": "2026-12-30",
+     "sha256": "cd823776c5826e0d0d96051a60c234646f30f2d1a25d58d4b9cdfc33391cce67",
+     "reason": "Inércia JG alinhada com o eixo da máquina: o eixo do desenho é reto. O circuito e a simulação não mudam."
     }
    ]
   },
@@ -833,8 +851,8 @@
    ]
   },
   "motor-afundamento-rms": {
-   "version": 4,
-   "sha256": "db20555b2fd0a2253767f7ed02135a9c9a2653a798e4bc8bfa22678b08eb87e6",
+   "version": 5,
+   "sha256": "ae116da6ea418ef5911a409c0e0d357f526b4f46e6de83736e4059a902347327",
    "tolerance": 0.000001,
    "points": 3003,
    "signals": {
@@ -876,6 +894,12 @@
      "date": "2026-12-26",
      "sha256": "db20555b2fd0a2253767f7ed02135a9c9a2653a798e4bc8bfa22678b08eb87e6",
      "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
+    },
+    {
+     "version": 5,
+     "date": "2026-12-30",
+     "sha256": "ae116da6ea418ef5911a409c0e0d357f526b4f46e6de83736e4059a902347327",
+     "reason": "Inércia JG alinhada com o eixo da máquina: o eixo do desenho é reto. O circuito e a simulação não mudam."
     }
    ]
   },

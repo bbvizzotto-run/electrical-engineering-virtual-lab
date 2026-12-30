@@ -578,7 +578,7 @@ export function clusterLabelPins(pins, positionOf, maxSpan) {
 }
 
 const SMALL_NETLIST = 32;   // components: up to here every profile is tried; beyond, only the widest one (it is also the one that wins on the big examples)
-const GOOD_BENDS = 4;       // a drawing without defects, crossings or U-turns and with no more bends than this ends the search
+const GOOD_BENDS = 4;       // a drawing without defects, crossings, U-turns or lost names and with no more bends than this ends the search
 const ROUTING_BUDGET = 4e6; // cells expanded by one call (the examples need up to 1.2e6): beyond it each branch gets SHORT_SEARCH and no more profiles are tried
 const FULL_SEARCH = 20000, SHORT_SEARCH = 2000;
 const FINALISTS = {small: 8, big: 2};   // candidates that get the local repair
@@ -755,7 +755,7 @@ function searchLayout(args) {
     // The effort is limited by the size of the netlist and by the cells expanded so far, never by the clock: the same input gives the same drawing.
     const pool = [...policyFirst];
     const add = name => { for (const orient of orientations) { const r = attempt(orient,0,name); if (r) pool.push(r); } };
-    const clean = () => pool.some(r => !r.stats.defects.some(Boolean) && !r.stats.crossings && !r.stats.uTurns && r.stats.bends <= GOOD_BENDS);
+    const clean = () => pool.some(r => !r.stats.defects.some(Boolean) && !r.stats.crossings && !r.stats.uTurns && !r.stats.namesLost && r.stats.bends <= GOOD_BENDS);   // a name given by the user that no label shows may still be kept by another candidate
     const small = args.netlist.components.length <= SMALL_NETLIST;
     if (small || !winner) add('guarded');
     if (args.options?.router !== 'pair') for (const name of !places ? ['legible'] : small ? ['legible','legibleWide','legibleWider'] : ['legibleWider']) {

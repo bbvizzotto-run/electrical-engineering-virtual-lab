@@ -2,6 +2,7 @@
 // (evlmView, mergeTextIntoModel, createEvlmDocument) and of the Canvas (command stack and settleDiagram, as experiments/fast-sim/app.js uses them).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { computeNets, createDocument, fromJSON } from '../assets/js/editor/document.js?v=1.1.183';
 import { createCommandStack } from '../assets/js/editor/commands.js?v=1.1.183';
 import { drawingViolations } from '../assets/js/editor/auto-layout.js';
@@ -11,7 +12,7 @@ import { mergeTextIntoModel, modelIrregularities } from '../assets/js/fastsim/te
 import { evlmView } from '../assets/js/evlm/fastsim-view.js';
 import { createEvlmDocument } from '../assets/js/evlm/edit.js';
 import { applyDiagram, writeDrawnWires } from '../assets/js/evlm/fastsim-sync.js';
-import { exampleText } from './helpers/fastsim-examples.mjs';
+import { exampleText, EXAMPLES_DIR } from './helpers/fastsim-examples.mjs';
 import { shaftAndWire as crossed } from './helpers/enclosed-shaft.mjs';
 
 const reg = createFastSimRegistry({});
@@ -73,8 +74,9 @@ test('an edit made on the Canvas keeps its own wires in the text: they are not r
 });
 
 test('an older drawing that already breaks a rule opens as it is, is reported, and only a new violation is refused', () => {
+  // the two RMS examples as they were first published: the inertia above the shaft of the machine, and the wire bent to reach it
   for (const [name, code] of [['maquina-rede-falta-rms.evlm', 'shaft-bent'], ['motor-afundamento-rms.evlm', 'shaft-bent']]) {
-    const text = exampleText(name), v = evlmView(text);
+    const now = exampleText(name), text = now.replace(/^( *JG = place\(x=(\d+), y=)130\)/m, '$160)').replace(/wire\(M\.shaft, JG\.p\)/, `wire(M.shaft, JG.p, via=[${/JG = place\(x=(\d+)/.exec(now)[1]} 150])`), v = evlmView(text);
     assert.equal(v.layout.refused, false, name); assert.ok(v.model.diagram.wires.length > 0);
     const notice = v.layout.diagnostics.find((d) => d.code === 'irregular-drawing');
     assert.equal(notice?.severity, 'warning', name); assert.match(notice.params.components, /JG/);
@@ -144,4 +146,11 @@ test('Canvas: a wire drawn by hand over a shaft goes around it, and is refused w
   const r = edit((s) => s.addWire({ from: { componentId: 'V', portId: 'n' }, to: { componentId: 'G1', portId: 'p' }, vertices: [{ x: doc.ports('G1')[0].x ?? 320, y: 20 }] }), ['forbidden-crossing']);
   assert.equal(r.status, 'rerouted', JSON.stringify(r.diagnostics)); assert.deepEqual(now(), []);
   assert.ok(doc.nets().some((n) => ['V.n', 'G1.p'].every((x) => n.ports.some((p) => `${p.componentId}.${p.portId}` === x))));
+});
+
+test('the examples have no drawing against the rules of the domains', () => {
+  for (const name of readdirSync(EXAMPLES_DIR).filter((n) => /\.(evlm|json)$/.test(n))) {
+    const v = evlmView(exampleText(name));
+    assert.ok(v.model, name); assert.deepEqual(modelIrregularities(v.model), [], name);
+  }
 });

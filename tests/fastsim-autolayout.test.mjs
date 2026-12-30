@@ -222,10 +222,12 @@ test('a shaft without a gearbox that cannot be straight (three pins, or position
   // the same three parts in line, through the second pin of the torque
   const through = buildDiagram({ model: { netlist: { components: [c('J1', 'inertia', { p: 's' }), c('J2', 'inertia', { p: 's2' }), c('TQ', 'constant', { y: 'u' }), c('SH', 'shaft_torque', { p: 's', p2: 's2', u: 'u' })] } } });
   assert.deepEqual(shaftFacts(through), { crossed: [], bends: 0, errors: [] });
-  // the examples whose stored shaft is bent: without their wires, the positions have no valid drawing
+  // the RMS examples: drawn again without their wires, and with the inertia out of the line of the shaft there is no valid drawing
   for (const name of ['motor-afundamento-rms.evlm', 'maquina-rede-falta-rms.evlm']) {
     const { model } = parseExample(name);
     delete model.wiring;
+    assert.deepEqual(shaftFacts(buildDiagram({ model })), { crossed: [], bends: 0, errors: [] }, name);
+    model.layout.JG.y -= 70;
     assert.deepEqual(shaftFacts(buildDiagram({ model })).errors, ['shaft-impossible'], name);
     delete model.layout;
     assert.deepEqual(shaftFacts(buildDiagram({ model })), { crossed: [], bends: 0, errors: [] }, `${name}, placed automatically`);

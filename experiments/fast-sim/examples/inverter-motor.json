@@ -909,10 +909,10 @@
         "domainId": "fastsim",
         "position": {
           "x": 1660,
-          "y": 580
+          "y": 620
         },
-        "rotation": 0,
-        "mirror": true,
+        "rotation": 180,
+        "mirror": false,
         "params": {
           "gain": "-1"
         }
@@ -1597,7 +1597,7 @@
       {
         "id": "J7",
         "position": {
-          "x": 1590,
+          "x": 1600,
           "y": 740
         }
       },
@@ -2713,11 +2713,11 @@
         "vertices": [
           {
             "x": 1630,
-            "y": 570
+            "y": 700
           },
           {
-            "x": 1590,
-            "y": 570
+            "x": 1600,
+            "y": 700
           }
         ]
       },

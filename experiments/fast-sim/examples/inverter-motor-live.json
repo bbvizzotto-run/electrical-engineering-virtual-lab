@@ -885,10 +885,10 @@
         "domainId": "fastsim",
         "position": {
           "x": 1660,
-          "y": 580
+          "y": 620
         },
-        "rotation": 0,
-        "mirror": true,
+        "rotation": 180,
+        "mirror": false,
         "params": {
           "gain": "-1"
         }
@@ -1566,7 +1566,7 @@
         "domainId": "fastsim",
         "position": {
           "x": 1700,
-          "y": 560
+          "y": 530
         },
         "rotation": 0,
         "mirror": true,
@@ -1580,7 +1580,7 @@
         "domainId": "fastsim",
         "position": {
           "x": 1700,
-          "y": 700
+          "y": 680
         },
         "rotation": 0,
         "mirror": true,
@@ -2756,11 +2756,11 @@
         "vertices": [
           {
             "x": 1630,
-            "y": 570
+            "y": 650
           },
           {
             "x": 1590,
-            "y": 570
+            "y": 650
           }
         ]
       },
@@ -2907,12 +2907,7 @@
           "componentId": "DSP1",
           "portId": "u"
         },
-        "vertices": [
-          {
-            "x": 1760,
-            "y": 570
-          }
-        ]
+        "vertices": []
       },
       {
         "id": "W82",
@@ -2924,12 +2919,7 @@
           "componentId": "SC1",
           "portId": "u"
         },
-        "vertices": [
-          {
-            "x": 1760,
-            "y": 710
-          }
-        ]
+        "vertices": []
       }
     ],
     "meta": {},
