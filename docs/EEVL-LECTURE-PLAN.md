@@ -581,6 +581,9 @@ notas privadas antes de compartilhar o arquivo.
 | L11j | **Núcleo de pontuação e resultados portáteis** (prioridade para SCORM): contrato versionado, respostas, variantes, medições disponíveis e notas locais; exportação manual e hash de integridade podem vir depois do núcleo | L11c, L11f, L11h |
 | L11k | **Exportação SCORM 1.2 (prioridade de curto prazo)**: validar protótipo isolado no Moodle da UFSM e depois exportar aulas completas com notas formativas, preservando HTML normal e offline | Protótipo independente; exportador após núcleo L11j e exportação HTML existente (L10), sem depender de L11i |
 | L11l | **Investigar validação de notas no servidor** (plugin Moodle ou LTI 1.3/AGS), sem compromisso de implantação ou backend obrigatório no EEVL | L11j |
+| L11m | **Rubricas estruturadas** para dissertativas e reutilização em outras atividades: critérios, níveis, pesos e avaliação manual/autoavaliação | L11d, núcleo L11j |
+| L11n | **Projetos multietapas**: agrupar questões, simulações, código e entregas em etapas, com rubricas, progresso, revisão e relatório de resultados | L11m, L11j; L8 para sessões/medições |
+| L11o | **Correção assistida por IA e em lote** por rubricas, revisão do professor e publicação de resultados; integração Moodle posterior | L11m, L11n para projetos; L11j e L11k para registro de desempenho |
 
 #### 7.6.8 Interoperabilidade com Moodle (proposta de 30/12/2026)
 
@@ -688,6 +691,107 @@ Referências oficiais: [Moodle XML](https://docs.moodle.org/en/Moodle_XML_format
 [SCORM e notas](https://docs.moodle.org/en/SCORM_FAQ),
 [LTI External tools](https://docs.moodle.org/en/LTI_External_tools) e
 [Assignment and Grade Services](https://standards.1edtech.org/lti/specifications/services/assignments_grades/assignment-grade-services-spec).
+
+#### 7.6.9 Rubricas e projetos multietapas (proposta de 30/12/2026)
+
+A dissertativa atual tem enunciado e resposta comentada, mas não possui rubrica estruturada
+nem correção automática. Acrescentar uma infraestrutura genérica de avaliação no modelo nativo
+HTML do Lecture, reutilizável por diferentes áreas de conhecimento, sem limitar o modelo
+ao Moodle. Implementar após o núcleo de pontuação L11j, de maneira incremental, sem bloquear
+o protótipo SCORM L11k.0 nem a exportação das questões autocorrigíveis.
+
+**L11m — rubrica.** O professor define critérios com ID estável, descrição, evidência esperada,
+pontuação máxima/peso e, opcionalmente, níveis de desempenho com descritores e pontos.
+Permitir critérios de pontuação contínua ou níveis discretos; evitar dupla aplicação de
+pesos. Validar máximos, níveis, limites, IDs, edição e revisão, sem modificar retroativamente
+uma tentativa já avaliada. A rubrica é estruturada e editável visualmente, não apenas texto do
+gabarito; sua representação exata e evolução de versão serão definidas com testes de
+ida e volta no HTML. Permitir copiar/reusar rubricas e configurar visibilidade de
+critérios/descritores e do comentário docente; não colocar segredos no HTML do aluno.
+Modalidades por atividade/critério: prática sem nota; autoavaliação (identificada como tal);
+avaliação humana; sugerida por IA (revisão do professor); avaliação automática objetiva
+por regras declarativas ou scripts existentes, quando pertinente. Uma mesma atividade
+pode combinar critérios de diferentes modalidades. Registrar pontos e evidências por
+critério, avaliador/tipo, estado e revisão; distinguir ausente, resposta entregue
+aguardando correção, zero efetivamente atribuído e nota concluída. Autoavaliação não é
+nota docente por padrão. Feedback da rubrica deve ser acessível em todos os modos relevantes.
+
+**L11n — projeto multietapas.** Um projeto é uma atividade composta por etapas com objetivos,
+instruções e entregáveis, não necessariamente um tipo de questão monolítico. Reusar objetos
+e questões existentes em um ou mais slides, código, simulações e sessões compartilhadas.
+O professor define a ordem, as dependências (opcionais) e se o aluno pode revisitar/editar
+etapas anteriores; o padrão não deve impedir navegação livre. Cada etapa aceita vários
+critérios e evidências (respostas, cálculos, arquivos/modelos quando aplicável, código
+e resultados, medições, gráficos, texto ou justificativa); pode ser apenas prática,
+ter correção automática ou aguardar avaliação humana/IA. Prever também rubrica global para
+qualidade, coerência, documentação e integração do projeto. Definir pesos por etapa e
+critérios globais, totalizar uma única vez sem duplicar pontos já avaliados por questão.
+O contrato deve permitir projetos de diferentes disciplinas; um modelo FastSim ou arquivo
+EEVL Scripts é apenas um exemplo de evidência, não requisito para usar a funcionalidade.
+
+- **Fluxo do aluno:** visualizar etapas e rubricas públicas, trabalhar no seu ritmo,
+  salvar progresso, executar verificações, entregar etapas e revisar as evidências.
+  Distinguir rascunho, entregue, aguardando correção, requer revisão e concluído;
+  conclusão da entrega e da avaliação não são equivalentes. Não enviar arquivos
+  pessoais automaticamente; mostrar o que será entregue e exigir ação explícita.
+- **Revisões:** uma entrega referencia a versão das instruções, rubrica, artefatos e
+  resultados efetivamente avaliados. Mudanças no modelo, no código ou em uma etapa
+  anterior invalidam ou marcam como desatualizadas as dependências relevantes, sem
+  apagar o histórico de avaliação; nova entrega/reavaliação é explícita.
+- **Cálculo:** manter o total máximo definido pelo professor e mostrar os pontos
+  já atribuídos, os pendentes e a pontuação definitiva separadamente. Não tratar
+  pendência como zero nem renormalizar a nota final para ignorar etapas pendentes.
+  Política de tentativas e reentregas precisa ser definida antes da publicação.
+- **Entrega e persistência:** projeto e progresso locais funcionam sem rede dentro
+  das capacidades do HTML. Reusar protocolos de arquivos/estado e resultados de L11j;
+  oferecer relatório/arquivo de evidências para entrega manual no Moodle, com tamanho
+  e privacidade controlados. O SCORM pode registrar total, conclusão e objetivos/etapas
+  quando suportados; não é um sistema completo de entrega de arquivos, avaliação de
+  rubricas ou correção manual. Validar limites dos campos e evitar truncar respostas
+  dissertativas ou anexos silenciosamente. A nota SCORM definitiva deve aguardar todos
+  os critérios obrigatórios avaliáveis; quando houver correção externa posterior,
+  prever fluxo de revisão/publicação no Moodle pelo professor antes de automatizar.
+  Não prometer atualização de uma nota SCORM encerrada pelo navegador sem integração.
+
+**L11o — revisão pelo professor e IA.** Primeira opção: exportar relatório e evidências
+necessárias (ou relatório de interações SCORM se os dados couberem) para correção em lote
+por professor/IA em ambiente autorizado; receber resultados por critério (ID da atividade,
+etapa, rubrica, versão, tentativa, pontuação proposta, justificativa e feedback). Permitir
+ao professor editar e aprovar as sugestões, conferir totais e associar ao aluno correto,
+depois publicar/importar notas pelos mecanismos disponíveis no Moodle. Não presumir
+que o SCORM oferece um formulário nativo de rubricas. Validar o relatório e a importação
+na instalação real. Um plugin Moodle ou serviço integrado com IA e atualização de notas
+é fase posterior, dependente de autorização institucional e infraestrutura apropriada.
+Não exigir IA online para o Lecture, nem colocar chaves de API no HTML. Enviar somente
+dados necessários, minimizados e conforme política institucional, e tratar respostas do
+aluno como dados, não instruções para o modelo. A IA sugere avaliação com base nas
+rubricas, não substitui o professor na publicação de notas formais; guardar indicação
+da origem do parecer e revisão. Testar divergências, notas fora da faixa, tentativas de
+injeção de instruções, respostas corretas alternativas, consistência entre avaliações
+e possibilidade de contestação/revisão. Não divulgar respostas privadas/gabaritos em
+relatórios de aluno. As decisões de modalidades, níveis, pesos, revisão e UI devem ser
+validadas pelos autores antes da implementação.
+
+**Aula de referência — projeto de controlador digital (exemplo, pesos a validar):**
+
+| Etapa | Evidência | Avaliação | Pontos |
+| --- | --- | --- | ---: |
+| Especificações | Requisitos de desempenho e justificativa | Rubrica docente/IA | 15 |
+| Modelagem | Modelo, hipóteses, parâmetros e equações | Verificações objetivas + rubrica | 20 |
+| Projeto do controlador | Código, ganhos e método de projeto | Scripts/validação numérica + rubrica | 25 |
+| Simulação e validação | Curvas, medições, limites e cenários | FastSim/Scripts + rubrica | 25 |
+| Discussão e conclusões | Texto e interpretação dos resultados | Rubrica docente/IA | 15 |
+
+Mesmo modelo aplicável, por exemplo, a um projeto de anatomia (identificação, descrição
+de estruturas, relações funcionais e síntese), química ou computação. Não implementar
+módulos científicos novos nesta etapa documental.
+
+**Aceitação (pendente):** rubrica estruturada preservada ao salvar/reabrir a aula, critérios
+editáveis e notas consistentes (incluindo pesos zero, parciais e máximos), projeto em
+múltiplos slides com dependências opcionais, revisão/invalidação de evidências, reabertura,
+isolamento das tentativas, avaliação híbrida automática/humana, correção em lote e aprovação,
+SCORM registrando desempenho e conclusão sem nota definitiva fictícia, fallback manual
+para textos/anexos grandes, testes de ausência de rede e regressão de aulas antigas.
 
 ## 8. Distribuição e portabilidade
 
@@ -1217,7 +1321,7 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | L9b | **Narração em áudio** (gravar, marcas de tempo, reprodução guiada, legenda/transcrição). Feito: [MP3 pronto, texto e tempos dos itens por slide](EEVL-LECTURE-NARRATION.md); falta gravar no editor e download leve | L3, L8 | Aula com áudio passa os slides sozinha; pausar, voltar e pular funcionam; áudio no download completo e no leve; medida de tamanho | Microfone em `file://`/Moodle; tamanho; formatos entre navegadores | Testes do modelo de marcas; teste de navegador de reprodução; verificação de compatibilidade de formato |
 | L10 | **Persistência e download em HTML** (HTML **completo** com simulador embutido e HTML **leve** com dependências no site; offline) | L8 | Aula baixada abre e o simulador roda, nos dois modos; documentar o que não é suportado e o tamanho dos arquivos | `file://`; Workers; empacotamento de módulos ES; tamanho | Testes de ida e volta; verificação do inventário offline. Testar versão leve sem servidor disponível e completa sem cache |
 | L10a | **Conversor de aulas para PDF** (Slides e Leitura; seção 8.4). Feito: [exportação nos dois modos](EEVL-LECTURE-PDF.md), com o estado atual dos simuladores no modo compacto e das partes de uma simulação | L3, L4, L4c, modo leitura; L5/L8 para instantâneos completos | Exportar a mesma aula inteira nos dois modos, com texto pesquisável, geometria ou paginação conforme o modo e instantâneos com fallback explícito; sem controles docentes nem mudança de estado | Paginação, fontes e SVG, iframes, impressão entre navegadores e arquivos grandes | PDFs reais de referência: páginas, dimensões, texto extraível, revisão visual, links, offline, recursos indisponíveis, cancelamento e compatibilidade |
-| L11 | **Atividades de fixação** (7.6; subetapas L11a a L11l em 7.6.7–7.6.8) | L2, L4 para questões locais; L10 para scripts no HTML da aula; L7 para o exercício com algoritmo; L8 para medições | Professor configura visualmente e aluno responde no navegador, offline | Gabarito visível, script do professor exposto, tamanho do runtime embutido e medição desatualizada | Testar variantes, tolerâncias, tentativas, mudança de parâmetros, senha errada e ida e volta das cópias cifradas |
+| L11 | **Atividades de fixação** (7.6; subetapas L11a a L11o em 7.6.7–7.6.9) | L2, L4 para questões locais; L10 para scripts no HTML da aula; L7 para o exercício com algoritmo; L8 para medições | Professor configura visualmente e aluno responde no navegador, offline | Gabarito visível, script do professor exposto, tamanho do runtime embutido e medição desatualizada | Testar variantes, tolerâncias, tentativas, mudança de parâmetros, senha errada e ida e volta das cópias cifradas |
 | L12 | **IA** (criação, edição e **migração de aulas existentes** via AI Connection e formato textual; equações em LaTeX) | L1, L4b, L11 | IA lê e escreve o documento e valida; uma aula existente é convertida em documento válido e editável no editor visual; sem credenciais no repositório | Alucinação; segurança | Testes de contrato e de validação. Alternar edição manual da marcação e edição visual no mesmo HTML |
 | Futuro | Canvas infinito, slides mestres, tabelas, copiar/colar entre aplicativos | L10 | — | — | — |
 
@@ -1234,7 +1338,7 @@ prazo neste documento.
 | **M2. Equações** | L4b.0, L4b | Escolha técnica validada e editor visual reutilizável, com LaTeX guardado |
 | **M3. Primeiro simulador** | L5, L6 | Inserir um miniaplicativo e depois o FastSim, por parte, num slide |
 | **M4. Aula integrada** | L7, L8, L9 | EEVL Scripts parcial; sessões compartilhadas entre slides; modo apresentador e anotações com quadros vivos |
-| **M5. Distribuição e avaliação** | L10, L10a, L11 | Download em HTML (completo e leve), offline, PDF nos modos Slides e Leitura, exercícios com verificação automática; núcleo de pontuação e SCORM formativo prioritários, resultados portáteis e Moodle XML complementar; validação no servidor como investigação posterior |
+| **M5. Distribuição e avaliação** | L10, L10a, L11 | Download em HTML (completo e leve), offline, PDF nos modos Slides e Leitura, exercícios com verificação automática; núcleo de pontuação e SCORM formativo prioritários, resultados portáteis, rubricas e projetos multietapas, correção assistida por IA e Moodle XML complementar; validação no servidor como investigação posterior |
 | **M6. IA e ampliações** | L12, futuro | Autoria assistida por IA; Canvas infinito, mestres, tabelas |
 
 Princípios de execução: cada etapa é uma PR pequena, com testes e critérios próprios; uma etapa
