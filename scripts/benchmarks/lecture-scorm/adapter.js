@@ -5,7 +5,8 @@
  *
  * The questions keep their answers in window.localStorage. In a Moodle, every student of the same computer has the same one: the answers of one
  * would open for the other. So, with a session of SCORM, the engine receives another storage, that begins with what the LMS kept for this student and
- * attempt, and whose changes go to the LMS. Without a session nothing changes in the lesson.
+ * attempt, and whose changes go to the LMS. Inside an LMS that gave no session, that storage lasts as long as the page, and nothing is read from the
+ * shared one. Only a page out of an LMS is an ordinary lesson.
  */
 export function lectureScorm(window, rules) {
   const { document } = window;
@@ -35,7 +36,7 @@ export function lectureScorm(window, rules) {
     notice.style.pointerEvents = '';
     words.textContent = text;
     retry.hidden = state !== 'failed';
-    if (!['failed', 'lost'].includes(state)) hiding = window.setTimeout(() => { notice.style.opacity = 0; notice.style.pointerEvents = 'none'; }, 6000);
+    if (!['failed', 'lost', 'closed'].includes(state)) hiding = window.setTimeout(() => { notice.style.opacity = 0; notice.style.pointerEvents = 'none'; }, 6000);
   }
   document.body.append(notice);
 
@@ -55,8 +56,18 @@ export function lectureScorm(window, rules) {
   const yes = value => String(value) === 'true';
   let open = false;
   try { open = !!api && yes(api.LMSInitialize('')); } catch { /* As without one. */ }
+  const others = new Map();
+  /** In the place of localStorage. The key of the answers goes to `changed`, when there is one, and the others stay here. */
+  const isolate = (current, changed) => Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+    getItem: name => (current && name === key ? current() : others.get(name) ?? null),
+    setItem: (name, value) => { if (changed && name === key) changed(String(value)); else others.set(name, String(value)); },
+    removeItem: name => { if (changed && name === key) changed('{}'); else others.delete(name); },
+  } });
   if (!open) {
-    say('outside', api ? 'O Moodle não abriu a sessão. A nota não será registrada.' : 'Aula fora do Moodle: a nota não será registrada.');
+    // In a window of something else, or sent by Moodle: other students use this browser with the same localStorage.
+    const inside = !!api || window.parent !== window || !!window.opener || window.location.pathname.includes('/pluginfile.php/');
+    if (inside) isolate();
+    say(inside ? 'closed' : 'outside', inside ? 'O Moodle não abriu a sessão. A nota não será registrada, e as respostas só duram enquanto esta página estiver aberta.' : 'Aula fora do Moodle: a nota não será registrada.');
     return;
   }
   const get = name => String(api.LMSGetValue(name) ?? '');
@@ -75,24 +86,29 @@ export function lectureScorm(window, rules) {
   const questions = [...main.querySelectorAll('[data-role="question"]')].map(element => ({ id: element.id, data: rules.read(nodeOf(element)) }));
 
   // What the LMS has, or what it did not confirm in this tab, when this is the newer one. `turn` counts the changes: it does not depend on a clock.
-  // `run` is of one attempt: what waits in the tab never goes to another.
+  // SCORM 1.2 gives no name to the activity nor to the attempt. `run` is that name: it goes to the LMS when an attempt opens, before any answer, and what
+  // waits in the tab is only used where the LMS gives the same one back. Without it nobody can tell whose answers those are, and they are not kept.
   const { sessionStorage } = window;
-  const backup = `eevl-lecture-scorm/1/${main.dataset.lessonId}/${get('cmi.core.student_id')}`;
+  const student = get('cmi.core.student_id');
   const read = text => {
     try {
       const kept = JSON.parse(text);
       return kept.version === 1 && typeof kept.run === 'string' && Number.isInteger(kept.turn) && kept.answers && typeof kept.answers === 'object' ? kept : null;
     } catch { return null; }
   };
-  const forget = () => { try { sessionStorage.removeItem(backup); } catch { /* It was not there. */ } };
   const recorded = read(get('cmi.suspend_data'));
+  const run = recorded?.run ?? Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  const backup = `eevl-lecture-scorm/1/${main.dataset.lessonId}/${student}/${run}`;
+  const forget = () => { try { sessionStorage.removeItem(backup); } catch { /* It was not there. */ } };
   let pending = null;
-  try { pending = read(sessionStorage.getItem(backup)); } catch { /* No storage in this browser. */ }
-  // An attempt without anything in the LMS can only be the one of the tab when the LMS never confirmed anything of it.
-  if (pending && counts && (recorded ? pending.run !== recorded.run || pending.turn <= recorded.turn : pending.confirmed)) { forget(); pending = null; }
-  const newer = !!pending && counts;
-  let { run, turn, answers } = newer ? pending : recorded ?? { run: Math.random().toString(36).slice(2, 10), turn: 0, answers: {} };
-  let confirmed = !!recorded;
+  try { pending = recorded && student && counts ? read(sessionStorage.getItem(backup)) : null; } catch { /* No storage in this browser. */ }
+  if (pending && (pending.run !== run || pending.turn <= recorded.turn)) { forget(); pending = null; }
+  const newer = !!pending;
+  let { turn, answers } = pending ?? recorded ?? { turn: 0, answers: {} };
+  /** The LMS has the name of this attempt. */
+  let known = !!recorded;
+  /** The LMS has a grade of this attempt. From then on zero is a grade too: who starts everything again does not keep the old one there. */
+  let graded = get('cmi.core.score.raw') !== '';
   answers = JSON.stringify(answers);
 
   /** Prototype of the policy that L11j has to decide: equal weights, and what the screen shows now. */
@@ -126,11 +142,13 @@ export function lectureScorm(window, rules) {
     } finally { if (own) Object.defineProperty(navigator, 'sendBeacon', own); else delete navigator.sendBeacon; }
   }
   let waiting = 0;
-  let changed = newer;
+  let changed = newer || !known;
   let finished = false;
   let lost = false;
-  const keep = () => { try { sessionStorage.setItem(backup, JSON.stringify({ version: 1, run, turn, confirmed, answers: JSON.parse(answers) })); return true; } catch { return false; } };
-  const here = () => (keep() ? 'Suas respostas estão guardadas nesta aba.' : 'Suas respostas continuam nesta página.');
+  const keep = () => {
+    if (!known || !student) return false;
+    try { sessionStorage.setItem(backup, JSON.stringify({ version: 1, run, turn, answers: JSON.parse(answers) })); return true; } catch { return false; }
+  };
 
   /** Gives everything to the LMS. True only when it has it. */
   function record() {
@@ -138,9 +156,9 @@ export function lectureScorm(window, rules) {
     const kept = JSON.stringify({ version: 1, run, turn, answers: JSON.parse(answers) });
     const fits = kept.length <= ROOM;
     const values = [
-      // Half of a text is not JSON anymore: what does not fit is not sent, and the student knows.
-      ...(fits ? [['cmi.suspend_data', kept]] : []),
-      ...(each.some(({ tried }) => tried) ? [['cmi.core.score.min', '0'], ['cmi.core.score.max', '100'], ['cmi.core.score.raw', String(score)]] : []),
+      // Half of a text is not JSON anymore: what does not fit is not sent, and the student knows. The name of the attempt always goes.
+      ...(fits ? [['cmi.suspend_data', kept]] : known ? [] : [['cmi.suspend_data', JSON.stringify({ version: 1, run, turn: 0, answers: {} })]]),
+      ...(graded || each.some(({ tried }) => tried) ? [['cmi.core.score.min', '0'], ['cmi.core.score.max', '100'], ['cmi.core.score.raw', String(score)]] : []),
       ['cmi.core.lesson_status', over ? 'completed' : 'incomplete'], ['cmi.core.exit', over ? '' : 'suspend'],
       ...each.flatMap(({ id, type, tried, grade }, index) => [[`cmi.interactions.${index}.id`, id], [`cmi.interactions.${index}.type`, TYPES[type] ?? 'fill-in'],
         [`cmi.interactions.${index}.result`, !tried ? 'neutral' : grade >= 99.99 ? 'correct' : grade > 0 ? String(Math.round(grade) / 100) : 'wrong']]),
@@ -150,15 +168,24 @@ export function lectureScorm(window, rules) {
       const refused = values.filter(([name, value]) => !yes(api.LMSSetValue(name, value))).map(([name]) => name);
       if (refused.length) window.console.warn('SCORM:', refused.join(', '), api.LMSGetLastError());
       sent = commit() && !refused.length;
+      if (sent && values.some(([name]) => name === 'cmi.core.score.raw')) graded = true;
     } catch (error) { window.console.warn('SCORM:', error.message); }
     return { sent, fits, score, each };
   }
-  /** Whether the server answers, and still knows the student: the page of the lesson itself, asked by the window of the LMS (this one asks for nothing). */
+  /**
+   * Whether the server answers, and still gives this page: asked by the window of the LMS (this one asks for nothing). It is the best that can be seen
+   * from here, and not a proof: the session can end, or be of another student, between this answer and the record.
+   */
   async function reachable() {
+    const stop = new above.AbortController();
+    let timer = 0;
     try {
-      const answer = await above.fetch(window.location.href.split('#')[0], { method: 'HEAD', cache: 'no-store', credentials: 'same-origin' });
+      const answer = await Promise.race([
+        above.fetch(window.location.href.split('#')[0], { method: 'HEAD', cache: 'no-store', credentials: 'same-origin', signal: stop.signal }),
+        new Promise((_done, fail) => { timer = window.setTimeout(() => fail(new Error('No answer')), 10000); }),
+      ]);
       return answer.ok && !answer.redirected;
-    } catch { return false; }
+    } catch { stop.abort(); return false; } finally { window.clearTimeout(timer); }
   }
   let running = false;
   /**
@@ -173,21 +200,28 @@ export function lectureScorm(window, rules) {
     running = false;
     if (finished) return;
     if (!there) {
-      say('failed', `O Moodle não respondeu, e a nota não foi registrada. ${here()} Se a sua sessão acabou, entre de novo e reabra a atividade nesta aba.`);
+      say('failed', keep() ? 'O Moodle não respondeu, e a nota não foi registrada. Suas respostas estão guardadas nesta aba. Se a sua sessão acabou, entre de novo e reabra a atividade nesta aba.'
+        : 'O Moodle não respondeu, e a nota não foi registrada. Não saia da aula: suas respostas só estão nesta página.');
       waiting = window.setTimeout(send, 20000);
       return;
     }
+    const first = !known && !turn;
     const { sent, fits, score, each } = record();
     if (!sent) {
       lost = true;
-      say('lost', `O Moodle não confirmou o registro. ${here()} Saia da atividade e abra de novo, nesta aba, para registrar.`);
+      say('lost', keep() ? 'O Moodle não confirmou o registro. Suas respostas estão guardadas nesta aba. Saia da atividade e abra de novo, nesta aba, para registrar.'
+        : 'O Moodle não registrou esta tentativa. Saia da atividade e abra de novo antes de responder: o que for respondido agora se perde ao sair.');
       return;
     }
     changed = false;
     // What the LMS does not have stays in the tab.
-    if (fits) { confirmed = true; forget(); }
+    known = true;
+    const tab = !fits && keep();
+    if (fits) forget();
+    // The one that only gives the name of the attempt.
+    if (first) return;
     const place = `${each.filter(({ tried }) => tried).length} de ${each.length} questões`, grade = String(score).replace('.', ',');
-    if (!fits) say('full', `Nota ${grade} registrada (${place}). As respostas são longas demais para o Moodle guardar: ficam só nesta aba.`);
+    if (!fits) say('full', `Nota ${grade} registrada (${place}). As respostas são longas demais para o Moodle guardar: ficam só nesta ${tab ? 'aba' : 'página, até você sair'}.`);
     else say('saved', `Registrado no Moodle: nota ${grade} de 100 (${place}).`);
   }
   function change(text) {
@@ -201,13 +235,7 @@ export function lectureScorm(window, rules) {
     // A checked answer goes at once. What is still being written can wait.
     waiting = window.setTimeout(send, before.score !== after.score || before.each.some(({ tried, over }, at) => tried !== after.each[at].tried || over !== after.each[at].over) ? 0 : 1500);
   }
-  const others = new Map();
-  const storage = {
-    getItem: name => (name === key ? answers : others.get(name) ?? null),
-    setItem: (name, value) => { if (name === key) change(String(value)); else others.set(name, String(value)); },
-    removeItem: name => { if (name === key) change('{}'); else others.delete(name); },
-  };
-  Object.defineProperty(window, 'localStorage', { configurable: true, value: storage });
+  isolate(() => answers, change);
 
   retry.addEventListener('click', send);
   window.addEventListener('online', send);
@@ -225,7 +253,7 @@ export function lectureScorm(window, rules) {
   if (!counts) say('review', 'Visualização ou revisão: o que você mudar agora não altera a nota.');
   else {
     const { score, each } = result(), tried = each.some(item => item.tried);
-    if (newer) send();
-    else say('ready', `Conectado ao Moodle${name ? ` como ${name}` : ''}.${tried ? ` Nota até agora: ${String(score).replace('.', ',')} de 100.` : ''}`);
+    if (!newer) say('ready', `Conectado ao Moodle${name ? ` como ${name}` : ''}.${tried ? ` Nota até agora: ${String(score).replace('.', ',')} de 100.` : ''}`);
+    send();
   }
 }

@@ -2,7 +2,7 @@
 //   node scripts/benchmarks/lecture-scorm/moodle.mjs <moodle folder> [address]
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -15,6 +15,8 @@ const php = (name, ...args) => JSON.parse(execFileSync('php', ['-d', 'max_input_
 const folder = await mkdtemp(join(tmpdir(), 'eevl-scorm-')), file = join(folder, 'aula.zip');
 await writeFile(file, await buildScorm());
 const activity = php('course', `Aula RC ${Date.now()}`, file).cmid, popup = php('course', `Aula RC em janela ${Date.now()}`, file, 1).cmid;
+/** The same package again, in two other activities. */
+const [twin, other] = [2, 3].map(count => php('course', `Aula RC ${count} ${Date.now()}`, file).cmid);
 
 const page = await launchPage({ shots: process.env.SHOTS ?? null }), { wait, shot } = page;
 /** A page that does not answer is a defect to find, and not a test that never ends. */
@@ -53,7 +55,7 @@ const verdict = id => inside(`document.querySelector('#${id} .question-message')
 try {
   await page.size(1280, 900);
   await cdp('Network.enable');
-  console.log(`${(await cdp('Browser.getVersion')).product}, Moodle ${execFileSync('php', ['-r', `define('MOODLE_INTERNAL', 1); define('MATURITY_STABLE', 200); include '${moodle}/version.php'; echo $release;`], { encoding: 'utf8' })}`);
+  console.log(`${(await cdp('Browser.getVersion')).product}, Moodle ${execFileSync('php', ['-r', `define('MOODLE_INTERNAL', 1); define('MATURITY_STABLE', 200); include '${moodle}/version.php'; echo $release;`], { encoding: 'utf8' })}, ${execFileSync('git', ['-c', 'safe.directory=*', '-C', moodle, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()}`);
 
   await login('ana');
   await enter();
@@ -184,8 +186,47 @@ try {
   assert.equal(await waits(), true);
   await login('beto');
   await enter({ again: true });
-  assert.deepEqual([await inside("document.querySelector('#questao-corte input').value"), await waits(), Object.keys((await state('beto')).attempts).length <= 2, (await state('beto')).grade], ['', false, true, 100]);
+  let beto2 = await state('beto');
+  assert.deepEqual([await inside("document.querySelector('#questao-corte input').value"), await inside("document.querySelectorAll('#questao-tipo input:checked').length"), Object.keys(beto2.attempts).length, beto2.last['cmi.core.score.raw'], beto2.grade], ['', 0, 2, undefined, 100]);
   console.log('OK: o que ficou na aba não passa para outra tentativa.');
+
+  // The session ends before the first answer of an activity, and the student goes to another one, with the same package.
+  // (Without the network of the page Chrome still sends the beacon of who leaves, and Moodle records it.)
+  await login('ana');
+  await enter({ module: twin });
+  await wait(async () => (await state('ana', twin)).last?.['cmi.suspend_data'], 'Nome da tentativa no Moodle');
+  await cdp('Network.clearBrowserCookies');
+  await option('questao-tipo', 0); await check('questao-tipo');
+  assert.equal((await notice())[0], 'failed');
+  await login('ana');
+  await enter({ module: other });
+  assert.deepEqual([await inside("document.querySelectorAll('#questao-tipo input:checked').length"), (await state('ana', other)).grade, (await state('ana', twin)).grade], [0, null, null]);
+  await enter({ module: twin });
+  await wait(async () => (await state('ana', twin)).grade === 33.33, 'Registro na atividade de origem');
+  console.log('OK: o que ficou na aba não passa para outra atividade com o mesmo pacote, e volta para a de origem.');
+
+  // Starting again what was right: the attempt has zero, and not the grade of before.
+  const again = async id => { await inside(`([...document.querySelectorAll('#${id} button')].find(button => button.textContent === 'Recomeçar').click(), 1)`); await sleep(1500); };
+  await texts('questao-corte', ['1591']); await check('questao-corte');
+  assert.equal((await state('ana', twin)).grade, 66.67);
+  await again('questao-corte');
+  assert.equal((await state('ana', twin)).grade, 33.33);
+  await again('questao-tipo');
+  ana = await state('ana', twin);
+  assert.deepEqual([ana.last['cmi.core.score.raw'], ana.grade, (await notice())[1]], ['0', 0, 'Registrado no Moodle: nota 0 de 100 (0 de 3 questões).']);
+  console.log('OK: recomeçar uma questão e depois todas leva a nota da tentativa e do livro a', ana.grade);
+
+  // A session that does not open: what is in localStorage is of anybody.
+  const { identifier } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "if (location.pathname.endsWith('/player.php')) { let api; Object.defineProperty(window, 'API', { configurable: true, get: () => api, set: value => { value.LMSInitialize = () => 'false'; api = value; } }); }" });
+  await ev(`(localStorage.setItem('eevl-lecture-answers/1/' + ${JSON.stringify(/data-lesson-id="([0-9a-f]+)"/.exec(await readFile(new URL('aula.html', import.meta.url), 'utf8'))[1])}, JSON.stringify({ 'questao-tipo': { hash: 'x', answer: 1 } })), 1)`);
+  const common = await ev('JSON.stringify(localStorage)');
+  await enter({ module: twin });
+  assert.equal((await notice())[0], 'closed');
+  await option('questao-tipo', 0); await check('questao-tipo');
+  assert.deepEqual([await verdict('questao-tipo'), await ev("JSON.stringify(Object.fromEntries(Object.entries(localStorage).filter(([name]) => name.startsWith('eevl-'))))"), (await state('ana', twin)).grade], ['Certo.', JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(common)).filter(([name]) => name.startsWith('eevl-')))), 0]);
+  await ev("(Object.keys(localStorage).filter(name => name.startsWith('eevl-')).forEach(name => localStorage.removeItem(name)), 1)");
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  console.log('OK: se o Moodle não abre a sessão, a aula avisa e não usa o armazenamento comum do navegador.');
 
   // In a window of its own.
   await login('beto');
@@ -217,6 +258,9 @@ try {
   await option('questao-tipo', 0); await check('questao-tipo');
   assert.deepEqual([await verdict('questao-tipo'), await ev("Object.keys(localStorage).some(name => name.startsWith('eevl-lecture-answers/'))")], ['Certo.', true]);
   console.log('OK: fora do Moodle é uma aula comum, com o aviso.');
-  const errors = [...new Set(page.runtimeErrors.filter(text => !/mathjax|ERR_INTERNET_DISCONNECTED/i.test(text)).map(text => text.split('\n')[0].slice(0, 200)))];
-  console.log('Mensagens no console:', errors.length, errors);
+  // Who each message of the console is from: the page of Moodle, its files, or the lesson.
+  const origin = text => (/mathjax|ERR_INTERNET_DISCONNECTED/i.test(text) ? null : /pluginfile\.php|index\.html/.test(text) ? 'aula' : /localhost:\d+\/(?:lib|theme|mod|course|my|login)\//.test(text) ? 'Moodle' : 'sem origem');
+  const messages = [...new Set(page.runtimeErrors.map(text => [origin(text), text.split('\n').slice(0, 2).join(' ').replace(/\s+/g, ' ').slice(0, 220)]).filter(([from]) => from).map(item => item.join(': ')))];
+  console.log('Mensagens no console:', messages.length, messages);
+  assert.deepEqual(messages.filter(text => text.startsWith('aula')), []);
 } finally { await page.close(); await rm(folder, { recursive: true, force: true }); }
