@@ -8,7 +8,7 @@ import { createLectureScore } from '../assets/js/lecture/question-score.js';
 const score = createLectureScore();
 const right = { state: 'correct', grade: 100 }, wrong = { state: 'incorrect', grade: 0 }, half = { state: 'partial', grade: 50 };
 /** The record after these checks. The last one of `closes` ends the question. */
-const after = (results, { penalty = 0, closes = false } = {}) => results.reduce((record, result, at) => score.check(record, result, penalty, result === right || (closes && at === results.length - 1)), score.create('v'));
+const after = (results, { closes = false, ...rules } = {}) => results.reduce((record, result, at) => score.check(record, result, { ...rules, closes: closes && at === results.length - 1 }), score.create('v'));
 const item = (id, record, weight = 1, type = 'numeric') => ({ id, type, weight, record });
 
 test('fica a melhor resposta, com o desconto dos erros de antes dela', () => {
@@ -22,18 +22,37 @@ test('fica a melhor resposta, com o desconto dos erros de antes dela', () => {
   assert.equal(after([half, right], { penalty: 10 }).best, 90);
   assert.equal(after(Array(9).fill(wrong).concat(right), { penalty: 20 }).best, 0);
   // Three parts of 33.33333 are right, and an option can be worth less than nothing.
-  assert.equal(score.check(score.create('v'), { state: 'correct', grade: 99.99999 }, 0, true).best, 100);
-  assert.equal(score.check(score.create('v'), { state: 'incorrect', grade: -50 }, 0, false).best, 0);
+  assert.equal(score.check(score.create('v'), { state: 'correct', grade: 99.99999 }).best, 100);
+  assert.equal(score.check(score.create('v'), { state: 'incorrect', grade: -50 }).best, 0);
 });
 
 test('depois de encerrada, a questão é treino: a nota não muda mais', () => {
   const over = after([wrong, half], { closes: true });
   assert.deepEqual([over.best, over.errors, over.closed], [50, 2, true]);
-  assert.equal(score.check(over, right, 0, true), over);
+  assert.equal(score.check(over, right), over);
   const seen = score.close(after([wrong]));
-  assert.deepEqual([seen.best, seen.closed, score.check(seen, right, 0, true)], [0, true, seen]);
+  assert.deepEqual([seen.best, seen.closed, score.check(seen, right)], [0, true, seen]);
   assert.equal(score.close(over), over);
   assert.deepEqual(score.close(score.create('v')), { hash: 'v', best: 0, errors: 0, tried: true, closed: true });
+});
+
+test('o limite de tentativas é da nota, e não de cada recomeço', () => {
+  // The record goes on through each new start: it only knows checks.
+  const second = after([wrong, wrong], { attempts: 2 });
+  assert.deepEqual([second.closed, second.errors, score.check(second, right, { attempts: 2 })], [true, 2, second]);
+  assert.deepEqual([after([wrong], { attempts: 2 }).closed, after([wrong, right], { attempts: 2 }).best, after([wrong, right], { attempts: 2 }).closed], [false, 100, true]);
+  assert.deepEqual([after([half, half, right], { attempts: 2 }).best, after([wrong], { attempts: 1 }).closed], [50, true]);
+  assert.equal(after(Array(30).fill(wrong)).closed, false);
+});
+
+test('sem resposta não é o mesmo que zero', () => {
+  const none = score.total([item('a', score.create('v')), item('b', score.create('v'))]);
+  const zero = score.total([item('a', after([wrong])), item('b', score.create('v'))]);
+  const seen = score.total([item('a', score.close(score.create('v'))), item('b', score.create('v'))]);
+  assert.deepEqual([none, zero, seen].map(({ score: value, answered }) => [value, answered]), [[0, 0], [0, 1], [0, 1]]);
+  assert.deepEqual([none, zero, seen].map(({ questions }) => [questions[0].state, questions[0].grade, questions[0].errors]), [['unanswered', null, 0], ['open', 0, 1], ['closed', 0, 0]]);
+  // Practice and an essay are not an answer to what has a grade.
+  assert.equal(score.total([item('a', score.create('v')), item('treino', after([right]), 0), item('texto', null, null, 'essay')]).answered, 0);
 });
 
 test('total ponderado, com prática, dissertativa e questões sem resposta', () => {

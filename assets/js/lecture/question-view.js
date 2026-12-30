@@ -16,7 +16,7 @@ import { createLectureScripts } from './script-run.js';
  * `score` is createLectureScore(): then result() has the grade of the lesson, and `graded(result)` hears each change of it.
  * prepare(element) reads a question, before its equations are drawn, and mount(…) makes it answerable. `restart` starts all of them again.
  */
-export function createLectureQuestions(document, rules, lang, { id: lessonId = null, keep = true, still = false, scripts = null, algorithm = null, code = null, storage = null, score = null, graded = () => {}, prefix = 'eevl-lecture-answers/1/', gradePrefix = 'eevl-lecture-grades/1/' } = {}) {
+export function createLectureQuestions(document, rules, lang, { id: lessonId = null, keep = true, still = false, scripts = null, algorithm = null, code = null, storage = null, score = null, graded = () => {}, prefix = 'eevl-lecture-answers/1/' } = {}) {
   const TEXTS = {
     pt: {
       check: 'Conferir', solve: 'Ver solução', compare: 'Ver resposta comentada', restart: 'Recomeçar', all: 'Recomeçar todas as questões', sure: 'Apagar as respostas?',
@@ -109,24 +109,24 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     } catch { return null; }
   }
 
-  // The grades are apart from the answers: starting again erases the answer, and not what it was worth.
-  let grades = {}, fits = keep && !!lessonId;
+  // The grade is in the same entry of the answer, so that one is never there without the other. Starting again erases the answer, and not the grade.
+  /** The grades whose last writing failed: these last as long as the page, and the entry that is still there is the one of before, whole. */
+  const loose = new Map();
   function gradeOf(id, version) {
-    if (fits) {
-      try {
-        const saved = JSON.parse(shelf().getItem(gradePrefix + lessonId) ?? '{}');
-        if (saved && typeof saved === 'object' && !Array.isArray(saved)) grades = saved;
-      } catch { /* The ones of this page. */ }
-    }
-    return score.read(Object.hasOwn(grades, id) ? grades[id] : null, version);
+    if (!score) return null;
+    if (loose.has(id)) return loose.get(id);
+    const saved = stored(id);
+    return score.read(saved?.hash === version ? { ...saved.grade, hash: version } : null, version);
   }
-  function grade(id, record) {
-    grades = { ...grades, [id]: record };
-    // With no room, what is there is old: from here on they last as long as the page.
-    if (fits) try { shelf().setItem(gradePrefix + lessonId, JSON.stringify(grades)); } catch { fits = false; }
-    graded(result());
+  /** Returns false when it will not be there the next time. */
+  function put(id, version, state, record = gradeOf(id, version)) {
+    const { hash, ...grade } = record ?? {};
+    const kept = store(all => { all[id] = { hash: version, ...state, ...(record?.tried ? { grade } : {}) }; });
+    if (kept && keep) loose.delete(id);
+    else if (record) loose.set(id, record);
+    return kept;
   }
-  const result = () => score?.total(mounted.map(({ id, type, weight, version }) => ({ id, type, weight, record: weight === null ? null : gradeOf(id, version) }))) ?? null;
+  const gradesNow = () => score?.total(mounted.map(({ id, type, weight, version }) => ({ id, type, weight, record: weight === null ? null : gradeOf(id, version) }))) ?? null;
 
   /** A change in what is asked, or in its key, makes another question of it: the answer that was kept is of the old one. */
   function versionOf(node, root = true) {
@@ -573,7 +573,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     const hints = [...element.querySelectorAll(':scope > [data-part="hint"]')];
     const feedback = [...element.querySelectorAll(':scope > [data-part="feedback"]')];
     const solution = element.querySelector(':scope > [data-part="solution"]');
-    const fresh = () => ({ seed: Math.floor(Math.random() * 4294967296), tries: 0, answer: null, checked: false, done: false });
+    const fresh = () => ({ seed: Math.floor(Math.random() * 4294967296), tries: 0, answer: null, seen: null, checked: false, done: false });
     let state = fresh();
     let problem = null;
     // The key of a question with a script: `ready` for the values of now, `busy` while it is calculated, and `stop` for the ones that are gone.
@@ -652,9 +652,10 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       showValues();
     }
     /** The values are the same when the lesson opens again, also without an answer. */
-    function keepSeed() { if (varied && !still) store(all => { all[id] = { hash: version, ...state }; }); }
-    function save() {
-      const kept = store(all => { all[id] = { hash: version, ...state }; });
+    function keepSeed() { if (varied && !still) put(id, version, state); }
+    /** `record`: the grade, when it changes too. */
+    function save(record) {
+      const kept = put(id, version, state, record);
       if (!kept && !warned) { warned = true; lost.hidden = false; }
       refresh();
     }
@@ -751,11 +752,15 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
         return;
       }
       if (!problem) {
-        if (type !== 'essay') state.tries++;
+        // Changed and written again as it was: the same answer is not another attempt either.
+        const given = digest(JSON.stringify(state.answer) ?? ''), again = given === state.seen;
+        state.seen = given;
+        if (type !== 'essay' && !again) state.tries++;
         state.checked = type !== 'essay';
         state.done = type === 'essay' || result.state === 'correct' || state.tries >= data.attempts;
-        save();
-        if (score && type !== 'essay') grade(id, score.check(gradeOf(id, version), result, data.penalty, state.done || data.reveal === 'check'));
+        const counts = score && type !== 'essay' && !again;
+        save(counts ? score.check(gradeOf(id, version), result, { penalty: data.penalty, attempts: data.attempts, closes: data.reveal === 'check' }) : undefined);
+        if (counts) graded(gradesNow());
       }
       // The same words again are read again.
       message.textContent = '';
@@ -772,7 +777,8 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
         if (data.options) data.options = [];
       }
       arrange();
-      store(all => { delete all[id]; });
+      if (gradeOf(id, version)?.tried) put(id, version, state);
+      else store(all => { delete all[id]; });
       keepSeed();
       render();
       refresh();
@@ -781,7 +787,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     }
 
     check.addEventListener('click', verify);
-    solve.addEventListener('click', () => { problem = null; asked = false; state.done = true; save(); if (score) grade(id, score.close(gradeOf(id, version))); render(); if (!ready && !algorithmic) calculate(); });
+    solve.addEventListener('click', () => { problem = null; asked = false; state.done = true; save(score && type !== 'essay' ? score.close(gradeOf(id, version)) : undefined); if (score) graded(gradesNow()); render(); if (!ready && !algorithmic) calculate(); });
     // What the student wrote at length.
     const typed = () => (type === 'essay' ? !!state.answer?.trim() : algorithmic && state.answer !== null && state.answer !== data.starter);
     sure(again, typed, () => restart(true));
@@ -793,7 +799,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
 
     const saved = stored(id);
     if (saved && saved.hash === version && Number.isInteger(saved.seed) && Number.isInteger(saved.tries) && saved.tries >= 0) {
-      state = { seed: saved.seed, tries: saved.tries, answer: saved.answer ?? null, checked: saved.checked === true, done: saved.done === true };
+      state = { seed: saved.seed, tries: saved.tries, answer: saved.answer ?? null, seen: saved.seen ?? null, checked: saved.checked === true, done: saved.done === true };
     }
     else keepSeed();
     arrange();
@@ -829,7 +835,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
   sure(bar, () => true, () => { for (const question of mounted) question.restart(); });
   refresh();
   return {
-    prepare, mount, result,
+    prepare, mount, result: gradesNow,
     /** Starts all the questions again. It is hidden while none was answered. */
     button: bar,
     /** [question, copy without answers] of each one. */

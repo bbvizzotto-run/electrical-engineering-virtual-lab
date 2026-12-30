@@ -9,7 +9,8 @@ export const LECTURE_RESULT_EVENT = 'eevl-lecture-result';
  *
  * Each question has a record, that starting it again does not erase: { hash, best, errors, tried, closed }. A check gives the grade of the answer
  * less the discount of each mistake before it, and the best one stays. The question closes when it is right, when the attempts are over or when the
- * solution was seen. After that it can be answered again, for practice, and the record does not change.
+ * solution was seen. After that it can be answered again, for practice, and the record does not change. The attempts are the ones of the grade: the
+ * screen gives them all again to who starts again, and the grade does not.
  */
 export function createLectureScore() {
   const round = value => Math.round(value * 100) / 100;
@@ -20,12 +21,14 @@ export function createLectureScore() {
       && Number.isInteger(saved.errors) && saved.errors >= 0;
     return valid ? { hash, best: saved.best, errors: saved.errors, tried: saved.tried === true, closed: saved.closed === true } : create(hash);
   }
-  /** After a check. `result`: { state, grade } of the answer. `closes`: nothing more counts after this one. */
-  function check(record, { state, grade }, penalty, closes) {
+  /** After a check. `result`: { state, grade } of the answer. `closes`: nothing more counts after this one, whatever it is. */
+  function check(record, { state, grade }, { penalty = 0, attempts = Infinity, closes = false } = {}) {
     if (record.closed) return record;
     const right = state === 'correct';
     const worth = Math.max(0, (right ? 100 : grade) - penalty * record.errors);
-    return { ...record, best: round(Math.max(record.best, worth)), errors: record.errors + (right ? 0 : 1), tried: true, closed: closes };
+    // What is right closes: until then, each check was a mistake.
+    const errors = record.errors + (right ? 0 : 1);
+    return { ...record, best: round(Math.max(record.best, worth)), errors, tried: true, closed: right || closes || errors >= attempts };
   }
   /** The solution was asked for. */
   const close = record => (record.closed ? record : { ...record, tried: true, closed: true });

@@ -47,7 +47,7 @@ Uma questão é um objeto do slide, como uma caixa de texto. O tipo está em `da
 | `data-weight` | Peso na [nota da aula](EEVL-LECTURE-SCORE.md), inteiro de 0 a 100. Com 0, a questão é só para praticar | 1 |
 | `data-penalty` | Desconto por erro, em % da questão, inteiro de 0 a 100 | 0 |
 
-Pedir a solução encerra a questão até o aluno recomeçar. Junto da solução aparece a resposta certa do gabarito, mesmo que a parte `solution` não exista. Uma resposta vazia ou um número que não pode ser lido não gasta tentativa, nem conferir de novo a mesma resposta. Numa questão com script, mudar a resposta durante o cálculo cancela a conferência: a tentativa só vale para o que estava escrito no clique.
+Pedir a solução encerra a questão até o aluno recomeçar. Junto da solução aparece a resposta certa do gabarito, mesmo que a parte `solution` não exista. Uma resposta vazia ou um número que não pode ser lido não gasta tentativa, nem conferir de novo a mesma resposta, mesmo que tenha sido mudada e voltado ao que era. Numa questão com script, mudar a resposta durante o cálculo cancela a conferência: a tentativa só vale para o que estava escrito no clique.
 
 ## Tipos
 
@@ -402,7 +402,7 @@ A segunda linha é o caso dos aplicativos dentro da aula, e pode ser o do Moodle
 
 - **Identificador da aula.** Um atributo no `main`, `data-lesson-id`, com 32 algarismos hexadecimais. O editor o cria quando a aula ganha uma questão e não o muda mais. Uma cópia do arquivo tem o mesmo identificador. Sem ele, as respostas duram só enquanto a página está aberta. É necessário porque aulas diferentes podem dividir o mesmo armazenamento, no Moodle ou no computador.
 - **Versão da questão.** Não é escrita no arquivo: é um resumo curto do conteúdo, sem posição, fonte, tamanho, `data-title`, `data-show`, `data-appear`, `data-weight` e `data-penalty`. Mudou o conteúdo, a resposta guardada deixa de valer. Assim ninguém precisa lembrar de aumentar um número. O resumo não é criptográfico: só diz se a questão é a mesma, e funciona também onde o navegador não oferece a cifra.
-- **Onde.** `localStorage`, na chave `eevl-lecture-answers/1/<identificador da aula>`, com um objeto JSON por questão: `hash`, `seed` (a ordem sorteada), `tries`, `answer`, `checked` (a resposta já foi conferida) e `done`. O resultado é recalculado, e não guardado. A nota fica [em outra chave](EEVL-LECTURE-SCORE.md#o-que-fica-guardado).
+- **Onde.** `localStorage`, na chave `eevl-lecture-answers/1/<identificador da aula>`, com um objeto JSON por questão: `hash`, `seed` (a ordem sorteada), `tries`, `answer`, `seen` (resumo da última resposta conferida), `checked` (a resposta já foi conferida), `done` e `grade`, a [nota](EEVL-LECTURE-SCORE.md#o-que-fica-guardado). O resultado é recalculado, e não guardado.
 - **`answer`:** posições das alternativas no arquivo (`choice`), `true` ou `false`, `{text, unit}` (`numeric`), texto (`short`, `essay`, `algorithm`), a posição escolhida em cada par ou `null` (`matching`), e um objeto por lacuna ou saída (`cloze`, `calculated`).
 - Slides e leitura mostram a mesma questão, com o mesmo estado.
 - **Recomeçar** existe na questão e, com ↺ na barra, na aula inteira. O segundo clique confirma quando há texto do aluno a perder.

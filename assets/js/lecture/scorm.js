@@ -102,29 +102,21 @@ export function lectureScorm(window) {
   const object = value => !!value && typeof value === 'object' && !Array.isArray(value);
   /**
    * What the questions keep, as short as it can be: SCORM 1.2 has room for 4096 characters. One line for each question, [its id, version, answer, grade].
-   * The version is not repeated in the grade, but for a question that changed after it.
+   * One that was only opened, or started again, has no answer: only the seed, for the values that it has.
    */
-  function pack({ answers, grades }) {
-    return [...new Set([...Object.keys(grades), ...Object.keys(answers)])].map(id => {
-      const answer = object(answers[id]) ? answers[id] : null, grade = object(grades[id]) ? grades[id] : null;
-      return [id, (answer ?? grade)?.hash, answer && [answer.seed, answer.tries, answer.answer ?? null, (answer.checked ? 1 : 0) + (answer.done ? 2 : 0)],
-        grade && [grade.best, grade.errors, (grade.tried ? 1 : 0) + (grade.closed ? 2 : 0), ...(answer && grade.hash !== answer.hash ? [grade.hash] : [])]];
-    });
-  }
-  function unpack(lines) {
-    const [answers, grades] = [{}, {}];
-    for (const [id, hash, answer, grade] of lines) {
-      if (answer) answers[id] = { hash, seed: answer[0], tries: answer[1], answer: answer[2], checked: !!(answer[3] & 1), done: !!(answer[3] & 2) };
-      if (grade) grades[id] = { hash: grade[3] ?? hash, best: grade[0], errors: grade[1], tried: !!(grade[2] & 1), closed: !!(grade[2] & 2) };
-    }
-    return { answers, grades };
-  }
-  const line = item => Array.isArray(item) && typeof item[0] === 'string' && [item[2], item[3]].every(part => part === null || Array.isArray(part));
+  const pack = entries => Object.entries(entries).filter(([, entry]) => object(entry)).map(([id, { hash, seed, tries, answer, seen, checked, done, grade }]) => [
+    id, hash, tries || answer !== null || done ? [seed, tries, answer, (checked ? 1 : 0) + (done ? 2 : 0), ...(seen ? [seen] : [])] : [seed],
+    object(grade) ? [grade.best, grade.errors, (grade.tried ? 1 : 0) + (grade.closed ? 2 : 0)] : null,
+  ]);
+  const unpack = lines => Object.fromEntries(lines.map(([id, hash, [seed, tries = 0, answer = null, state = 0, seen = null], grade]) => [id, {
+    hash, seed, tries, answer, seen, checked: !!(state & 1), done: !!(state & 2), ...(grade ? { grade: { best: grade[0], errors: grade[1], tried: !!(grade[2] & 1), closed: !!(grade[2] & 2) } } : {}),
+  }]));
+  const line = item => Array.isArray(item) && typeof item[0] === 'string' && Array.isArray(item[2]) && (item[3] === null || Array.isArray(item[3]));
   /** `cut`: something did not fit. */
   function read(text) {
     try {
       const { eevl, run, turn, cut = 0, questions } = JSON.parse(text);
-      return eevl === 1 && typeof run === 'string' && Number.isInteger(turn) && Array.isArray(questions) && questions.every(line) ? { run, turn, cut, ...unpack(questions) } : null;
+      return eevl === 1 && typeof run === 'string' && Number.isInteger(turn) && Array.isArray(questions) && questions.every(line) ? { run, turn, cut, entries: unpack(questions) } : null;
     } catch { return null; }
   }
 
@@ -143,7 +135,7 @@ export function lectureScorm(window) {
   let turn = (pending ?? recorded)?.turn ?? 0;
   /** What is in the tab is newer than what the LMS has. */
   const newer = !!pending && pending.turn > recorded.turn;
-  const kept = { answers: (pending ?? recorded)?.answers ?? {}, grades: (pending ?? recorded)?.grades ?? {} };
+  let entries = (pending ?? recorded)?.entries ?? {};
   /** The LMS has the name of this attempt. */
   let known = !!recorded;
   // Even the grades did not fit, and they are not in this tab: the one that the LMS has was right, and it does not go down.
@@ -177,18 +169,19 @@ export function lectureScorm(window) {
   const saved = (questions, extra = {}) => JSON.stringify({ eevl: 1, run, turn, ...extra, questions });
   function keep() {
     if (!known || !student) return false;
-    try { window.sessionStorage.setItem(backup, saved(pack(kept))); return true; } catch { return false; }
+    try { window.sessionStorage.setItem(backup, saved(pack(entries))); return true; } catch { return false; }
   }
   /** Some LMSs have more room than SCORM 1.2 says. One that does not says "false", or keeps only the beginning. */
   const holds = text => { try { return yes(api.LMSSetValue('cmi.suspend_data', text)) && get('cmi.suspend_data') === text; } catch { return false; } };
   /** Puts as much as fits: first the longest answers go out, and only then the grades. Returns whether everything is there, or null when nothing is. */
   function suspend() {
-    const lines = pack(kept);
+    const lines = pack(entries);
     if (holds(saved(lines))) return true;
-    const size = item => JSON.stringify(item[2] ?? '').length;
+    const size = item => JSON.stringify(item[2]).length;
     for (const at of lines.map((_item, index) => index).sort((a, b) => size(lines[b]) - size(lines[a]))) {
-      lines[at] = [lines[at][0], lines[at][3]?.[3] ?? lines[at][1], null, lines[at][3] && lines[at][3].slice(0, 3)];
-      const text = saved(lines.filter(item => item[3] || item[2]), { cut: 1 });
+      const [id, hash, [seed], grade] = lines[at];
+      lines[at] = [id, hash, [seed], grade];
+      const text = saved(lines, { cut: 1 });
       if (text.length <= 4096 && holds(text)) return false;
     }
     return holds(saved([], { cut: 2 })) ? false : null;
@@ -279,18 +272,18 @@ export function lectureScorm(window) {
     window.clearTimeout(waiting);
     waiting = window.setTimeout(send, time);
   }
-  // The keys of question-view.js. Any other stays here.
-  const NAMES = { [`eevl-lecture-answers/1/${lesson}`]: 'answers', [`eevl-lecture-grades/1/${lesson}`]: 'grades' };
-  function write(name, value) {
-    kept[NAMES[name]] = value;
+  // The key of question-view.js, with the answers and the grades. Any other stays here.
+  const KEY = `eevl-lecture-answers/1/${lesson}`;
+  function write(all) {
+    entries = all;
     turn += 1;
     if (counts) keep();
     plan(1500);
   }
   const storage = {
-    getItem: name => (NAMES[name] ? JSON.stringify(kept[NAMES[name]]) : others.get(name) ?? null),
-    setItem: (name, value) => { if (NAMES[name]) write(name, JSON.parse(value)); else others.set(name, String(value)); },
-    removeItem: name => { if (NAMES[name]) write(name, {}); else others.delete(name); },
+    getItem: name => (name === KEY ? JSON.stringify(entries) : others.get(name) ?? null),
+    setItem: (name, value) => { if (name === KEY) write(JSON.parse(value)); else others.set(name, String(value)); },
+    removeItem: name => { if (name === KEY) write({}); else others.delete(name); },
   };
   const greet = () => {
     const name = get('cmi.core.student_name'), hello = name ? fill('named', { name }) : texts.ready;

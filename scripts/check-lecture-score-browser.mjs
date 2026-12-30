@@ -12,7 +12,7 @@ const truth = (id, attrs = '') => `<div data-role="question" data-question="true
 const options = '<ol data-part="options"><li data-grade="100"><p>um</p></li><li data-grade="50"><p>dois</p></li><li><p>três</p></li></ol>';
 const QUESTIONS = [
   `<div data-role="question" data-question="choice" data-weight="2" data-penalty="25" id="escolha">${statement}${options}${solution}</div>`,
-  truth('vista'), truth('contada', 'data-attempts="1"'), truth('conferida', 'data-reveal="check"'), truth('treino', 'data-weight="0"'),
+  truth('vista'), truth('contada', 'data-attempts="1"'), truth('conferida', 'data-reveal="check"'), truth('treino', 'data-weight="0"'), truth('limite', 'data-weight="0" data-attempts="2"'),
   `<div data-role="question" data-question="essay" id="texto">${statement}${solution}</div>`,
   `<div data-role="question" data-question="calculated" data-penalty="10" id="calculada"><div data-part="statement"><p>Dobro de <span data-parameter="x"></span>?</p></div>
     <ul data-part="parameters" hidden><li data-name="x" data-min="1" data-max="50" data-step="1"></li></ul><pre data-part="script" hidden><code>function y = resposta(x)\n  y = 2*x;\nend</code></pre>
@@ -52,13 +52,20 @@ try {
   assert.equal(await ev('window.results.length'), 1, 'O resultado sai ao abrir');
   const first = await last();
   assert.deepEqual([first.format, first.version, first.score, first.complete, first.answered, first.counted], ['eevl-lecture-result', 1, 0, false, 0, 5]);
-  assert.deepEqual(first.questions.map(({ id, weight, state }) => [id, weight, state]), [['escolha', 2, 'unanswered'], ['vista', 1, 'unanswered'], ['contada', 1, 'unanswered'], ['conferida', 1, 'unanswered'], ['treino', 0, 'unanswered'], ['texto', null, 'unchecked'], ['calculada', 1, 'unanswered']]);
+  assert.deepEqual(first.questions.map(({ id, weight, state }) => [id, weight, state]), [['escolha', 2, 'unanswered'], ['vista', 1, 'unanswered'], ['contada', 1, 'unanswered'], ['conferida', 1, 'unanswered'], ['treino', 0, 'unanswered'], ['limite', 0, 'unanswered'], ['texto', null, 'unchecked'], ['calculada', 1, 'unanswered']]);
 
   // The best answer, less the mistakes before it. Starting again does not take them back.
   await mark('escolha', 2);
   assert.deepEqual(await seen('escolha'), [0, 1, 'open', 0, false]);
   await press('escolha', 'Conferir');
   assert.deepEqual(await seen('escolha'), [0, 1, 'open', 0, false], 'Clicar duas vezes não é errar duas vezes');
+  // Changed, and then as it was: it is the answer that was checked last. After another opening too.
+  for (const again of [false, true]) {
+    if (again) await open(address);
+    await ev(`(${q('escolha')}.querySelectorAll('input')[1].click(), 1)`);
+    await mark('escolha', 2);
+    assert.deepEqual([...await seen('escolha'), await ev(`${q('escolha')}.querySelector('.question-message').textContent`)], [0, 1, 'open', 0, false, 'Errado.']);
+  }
   await press('escolha', 'Recomeçar');
   await mark('escolha', 1);
   assert.deepEqual(await seen('escolha'), [25, 2, 'open', 8.33, false]);
@@ -83,8 +90,16 @@ try {
   assert.deepEqual([(await seen('treino')).slice(0, 3), (await last()).score], [[100, 0, 'closed'], before]);
   await ev(`(() => { const area = ${q('texto')}.querySelector('textarea'); area.value = 'Minha resposta'; area.dispatchEvent(new Event('input')); return 1; })()`);
   await press('texto', 'Ver resposta comentada');
-  assert.deepEqual([(await last()).score, (await last()).questions[5].state], [before, 'unchecked']);
+  assert.deepEqual([(await last()).score, (await last()).questions[6].state], [before, 'unchecked']);
   console.log('OK: solução vista ou tentativas gastas encerram a nota; treino e dissertativa não contam.');
+
+  // Two attempts, with a new start between them and another opening of the lesson: the third one is practice.
+  await mark('limite', 1); await press('limite', 'Recomeçar');
+  assert.deepEqual((await seen('limite')).slice(0, 3), [0, 1, 'open']);
+  await open(address);
+  await mark('limite', 1); await press('limite', 'Recomeçar'); await mark('limite', 0);
+  assert.deepEqual([(await seen('limite')).slice(0, 3), await ev(`${q('limite')}.querySelector('.question-message').textContent`)], [[0, 2, 'closed'], 'Certo.']);
+  console.log('OK: recomeçar não dá mais tentativas à nota.');
 
   // Other values do not take the mistakes back either.
   const answer = async factor => {
@@ -103,16 +118,28 @@ try {
   await ev("(() => { const button = document.querySelector('.lecture-bar [data-restart]'); button.click(); button.click(); return 1; })()");
   await open(address);
   assert.deepEqual([(await last()).score, await ev(`${q('escolha')}.querySelectorAll('input:checked').length`)], [31.67, 0]);
-  assert.deepEqual(await ev("Object.keys(localStorage).filter(name => name.startsWith('eevl-lecture-')).sort().map(name => name.split('/')[0])"), ['eevl-lecture-answers', 'eevl-lecture-grades']);
+  assert.deepEqual(await ev("Object.keys(localStorage).filter(name => name.startsWith('eevl-lecture-')).sort().map(name => name.split('/')[0])"), ['eevl-lecture-answers']);
   console.log('OK: fora do Moodle a aula não mostra a nota, e Recomeçar todas não a muda.');
 
-  // With no room to keep it, the grade lasts as long as the page, mistakes included.
+  // The storage refuses from the second check on: in the page all goes on, with a notice, and what comes back is the pair of before, whole.
+  const kept = () => ev(`(entry => [entry.answer, entry.tries, entry.grade?.errors ?? null])(JSON.parse(localStorage.getItem('eevl-lecture-answers/1/${ID}')).escolha)`);
   await ev("(() => { localStorage.clear(); return 1; })()");
   await open(address);
+  await mark('escolha', 2);
+  assert.deepEqual(await kept(), [2, 1, 1]);
   await ev("(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; return 1; })()");
-  await mark('escolha', 2); await mark('escolha', 1); await mark('escolha', 0);
-  assert.deepEqual((await seen('escolha')).slice(0, 3), [50, 2, 'closed']);
-  console.log('OK: sem espaço no navegador, a nota vale enquanto a página está aberta.');
+  await mark('escolha', 1); await mark('escolha', 0);
+  assert.deepEqual([(await seen('escolha')).slice(0, 3), await ev(`!${q('escolha')}.querySelector('.question-lost').hidden`)], [[50, 2, 'closed'], true]);
+  assert.deepEqual(await kept(), [2, 1, 1]);
+  await open(address);
+  assert.deepEqual([(await seen('escolha')).slice(0, 3), await ev(`[...${q('escolha')}.querySelectorAll('input')].findIndex(input => input.checked)`), await ev(`${q('escolha')}.querySelector('.question-message').textContent`)], [[0, 1, 'open'], 2, 'Errado.']);
+  // Refused from the start.
+  await ev("(() => { localStorage.clear(); Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; return 1; })()");
+  await press('escolha', 'Recomeçar'); await mark('escolha', 1); await mark('escolha', 0);
+  assert.equal((await seen('escolha'))[2], 'closed');
+  await open(address);
+  assert.deepEqual([(await seen('escolha')).slice(0, 3), await ev(`${q('escolha')}.querySelectorAll('input:checked').length`)], [[null, 0, 'unanswered'], 0]);
+  console.log('OK: resposta e nota são guardadas juntas; se o navegador recusa, a aula avisa, e ao reabrir as duas são as de antes.');
 
   // The teacher.
   await page.navigate('/experiments/lecture-l2/index.html');
