@@ -92,17 +92,19 @@ export function lectureScorm(window) {
     say(inside ? 'closed' : 'outside', inside ? texts.closed : texts.outside);
     return { storage: inside ? { getItem: name => others.get(name) ?? null, setItem: (name, value) => { others.set(name, String(value)); }, removeItem: name => { others.delete(name); } } : null };
   }
-  const get = name => String(api.LMSGetValue(name) ?? '');
+  // This runs before the lesson: an LMS that fails here must not keep it from opening.
+  const get = name => { try { return String(api.LMSGetValue(name) ?? ''); } catch { return ''; } };
   /** In review, or without credit, the LMS does not take a grade. */
   const counts = !['review', 'browse'].includes(get('cmi.core.lesson_mode')) && get('cmi.core.credit') !== 'no-credit';
 
   // Who only looks and leaves did not finish: without this, LMSFinish of Moodle turns "not attempted" into "completed".
-  if (counts && ['', 'not attempted'].includes(get('cmi.core.lesson_status'))) { api.LMSSetValue('cmi.core.lesson_status', 'incomplete'); api.LMSSetValue('cmi.core.exit', 'suspend'); }
+  if (counts && ['', 'not attempted'].includes(get('cmi.core.lesson_status'))) try { api.LMSSetValue('cmi.core.lesson_status', 'incomplete'); api.LMSSetValue('cmi.core.exit', 'suspend'); } catch { /* record() tries again, and says it. */ }
 
   const object = value => !!value && typeof value === 'object' && !Array.isArray(value);
   /**
    * What the questions keep, as short as it can be: SCORM 1.2 has room for 4096 characters. One line for each question, [its id, version, answer, grade].
-   * What a checked answer had checked is itself: question-view.js finds it again. One that was only opened, or started again, has no answer: only the seed, for the values that it has.
+   * What a checked answer had checked is itself: question-view.js finds it again. One that was only opened, or started again, has no answer: only the
+   * seed, for the values that it has.
    */
   const pack = entries => Object.entries(entries).filter(([, entry]) => object(entry)).map(([id, { hash, seed, tries, answer, seen, checked, done, grade }]) => [
     id, hash, tries || answer !== null || done ? [seed, tries, answer, (checked ? 1 : 0) + (done ? 2 : 0), ...(seen && !checked ? [seen] : [])] : [seed],
@@ -112,11 +114,11 @@ export function lectureScorm(window) {
     hash, seed, tries, answer, seen, checked: !!(state & 1), done: !!(state & 2), ...(grade ? { grade: { best: grade[0], errors: grade[1], tried: !!(grade[2] & 1), closed: !!(grade[2] & 2) } } : {}),
   }]));
   const line = item => Array.isArray(item) && typeof item[0] === 'string' && Array.isArray(item[2]) && (item[3] === null || Array.isArray(item[3]));
-  /** `cut`: something did not fit. */
+  /** `cut`: something did not fit. `floor`: the grade of when not even the grades did. */
   function read(text) {
     try {
-      const { eevl, run, turn, cut = 0, questions } = JSON.parse(text);
-      return eevl === 1 && typeof run === 'string' && Number.isInteger(turn) && Array.isArray(questions) && questions.every(line) ? { run, turn, cut, entries: unpack(questions) } : null;
+      const { eevl, run, turn, cut = 0, floor = 0, questions } = JSON.parse(text);
+      return eevl === 1 && typeof run === 'string' && Number.isInteger(turn) && Array.isArray(questions) && questions.every(line) ? { run, turn, cut, floor: Number(floor) || 0, entries: unpack(questions) } : null;
     } catch { return null; }
   }
 
@@ -139,7 +141,7 @@ export function lectureScorm(window) {
   /** The LMS has the name of this attempt. */
   let known = !!recorded;
   // Even the grades did not fit, and they are not in this tab: the one that the LMS has was right, and it does not go down.
-  const floor = recorded?.cut === 2 && !pending ? Number(get('cmi.core.score.raw')) || 0 : 0;
+  const floor = pending?.floor ?? (recorded?.cut === 2 ? Number(get('cmi.core.score.raw')) || 0 : recorded?.floor ?? 0);
 
   let result = null;
   let last = ['completed', 'passed'].includes(get('cmi.core.lesson_status'));
@@ -166,7 +168,7 @@ export function lectureScorm(window) {
       return yes(api.LMSCommit('')) && !blind;
     } finally { if (own) Object.defineProperty(navigator, 'sendBeacon', own); else delete navigator.sendBeacon; }
   }
-  const saved = (questions, extra = {}) => JSON.stringify({ eevl: 1, run, turn, ...extra, questions });
+  const saved = (questions, extra = {}) => JSON.stringify({ eevl: 1, run, turn, ...(floor ? { floor } : {}), ...extra, questions });
   function keep() {
     if (!known || !student) return false;
     try { window.sessionStorage.setItem(backup, saved(pack(entries))); return true; } catch { return false; }

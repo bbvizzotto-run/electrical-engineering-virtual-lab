@@ -186,9 +186,13 @@ test('nem as notas cabem: a que o Moodle já tem não diminui', async () => {
   for (const [id] of questions) await page.check(id, true);
   assert.deepEqual([server[RAW], JSON.parse(server[DATA]).questions, page.notice()[0]], ['100', [], 'cut']);
   server[STATUS] = 'incomplete';
-  page = await enter(browser(), lms(server, tab), { questions });
-  await page.check(questions[0][0], true);
-  assert.equal(server[RAW], '100');
+  // In another computer, and once more: now what there is of the answers fits.
+  for (const [id] of questions.slice(0, 2)) {
+    page = await enter(browser(), lms(server, tab), { questions });
+    await page.check(id, true);
+    assert.deepEqual([server[RAW], page.notice()[1].includes('nota 100 de 100')], ['100', true]);
+    await page.leave();
+  }
 });
 
 test('no Moodle sem sessão, nada é lido nem gravado no armazenamento comum', async () => {
@@ -297,6 +301,16 @@ test('a aula reabre no slide em que o aluno estava', async () => {
   // The lesson was changed, and that slide is not there anymore.
   page = await enter(tab, lms({ ...server, 'cmi.core.lesson_location': 'outro' }, tab));
   assert.equal(page.window.location.hash, '');
+});
+
+test('um LMS que falha não impede a aula de abrir', async () => {
+  const fails = () => { throw new Error('LMS'); };
+  for (const broken of [{ LMSGetValue: fails }, { LMSSetValue: fails }, { LMSCommit: fails }, { LMSGetValue: fails, LMSSetValue: fails, LMSCommit: fails, LMSFinish: fails }]) {
+    const tab = browser(), page = await enter(tab, { ...lms(attempt(), tab), ...broken });
+    await page.check('a', true);
+    await page.leave();
+    assert.deepEqual([page.answers().a.done, page.notice()[0]], [true, 'lost'], Object.keys(broken).join());
+  }
 });
 
 test('revisão, LMS sem interações, e idiomas', async () => {

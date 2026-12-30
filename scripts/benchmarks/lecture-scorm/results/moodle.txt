@@ -1,7 +1,7 @@
 Chrome/159.0.8154.112, Moodle 4.5.17+ (Build: 20261215), 6c9700dc14937fc483502983acebc1ad86157d3e
 OK: a nota da primeira questão chega ao livro de notas: 33.33
 OK: resposta parcialmente certa, nota 50
-OK: sair e voltar continua a mesma tentativa, com as respostas; suspend_data tem 312 caracteres
+OK: sair e voltar continua a mesma tentativa, com as respostas; suspend_data tem 315 caracteres
 OK: outro aluno no mesmo navegador não vê as respostas do primeiro.
 OK: quem só abre e sai fica sem nota, e a atividade não consta como terminada.
 OK: terminada, nota 100 e situação completed
