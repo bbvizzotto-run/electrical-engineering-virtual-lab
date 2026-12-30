@@ -361,3 +361,36 @@ test('hierarchy: a less legible trial leaves the conventional drawing unchanged'
   assert.equal(candidate.stats.hierarchyTrial.selected,false);
   assert.deepEqual(candidate.diagram,baseline.diagram);
 });
+
+test('hierarchy: already ordered drawings skip the candidate, with no extra routing', () => {
+  for (const file of ['dab-battery.json','rectifier-12-pulse-scr.json']) {
+    const {model}=parseExample(file);
+    delete model.layout; delete model.wiring; delete model.drawings;
+    const subs=model.submodels??{};
+    const baseline=buildDiagram({model,subs}), candidate=buildDiagram({model,subs,hierarchy:true});
+    assert.deepEqual(candidate.stats.hierarchyTrial,{selected:false,baselinePenalty:0,candidatePenalty:null,skipped:'ordered'},file);
+    assert.deepEqual(candidate.diagram,baseline.diagram,file);
+  }
+});
+
+test('hierarchy: names lost before the profile stay the only ones lost (buck-live vin, vo)', () => {
+  const {model}=parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const subs=model.submodels??{};
+  const lostOf = r => r.diagnostics.filter(d=>d.code==='net-names-lost').flatMap(d=>d.params.names.split(', ')).sort();
+  const before=buildDiagram({model,subs}), after=buildDiagram({model,subs,hierarchy:true});
+  assert.ok(after.stats.hierarchyTrial.selected);
+  assert.deepEqual(lostOf(before),['vin','vo']);   // already lost by the conventional drawing: not a regression
+  assert.deepEqual(lostOf(after),lostOf(before));
+  assert.deepEqual(after.stats.hierarchyTrial.rejected,[]);
+});
+
+test('hierarchy: a declared SEP region without layout or wiring is never rearranged', () => {
+  const {model}=parseExample('ieee30-gd-faltas.evlm');
+  delete model.layout; delete model.wiring;
+  assert.ok((model.drawings??[]).some(c=>c.type==='sep_region'));
+  const subs=model.submodels??{};
+  const baseline=buildDiagram({model,subs}), candidate=buildDiagram({model,subs,hierarchy:true});
+  assert.equal(candidate.stats.hierarchyTrial,undefined);
+  assert.deepEqual(candidate.diagram,baseline.diagram);
+});

@@ -838,7 +838,7 @@ function searchLayout(args) {
   // Topological templates: only for fresh automatically placed drawings. Explicit/user placements and the legacy comparator are never affected.
   const bridges=args.options?.orient !== false && args.options?.topology !== false && !args.previous &&
       !Object.keys(args.positions??{}).length && args.netlist.components.length<=100 ? findPowerBridges(args.netlist.components) : [];
-  let trial, topologyError;
+  let trial, topologyError, finalized = false;
   if (bridges.length) {
     const names = ['topology', ...(bridges.length > 1 && bridges.every(g => g.family === 'rectifier') ? ['topologyWide'] : [])];
     // Repair the candidate locally before rejecting it on remediable geometry.
@@ -897,26 +897,41 @@ function searchLayout(args) {
     if (groups) {
       const size = args.options.sizeOf ?? defaultSize(args.registry);
       const penalty = r => hierarchyPenalty(r.document.components, groups, size);
-      const baselinePenalty = penalty(winner), baselineSignature = hierarchySignature(winner,args,groups);
-      const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
-      const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups});
-      const found = raw && refine(raw);
-      const lost = r => new Set(r.diagnostics.filter(d => d.code === 'net-names-lost').flatMap(d => d.params.names.split(', ')));
-      const oldLost = lost(winner), signature = found && hierarchySignature(found,args,groups);
-      const chosen = !!found && penalty(found) < baselinePenalty &&
-        signature.partition === baselineSignature.partition && [...baselineSignature.names].every(n => signature.names.has(n)) &&
-        found.stats.defects.every((n,i) => n <= winner.stats.defects[i]) &&
-        ['crossings','bends','uTurns','namesLost'].every(k => found.stats[k] <= winner.stats[k]) &&
-        [...lost(found)].every(n => oldLost.has(n)) &&
-        compareLayoutQuality(found.stats.quality,winner.stats.quality) <= 0;
-      const report = {selected: chosen, baselinePenalty, candidatePenalty: found ? penalty(found) : null,
-        candidateQuality: found?.stats.quality ?? null, candidateCrossings: found?.stats.crossings ?? null,
-        candidateBends: found?.stats.bends ?? null, failure: found ? null : (error !== errorBefore ? error?.code : null) ?? 'layout'};
-      if (chosen) {
-        if (winner.stats.branchTrial) found.stats.branchTrial = {...winner.stats.branchTrial, selected:false};
-        winner = found;
+      const baselinePenalty = penalty(winner);
+      if (baselinePenalty === 0) {
+        // Nothing to gain: the comparison needs a strict reduction, so do not route the candidate at all.
+        winner.stats.hierarchyTrial = {selected: false, baselinePenalty, candidatePenalty: null, skipped: 'ordered'};
+      } else {
+        // Both sides go through the same final repairs (meters, labels) before they are compared,
+        // because those repairs can change the metrics and the centres of the bodies.
+        const base = lateRepair(winner), baseSignature = hierarchySignature(base,args,groups);
+        const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
+        const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups});
+        const found = raw && lateRepair(refine(raw));
+        const lost = r => new Set(r.diagnostics.filter(d => d.code === 'net-names-lost').flatMap(d => d.params.names.split(', ')));
+        const oldLost = lost(base), signature = found && hierarchySignature(found,args,groups);
+        const candidatePenalty = found ? penalty(found) : null;
+        // Every measure is protected on its own: a new defect is never hidden in a sum of costs.
+        const checks = found ? {
+          order: candidatePenalty < penalty(base),
+          partition: signature.partition === baseSignature.partition,
+          names: [...baseSignature.names].every(n => signature.names.has(n)),
+          lostNames: [...lost(found)].every(n => oldLost.has(n)),
+          defects: found.stats.defects.every((n,i) => n <= base.stats.defects[i]),
+          metrics: ['crossings','bends','uTurns','namesLost'].every(k => found.stats[k] <= base.stats[k]),
+          lateBodyHits: (found.stats.lateBodyHits ?? 0) <= (base.stats.lateBodyHits ?? 0),
+          quality: compareLayoutQuality(found.stats.quality,base.stats.quality) <= 0,
+        } : null;
+        const chosen = !!checks && Object.values(checks).every(Boolean);
+        const report = {selected: chosen, baselinePenalty: penalty(base), candidatePenalty,
+          candidateQuality: found?.stats.quality ?? null, candidateCrossings: found?.stats.crossings ?? null,
+          candidateBends: found?.stats.bends ?? null, failure: found ? null : (error !== errorBefore ? error?.code : null) ?? 'layout',
+          rejected: checks ? Object.keys(checks).filter(k => !checks[k]) : null};
+        winner = chosen ? found : base;
+        if (chosen && base.stats.branchTrial) found.stats.branchTrial = {...base.stats.branchTrial, selected:false};
+        finalized = true;
+        winner.stats.hierarchyTrial = report;
       }
-      winner.stats.hierarchyTrial = report;
     }
   }
   if(bridges.length)winner.stats.topologyTrial=trial?{groups:trial.stats.bridgeGroups,bends:trial.stats.bends,
@@ -955,7 +970,9 @@ function searchLayout(args) {
   }
   // Meters reserve their place in the physical graph; their final orientation and labels'
   // orientation/offset are decided against the completed route, never the user's drawing.
-  if(!args.previous&&!Object.keys(args.positions??{}).length&&args.options?.orient!==false){
+  function lateRepair(winner) {
+  if(args.previous||Object.keys(args.positions??{}).length||args.options?.orient===false) return winner;
+  {
     const {registry,options={}}=args, sizeOf=options.sizeOf??defaultSize(registry);
     const bodyOf=c=>{const b=boxOf(c,sizeOf(c));return {x:b.x0,y:b.y0,w:b.x1-b.x0,h:b.y1-b.y0};};
     const onlyComponents=new Set(winner.document.components.filter(c=>isLateRoutingSymbol(registry,c)).map(c=>c.id));
@@ -982,7 +999,10 @@ function searchLayout(args) {
       }
     }
     winner.stats.lateBodyHits=hits(report(winner.document));
+    }
+  return winner;
   }
+  if(!finalized) winner=lateRepair(winner);
   return finish(winner);
 }
 function autoLayoutOnce({registry, netlist, previous = null, positions = {}, options = {}}) {

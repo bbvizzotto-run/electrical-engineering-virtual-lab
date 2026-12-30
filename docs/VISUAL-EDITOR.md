@@ -593,7 +593,17 @@ vertical/horizontal preferida. Uma tentativa só vence se reduzir essa medida
 sem piorar a avaliação existente, defeitos, cruzamentos, curvas, retornos ou
 nomes perdidos; também compara as partições completas dos pinos e os nomes
 originais apresentados no desenho vencedor convencional. `stats.hierarchyTrial`
-registra o resultado. O padrão de produção permanece inalterado nesta etapa.
+registra o resultado (`selected`, `rejected` com as medidas que barraram o candidato,
+`skipped: 'ordered'` quando o desenho convencional já tem penalidade 0 e o candidato nem é roteado).
+Baseline e candidato passam pela mesma finalização (medidores, rótulos) antes de serem comparados,
+e cada medida é protegida individualmente: ordem, partição de pinos, nomes originais, nomes perdidos
+(só os já perdidos pelo convencional, como `vin, vo` no buck-live), vetor de defeitos, cruzamentos,
+curvas, retornos em U, nomes perdidos, corpos atravessados na finalização e avaliação.
+Amostra de 26 exemplos `.evlm` de `experiments/fast-sim/examples` sem geometria: 5 tentativas, 1 selecionada
+(buck-live); recusas por qualidade/cruzamentos/curvas (widgets-xy, rl-pi), por nomes (pv-generator*) e por
+vários itens (synchronous-generators, cujo tempo sobe de ~1,9 s para ~14,7 s). Os exemplos dab-battery e
+rectifier-12-pulse-scr já estão ordenados e são pulados. Limitações: tempos de uma só execução, sem p50/p95, e
+sem validação visual no navegador. O padrão de produção permanece inalterado nesta etapa.
 Regiões SEP, modelos agrupados/unifilares, fiação e posições explícitas não
 são reorganizados. A integração de regiões SEP e de templates de ponte dentro
 das faixas, a colocação tardia especializada de medidores/widgets e a validação
