@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Filtro RC: teste no Moodle</title>
+</head>
+<body>
+<main data-eevl-lecture-version="1" data-lesson-id="5c0a11e0e1b14f0ab3c55c0a11e0e1b1" lang="pt-BR" data-author="EEVL">
+  <h1>Filtro RC: teste no Moodle</h1>
+  <section id="inicio">
+    <h2>Filtro RC: teste no Moodle</h2>
+    <div data-role="text" id="objetivo">
+      <p>Esta aula confere se a nota de três questões chega ao Moodle.</p>
+      <ul>
+        <li>Cada questão vale um terço da nota.</li>
+        <li>O aviso no alto da tela diz quando o Moodle confirmou o registro.</li>
+      </ul>
+    </div>
+  </section>
+  <section id="corte">
+    <h2>Frequência de corte</h2>
+    <div data-role="question" data-question="numeric" data-units="Hz=1 kHz=0.001" data-attempts="3" id="questao-corte">
+      <div data-part="statement"><p>Qual é a frequência de corte com <code data-math="inline">R = 1\ \text{k}\Omega</code> e <code data-math="inline">C = 100\ \text{nF}</code>?</p></div>
+      <ul data-part="answers" hidden>
+        <li data-value="1591.55" data-relative-tolerance="0.01"></li>
+        <li data-value="10000" data-relative-tolerance="0.01" data-grade="0"><div data-part="feedback"><p>Esta é a frequência em rad/s. Falta dividir por <code data-math="inline">2\pi</code>.</p></div></li>
+      </ul>
+      <div data-part="solution" hidden><p><code data-math="display">f_c = \frac{1}{2\pi RC} \approx 1{,}59\ \text{kHz}</code></p></div>
+    </div>
+  </section>
+  <section id="tipo">
+    <h2>Tipo de filtro</h2>
+    <div data-role="question" data-question="choice" data-attempts="2" id="questao-tipo">
+      <div data-part="statement"><p>Com a saída no capacitor, o filtro RC é:</p></div>
+      <ol data-part="options">
+        <li data-grade="100"><p>passa-baixas</p></li>
+        <li><p>passa-altas</p></li>
+        <li><p>passa-faixa</p></li>
+      </ol>
+    </div>
+  </section>
+  <section id="atenuacao">
+    <h2>Atenuação</h2>
+    <div data-role="question" data-question="cloze" data-attempts="2" id="questao-lacunas">
+      <div data-part="statement"><p>Acima do corte, o ganho cai <span data-gap="queda"></span> dB por década, e a fase tende a <span data-gap="fase"></span> graus.</p></div>
+      <div data-gap-type="numeric" data-name="queda" data-part="gap" hidden><ul data-part="answers"><li data-value="20" data-tolerance="0.5"></li></ul></div>
+      <div data-gap-type="numeric" data-name="fase" data-part="gap" hidden><ul data-part="answers"><li data-value="-90" data-tolerance="1"></li></ul></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

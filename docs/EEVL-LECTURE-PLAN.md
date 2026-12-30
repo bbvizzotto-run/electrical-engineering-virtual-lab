@@ -636,7 +636,8 @@ com o hash de gabarito da hipótese em 7.6.5.
 
 **L11k — SCORM 1.2 (prioridade).**
 
-- **L11k.0 — prova de viabilidade independente.** Criar ZIP pequeno com `imsmanifest.xml` na raiz,
+- **L11k.0 — prova de viabilidade independente.** Feito num Moodle 4.5 local: [ensaio](EEVL-LECTURE-SCORM.md); falta
+  repetir na UFSM. Criar ZIP pequeno com `imsmanifest.xml` na raiz,
   um SCO contendo uma aula HTML e três questões autocorrigíveis. Importar como atividade SCORM no
   Moodle da UFSM em ambiente de teste. Confirmar identidade da sessão, envio de nota real ao livro
   de notas, conclusão, reabertura, duas tentativas e tela cheia na atividade embutida; testar também
