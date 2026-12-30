@@ -334,6 +334,24 @@ try {
         await cdp('Input.dispatchMouseEvent', {type:'mouseReleased', ...b, button:'left', buttons:0, modifiers});
       };
       const key=async(key,code,vk,modifiers=0,text)=>{await cdp('Input.dispatchKeyEvent',{type:'keyDown',key,code,windowsVirtualKeyCode:vk,modifiers,text:modifiers?undefined:text});await cdp('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:vk,modifiers});};
+      // Arrow keys pan the viewport when no component is selected; navigation is not a model edit.
+      const viewport = () => ev(`${H}.view.getViewBox()`);
+      const history = () => ev(`[${H}.stack.undoDepth,${H}.stack.redoDepth]`);
+      await ev(`${H}.view.setSelection([]);${H}.view.svg.focus();window.__panState=${H}.doc.state;true`);
+      const beforePan = await viewport(), beforeHistory = await history();
+      await key('ArrowRight','ArrowRight',39);
+      const rightPan = await viewport();
+      assert.ok(rightPan.x > beforePan.x, `${app}: right arrow pans right`);
+      assert.equal(rightPan.y,beforePan.y);
+      assert.equal(rightPan.w,beforePan.w); assert.equal(rightPan.h,beforePan.h);
+      await key('ArrowDown','ArrowDown',40);
+      assert.ok((await viewport()).y > rightPan.y, `${app}: down arrow pans down`);
+      await key('ArrowLeft','ArrowLeft',37); await key('ArrowUp','ArrowUp',38);
+      const restoredPan = await viewport();
+      assert.ok(Math.abs(restoredPan.x-beforePan.x)<1e-6 && Math.abs(restoredPan.y-beforePan.y)<1e-6, `${app}: opposite arrows restore the viewport`);
+      assert.deepEqual(await history(),beforeHistory);
+      assert.equal(await ev(`${H}.doc.state===window.__panState`),true);
+      await ev(`${H}.view.setViewBox(${JSON.stringify(beforePan)});true`);
       const drawingToggle = await ev("(()=>{const r=document.querySelector('#tool-drawing').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
       await click(drawingToggle);
       assert.equal(await ev("document.querySelector('#canvas-drawing-palette').matches(':popover-open')"), true);
@@ -364,6 +382,20 @@ try {
       await ev(`${H}.view.setTool('select');true`);
       await click(await ev(`${H}.view.worldToClient(${part.position.x+20},${part.position.y+10})`));
       assert.ok((await ev(`${H}.view.getSelection()`)).length>0,`${app}: component selectable`);
+      const selectedBefore = await ev(`${H}.view.getSelection()`);
+      const selectedView = await viewport(), selectedHistory = await history();
+      await ev(`${H}.view.svg.focus();window.__panState=${H}.doc.state;true`);
+      await key('ArrowRight','ArrowRight',39,8);   // CDP Shift modifier
+      assert.ok((await viewport()).x > selectedView.x, `${app}: Shift+arrow pans with a selection`);
+      assert.deepEqual(await ev(`${H}.view.getSelection()`),selectedBefore);
+      assert.deepEqual(await history(),selectedHistory);
+      assert.equal(await ev(`${H}.doc.state===window.__panState`),true);
+      await ev(`${H}.view.setViewBox(${JSON.stringify(selectedView)});true`);
+      await key('ArrowRight','ArrowRight',39);
+      assert.equal(await ev(`${H}.doc.getComponent(${JSON.stringify(part.id)}).position.x`),part.position.x+10,`${app}: selected component still moves by one grid cell`);
+      assert.deepEqual(await viewport(),selectedView,`${app}: moving a component does not pan`);
+      await ev(`${H}.stack.undo();true`);
+      assert.equal(await ev(`${H}.doc.getComponent(${JSON.stringify(part.id)}).position.x`),part.position.x);
       await ev(`${H}.view.openContextMenu(400,300);document.querySelector('.eev-menu [data-action="rotate"]').click();true`);
       await wait(()=>ev(`${H}.doc.state.components[0].rotation===90 || ${H}.doc.state.components[0].rotation===270`),`${app} selected component rotates from context menu`);
       await wait(()=>enabled('undo'),`${app} undo enabled after edit`);

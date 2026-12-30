@@ -123,7 +123,7 @@ import {createLiveBuffer, liveSignals} from '../../assets/js/fastsim/live-buffer
 import {EXAMPLES, EXAMPLE_CATEGORIES, fetchExample} from './examples.js?v=1.1.183';
 import {createEvlmDocument, EvlmEditError} from '../../assets/js/evlm/edit.js';
 import {modelIrregularities} from '../../assets/js/fastsim/text-model.js?v=1.1.183';
-import {settleDiagram} from '../../assets/js/fastsim/netlist-diagram.js';
+import {createSettleEdit} from '../../assets/js/fastsim/settle-edit.js';
 import {evlmSaveText, writeDrawnWires, simulateBlock, diagramSteps} from '../../assets/js/evlm/fastsim-sync.js';
 import {prepareDocumentRun} from '../../assets/js/evlm/fastsim-run.js';
 import {formatCheck} from '../../assets/js/evlm/checks.js';
@@ -1898,16 +1898,7 @@ function reportLayout(v) {
   for (const d of v.layout?.diagnostics ?? []) log(layoutText(d), {info: 'info', error: 'error'}[d.severity] ?? 'warn');
 }
 /** An edit made by hand on the Canvas keeps the rules of the domains (docs/VISUAL-EDITOR.md): the wires it leaves against a rule are routed again, or it is taken back. */
-function settleEdit({before, after, kind}) {
-  let r;
-  try { r = settleDiagram({registry, before, after, reshaped: kind === 'wire'}); }
-  catch (e) { console.error('settle', e); return null; }
-  if (r.status === 'kept') return null;
-  if (r.status === 'rerouted') return {state: fromJSON(r.document, registry).state, message: tr('layout.rerouted')};
-  const message = tr('layout.editRefused', {reasons: r.diagnostics.map((d) => tr(`layout.why.${d.code}`, d.params)).join(' ')});
-  log(message, 'error');
-  return {state: null, refused: true, message};
-}
+const settleEdit = createSettleEdit({registry, tr: (k, p) => tr(k, p), log: (text) => log(text, 'error'), toState: (document) => fromJSON(document, registry).state});
 const layoutText = (d) => `${d.where}: ${tr(`layout.${d.code}`, d.params)}`;
 /** Errors of the drawing for the list of the Text tab, at the line of the first component involved. The netlist is right: they never stop Simulate. */
 function layoutErrors(v) {

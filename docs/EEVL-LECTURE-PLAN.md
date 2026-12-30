@@ -579,7 +579,7 @@ notas privadas antes de compartilhar o arquivo.
 | L11h | Exercício com algoritmo: editor do aluno, N casos e feedback escolhidos pelo professor. **[Verificado]** no Chrome: aluno, formulário e 1000 casos. O aluno escreve num campo de código da própria aula, que funciona sem internet, e não no EEVL Scripts do site | L11g, L7 |
 | L11i | **Exportar questões Moodle XML** (complementar, depois do SCORM): seleção, equivalência por questão e relatório de incompatibilidades; importar o resultado no banco do Moodle real | L11b–L11h |
 | L11j | **Núcleo de pontuação e resultados portáteis** (prioridade para SCORM): contrato versionado, respostas, variantes, medições disponíveis e notas locais; exportação manual e hash de integridade podem vir depois do núcleo | L11c, L11f, L11h |
-| L11k | **Exportação SCORM 1.2 (prioridade de curto prazo)**: validar protótipo isolado no Moodle da UFSM e depois exportar aulas completas com notas formativas, preservando HTML normal e offline | Protótipo independente; exportador após núcleo L11j e exportação HTML existente (L10), sem depender de L11i |
+| L11k | **Exportação SCORM 1.2 (prioridade de curto prazo)**: protótipo isolado com fluxo básico validado no Moodle da UFSM em 30/12/2026 (inclusive perfil de aluno); próximo passo: exportar aulas completas com notas formativas, preservando HTML normal e offline | L11k.0 validado no fluxo observado; exportador após núcleo L11j e exportação HTML existente (L10), sem depender de L11i |
 | L11l | **Investigar validação de notas no servidor** (plugin Moodle ou LTI 1.3/AGS), sem compromisso de implantação ou backend obrigatório no EEVL | L11j |
 | L11m | **Rubricas estruturadas** para dissertativas e reutilização em outras atividades: critérios, níveis, pesos e avaliação manual/autoavaliação | L11d, núcleo L11j |
 | L11n | **Projetos multietapas**: primeiro uma aula comum com atividades, rubricas opcionais, ferramentas existentes e entrega manual; agrupar etapas, dependências e revisão avançada somente depois de validar a necessidade | L11m, L11j; L8 para sessões/medições |
@@ -596,9 +596,10 @@ Manter o HTML nativo como fonte; não limitar novas funcionalidades do Lecture a
 os exercícios próprios do Lecture (incluindo algoritmos e simulações quando disponíveis) e
 transmite o desempenho diretamente ao livro de notas, sem exigir plugin ou servidor próprio.
 O autor confirmou que a atividade SCORM está habilitada no Moodle da UFSM (formulário aceita ZIP,
-limite observado de 50 MB) e informou que a tela cheia não é bloqueada. São observações do autor e
-não evidência de execução de um pacote Lecture. Ordem de entrega: L11k.0 (protótipo isolado na UFSM,
-sem depender dos demais) → núcleo de pontuação de L11j → L11k.1 (exportador da aula) → L11i
+limite observado de 50 MB). Em 30/12/2026, a execução do protótipo isolado confirmou a viabilidade
+no fluxo real observado (ver registro de L11k.0 abaixo). Isso não equivale a validar o exportador
+ou os simuladores do Lecture. Ordem de entrega: L11k.0 (fluxo básico validado) → núcleo de
+pontuação de L11j → L11k.1 (exportador da aula) → L11i
 (Moodle XML complementar). A exportação manual de resultados e o hash de L11j não bloqueiam o SCORM;
 L11l continua investigação posterior. Manter os identificadores de etapas para rastreabilidade.
 
@@ -636,13 +637,43 @@ com o hash de gabarito da hipótese em 7.6.5.
 
 **L11k — SCORM 1.2 (prioridade).**
 
-- **L11k.0 — prova de viabilidade independente.** Feito num Moodle 4.5 local: [ensaio](EEVL-LECTURE-SCORM.md); falta
-  repetir na UFSM. Criar ZIP pequeno com `imsmanifest.xml` na raiz,
-  um SCO contendo uma aula HTML e três questões autocorrigíveis. Importar como atividade SCORM no
-  Moodle da UFSM em ambiente de teste. Confirmar identidade da sessão, envio de nota real ao livro
-  de notas, conclusão, reabertura, duas tentativas e tela cheia na atividade embutida; testar também
-  a abertura em nova janela configurada no Moodle. Sem alterações no Moodle institucional e sem
-  intervenção administrativa além das permissões usuais, se a instalação assim permitir.
+- **L11k.0 — prova de viabilidade independente (fluxo básico validado em 30/12/2026).** O pacote
+  experimental `EEVL-Lecture-SCORM-Teste.zip` (~7,3 kB) contém `imsmanifest.xml` na raiz e um SCO
+  autocontido em HTML/JS, com três questões de sistemas discretos: múltipla escolha (30 pontos),
+  cálculo numérico (30) e ajuste de parâmetro com gráfico interativo (40). Não utiliza o exportador
+  ou os motores de simulação do Lecture. O adaptador usa a API SCORM 1.2 do Moodle para pontuação,
+  conclusão e retomada (`cmi.core.score.raw`, `cmi.core.lesson_status` e `cmi.suspend_data`).
+  Antes do teste institucional, foram verificados o ZIP, o cálculo de notas e a comunicação
+  com uma API simulada. Não houve alteração administrativa nem instalação de plugin adicional.
+
+  **Registro experimental — Moodle da UFSM, 30/12/2026.** Evidências: capturas do relatório
+  SCORM e da página de entrada da atividade fornecidas pelo professor; confirmações do professor
+  durante os testes; confirmação posterior do professor de que um aluno também validou a atividade.
+  Não publicar capturas com dados pessoais nem identificar o aluno.
+
+  | Verificação | Resultado observado |
+  | --- | --- |
+  | Importação do ZIP e abertura do HTML no Moodle | OK |
+  | Exercícios interativos e envio automático de nota | OK: registro de 70/100 no relatório da tentativa do professor |
+  | Identidade da sessão, número e horários da tentativa | OK: relatório do Moodle |
+  | Página da atividade, nota recebida e política de tentativas | OK: 70%, tentativas ilimitadas, maior tentativa |
+  | Nova tentativa | OK: inicia sem respostas anteriores |
+  | Retomada da tentativa incompleta após sair e voltar ao Moodle | OK: valores anteriores preservados |
+  | Tela cheia | OK, segundo confirmação do professor |
+  | Acesso/validação com perfil de aluno real | OK, segundo confirmação do professor; não há relatório individual detalhado de cada teste do aluno |
+
+  **Limites e verificações remanescentes:** versão exata do Moodle, publicação da nota no livro
+  geral de notas (distinto do relatório SCORM e da nota recebida na atividade), nova janela,
+  comparação de notas entre diferentes contas/tentativas, falhas de rede, dispositivos/navegadores
+  e limites de persistência ainda não foram documentados em detalhe. O SCORM 1.2 padroniza
+  4096 caracteres em `suspend_data`; não presumir que circuitos e scripts inteiros cabem nesse
+  campo. O Moodle mostrou controles próprios de navegação; para um SCO por aula, recomendar
+  ao professor ocultá-los em Aparência → Mostrar navegação → Não, mantendo os controles do Lecture.
+  Um [segundo ensaio](EEVL-LECTURE-SCORM.md), com uma aula do Lecture num Moodle 4.5 instalado só para isto,
+  cobriu parte desses itens: livro de notas, nova janela, duas contas, falhas de rede e limite de `suspend_data`.
+  Na UFSM, eles continuam por conferir.
+  O experimento sustenta avançar para L11j e L11k.1, sem declarar compatibilidade integral ou
+  segurança de notas calculadas no cliente. Repetir os testes com aulas produzidas pelo exportador.
 - **L11j — núcleo de scoring.** Reusar a correção existente, definir pontuação por questão e total
   ponderado, questões de prática sem nota, notas parciais, não respondidas/pendentes e regras de
   tentativas. Propor pesos iguais como padrão, configuráveis pelo professor, e uma escala normalizada
@@ -707,8 +738,8 @@ educacionais; o Moodle continua responsável pela gestão de alunos, prazos, ent
 As capacidades avançadas descritas a seguir são visão de evolução, não critérios
 obrigatórios da primeira versão. Ordem incremental:
 
-1. L11k.0/L11j/L11k.1: protótipo SCORM, pontuação dos exercícios autocorrigíveis e
-   exportação HTML completa, sem depender de rubricas/projetos nem de IA.
+1. L11k.0 (fluxo básico validado em 30/12/2026) → L11j/L11k.1: pontuação dos exercícios
+   autocorrigíveis e exportação HTML completa, sem depender de rubricas/projetos nem de IA.
 2. L11m.0: rubrica simples e opcional por atividade — lista de critérios, descrição,
    pontos máximos, pontos atribuídos e comentário. Autoavaliação identificada como tal
    ou correção pelo professor, sem serviço novo. Níveis avançados, modelos reutilizáveis

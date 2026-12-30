@@ -20,7 +20,7 @@ Revisão de 29/12/2026 sobre a [base auditada](https://github.com/lucasbellinaso
 | Curto | P1 | [Widgets do Canvas compartilhado](#widgets-do-canvas-compartilhado) | Testar os widgets sem motor e integrar o mesmo conjunto ao FastSim. |
 | Curto | P1 | Validar FastSim e EEVL Spice | Publicar, para cada motor, modelo, referência independente, condições iniciais, passo, tolerâncias e erro medido. Começar pelo buck em CCM e DCM no FastSim e por um circuito de referência do subconjunto SPICE suportado. |
 | Curto | P1 | Preparar o Lecture para uso em aula | Abrir uma aula exportada sem rede, executar exercício com feedback e reproduzir narração com legenda em computador e celular. |
-| Curto | P1 | Validar e exportar aulas Lecture em SCORM 1.2 | Protótipo na UFSM: abrir no Moodle, usar tela cheia, concluir exercícios e confirmar nota no livro de notas; depois exportar a aula HTML inteira com adaptador SCORM. |
+| Curto | P1 | Exportar aulas Lecture em SCORM 1.2 | Protótipo na UFSM com fluxo básico validado em 30/12/2026, inclusive perfil de aluno; próximo: núcleo de pontuação e exportação da aula HTML inteira com adaptador SCORM. Confirmar livro geral de notas e repetir testes com o exportador. |
 | Médio | P2 | Integrar Scripts, FastSim e Spice | Reproduzir na API e na interface o mesmo caso de cada motor, com parâmetros, sinais e tolerâncias explícitos. |
 | Médio | P2 | Publicar bibliotecas, tutoriais e artigos reproduzíveis | Partir da referência bibliográfica, abrir o modelo ou script com dependências identificadas e recuperar uma figura ou tabela do artigo. |
 | Longo | P3 | Ampliar a automação por IA | Reexecutar um estudo a partir dos arquivos gerados, sem depender da conversa original. |
@@ -272,7 +272,7 @@ Capacidades pretendidas, sem ordem de entrega:
   professor; apresentação em tela cheia, navegação por teclado, zoom e anotações.
 - **Avaliação:** exercícios interativos e critérios automáticos de verificação de resultados, para estudo formativo: dez tipos de questão (escolha, V/F, numérica, curta, associação, dissertativa, Cloze, calculadas e exercício com algoritmo no EEVL Scripts), a maioria compatível com o Moodle, imagens e LaTeX, e script do professor oculto por senha opcional ([plano, seção 7.6](docs/EEVL-LECTURE-PLAN.md#76-atividades-de-fixação-e-laboratório-proposta); issue #866).
 - **Rubricas e projetos avaliáveis (proposta de 30/12/2026):** rubricas estruturadas, critérios e pesos para dissertativas, além de projetos multidisciplinares com etapas, entregas e critérios automáticos ou de revisão humana/assistida por IA. Primeira versão: aula comum com atividades avaliáveis, rubricas simples, simuladores existentes e entrega manual de artefatos no Moodle; não criar um gerenciador de projetos. Reusar o núcleo de pontuação do Lecture e a integração SCORM; distinguir nota parcial, pendente e definitiva. Dependências entre etapas, versionamento avançado e IA automática ficam para fases posteriores. Ver [plano, seção 7.6.9](docs/EEVL-LECTURE-PLAN.md#769-rubricas-e-projetos-multietapas-proposta-de-30122026).
-- **Integração com Moodle (proposta de 30/12/2026):** priorizar SCORM 1.2 para notas formativas e a experiência completa da aula HTML dentro do Moodle, com um protótipo na UFSM antes do exportador. Usar um contrato comum de pontuação e resultados; manter Moodle XML como exportação complementar posterior (somente equivalências verificadas, com relatório das incompatíveis). A nota calculada no cliente não é autenticada por hash. Validação no servidor para avaliações formais fica como etapa de investigação, sem exigir backend para o HTML nativo. Ver [plano, seção 7.6.8](docs/EEVL-LECTURE-PLAN.md#768-interoperabilidade-com-moodle-proposta-de-30122026).
+- **Integração com Moodle (proposta de 30/12/2026):** priorizar SCORM 1.2 para notas formativas e a experiência completa da aula HTML dentro do Moodle. **Marco experimental (30/12/2026):** protótipo HTML independente validado no Moodle da UFSM, com nota automática registrada (70/100), nova tentativa sem respostas anteriores, retomada após sair do Moodle, tela cheia e validação posterior com um aluno. O exportador do Lecture e a confirmação no livro geral de notas continuam pendentes; avançar para L11j e L11k.1. Usar um contrato comum de pontuação e resultados; manter Moodle XML como exportação complementar posterior (somente equivalências verificadas, com relatório das incompatíveis). A nota calculada no cliente não é autenticada por hash. Validação no servidor para avaliações formais fica como etapa de investigação, sem exigir backend para o HTML nativo. Ver [plano, seção 7.6.8](docs/EEVL-LECTURE-PLAN.md#768-interoperabilidade-com-moodle-proposta-de-30122026).
 - **Distribuição:** aulas editáveis e interativas com os recursos necessários para execução
   offline, na mesma arquitetura estática e modular do EEVL.
 - **Editor de aulas em HTML (requisito):** uma aula em HTML feita antes (à mão ou por IA) poderá ser **trazida para o editor e editada** (níveis: gerada pelo Lecture, segue a convenção, HTML livre como bloco opaco); código importado não roda na origem do editor (plano, seção 7.4).
@@ -470,6 +470,27 @@ grossa indica multiplicidade apenas onde ela existe: portas elétricas podem agr
 múltiplas linhas e sinais podem carregar múltiplos valores; portas mecânicas e térmicas
 são sempre unitárias e permanecem finas. Estilos de linha adicionais permanecem
 opcionais e configuráveis para personalização, daltonismo ou impressão monocromática.
+
+#### Evolução planejada do roteamento automático
+
+A base por domínio (#1008) e o candidato de série/paralelo (#1021) já foram
+integrados. A próxima evolução inclui as entregas independentes abaixo, sem
+alterar os tetos aprovados. A especificação de posicionamento e os critérios de
+aceitação estão em [Editor visual — posicionamento hierárquico por domínio](docs/VISUAL-EDITOR.md#posicionamento-hierárquico-por-domínio-proposta).
+
+- [ ] Acabamento dos esquemas: pontas órfãs, ramificações, labels redundantes e
+  regressões de conectividade/edição pendentes da #1021.
+- [ ] Posicionamento hierárquico: widgets (controles à esquerda, resultados à
+  direita), regiões SEP declaradas, eletrônica de potência e mecânica, térmica e
+  mecânica, controle. Preservar associações SEP; compactar faixas ausentes;
+  aproximar conversores, máquinas e interfaces térmicas dos respectivos domínios.
+  Finalizar widgets/medidores/rótulos por último.
+- [ ] Barramentos, referências e retornos comuns.
+- [ ] Associação série/paralelo recursiva e filtros LC/LCL.
+- [ ] Refinamento de inversores, retificadores e sistemas trifásicos.
+- [ ] Fluxo esquerdo-direito de sinais e realimentações.
+- [ ] Validação visual, determinismo, desempenho e escalabilidade (comparação
+  antes/depois por etapa, além do conjunto final).
 
 ### Widgets do Canvas compartilhado
 

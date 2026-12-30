@@ -1,8 +1,10 @@
 # EEVL Lecture: a aula dentro do Moodle, por SCORM 1.2
 
-Ensaio da etapa **L11k.0** do [plano](EEVL-LECTURE-PLAN.md#768-interoperabilidade-com-moodle-proposta-de-30122026), de 30/12/2026. É uma prova de viabilidade: **nada aqui está no editor nem na aula que ele salva**. O código fica em [`scripts/benchmarks/lecture-scorm`](../scripts/benchmarks/lecture-scorm/adapter.js).
+Segundo ensaio da etapa **L11k.0** do [plano](EEVL-LECTURE-PLAN.md#768-interoperabilidade-com-moodle-proposta-de-30122026), de 30/12/2026. É uma prova de viabilidade: **nada aqui está no editor nem na aula que ele salva**. O código fica em [`scripts/benchmarks/lecture-scorm`](../scripts/benchmarks/lecture-scorm/adapter.js).
 
 **Resultado:** uma aula do Lecture, sem mudança no motor nem nas questões, abre numa atividade SCORM e registra a nota no livro de notas. **[Verificado por execução]** num Moodle 4.5.17+ de verdade, instalado só para isto, com Chrome 159. **[Pendente]** no Moodle da UFSM.
+
+Ele complementa o protótipo que o autor validou na UFSM no mesmo dia, registrado no plano. Aquele era uma página avulsa, feita para o teste; este usa a página que o Lecture salva, com as questões e a correção dele, e cobre itens que ficaram abertos lá: livro de notas, nova janela, contas diferentes, falhas de rede e o limite de `cmi.suspend_data`.
 
 ## O pacote
 
@@ -66,7 +68,7 @@ Para decidir: abrir a solução e recomeçar permite 100; uma questão sem limit
 
 ## Testar no Moodle de uma instituição
 
-1. Num curso de teste, **Adicionar uma atividade → Pacote SCORM**, e envie o `.zip`. Não é preciso mudar as opções.
+1. Num curso de teste, **Adicionar uma atividade → Pacote SCORM**, e envie o `.zip`. As outras opções podem ficar como estão; o plano recomenda ocultar a navegação do Moodle em **Aparência → Mostrar navegação → Não**.
 2. Com um usuário aluno, responda a uma questão e confira o aviso no alto da aula.
 3. Como professor, veja o livro de notas e **Relatórios** na atividade.
 4. Como aluno, saia, volte, termine e faça uma nova tentativa. Teste também a tela cheia.
