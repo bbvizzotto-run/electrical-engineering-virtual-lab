@@ -519,6 +519,15 @@ A escolha entre candidatos compara, nesta ordem, o que faz ler outro circuito (e
 
 **Orçamento de busca.** O esforço é contado em células expandidas (`stats.expansions`), nunca em tempo: a mesma entrada dá sempre o mesmo desenho, byte a byte. Cada ramo expande até 20.000 células; depois de 4 milhões na chamada, até 2.000, e nenhum perfil novo é tentado. Um candidato sem defeitos, cruzamentos, retornos em U ou nomes de rede perdidos e com até quatro curvas encerra a busca. `node scripts/bench-auto-layout.mjs` mede p50/p95 com 20, 100 e 200 componentes; fica fora dos testes porque os tempos dependem da máquina.
 
+**Nomes de rede e rótulos.** O nome lógico de uma rede e o seu desenho são separados. Um nome dado pelo usuário (`vin`, `vo`) fica no documento em `netNames: [{name, pin: 'C1.p'}]`, ancorado em um pino: a rede que tem o pino tem o nome (`computeNets` o devolve em `names`), com ou sem rótulo. O rótulo é só uma forma de mostrar o nome e o auto-layout o desenha onde ajuda a leitura (redes longas, que voltam ou cruzam); as demais redes mantêm o nome sem rótulo, sem ramificação e sem cruzamento a mais. Os nomes não têm limite de tamanho (qualquer identificador do texto) e a conversão entre o texto e o desenho nunca os perde: a netlist gerada do desenho usa `names` e os rótulos. Regras quando o documento muda (`settleNetNames`, a mesma para todo comando e para desfazer/refazer):
+- renomear um componente leva as âncoras junto (`renameComponent`);
+- apagar o componente ou o pino de uma âncora passa o nome para outro pino da mesma rede que continua em uma rede (o primeiro, na ordem das portas da rede); sem esse pino a rede acabou e o nome também, e a âncora é descartada, de modo que reusar o id depois não a traz de volta (`fromJSON` também descarta âncoras sem pino);
+- um nome já ancorado em outro lugar não se repete; rede dividida: o nome fica com a parte que tem a âncora; redes unidas: a rede tem os dois nomes e o texto usa o da primeira âncora;
+- cópias de componentes são componentes novos e não trazem nomes;
+- editar só o nome no texto (com a mesma topologia e sem a seção `wires`) atualiza os nomes pelos pinos de cada rede, sem rotear de novo (`syncNetNames`): os rótulos da rede passam a ter o nome do texto e uma rede com nome automático fica sem nome. Com a seção `wires` ou topologia nova o desenho é refeito e o auto-layout só mantém um nome anterior se a netlist ainda o dá à rede daquele pino.
+
+Métricas: `stats.namesLost` conta os nomes que nada no desenho guarda (perda de verdade; o aviso `net-names-lost` é o mesmo conjunto) e `stats.namesUnshown`, as redes nomeadas de três pinos ou mais sem rótulo (o nome está guardado, só não aparece; é o que a escolha do desenho pondera). Uma âncora cujo pino foi apagado não nomeia nada; uma rede sem fio não existe, então também não tem nome.
+
 **Diagnósticos.** `autoLayout` devolve `diagnostics: [{code, severity, params}]`, e os avisos também aparecem como texto em `warnings`. A interface traduz pelo código (`layout.<code>` em `experiments/fast-sim/locales.json`).
 
 | Código | Gravidade | Quando |
@@ -528,7 +537,7 @@ A escolha entre candidatos compara, nesta ordem, o que faz ler outro circuito (e
 | `layout-failed` | erro | `mergeTextIntoModel`: nenhum desenho pôde ser montado |
 | `contact` | erro | `mergeTextIntoModel`: um componente movido pelo texto encostaria em pinos ou fios de outro e mudaria as ligações |
 | `irregular-drawing` | aviso | o desenho já tinha um cruzamento proibido ou um eixo torto (arquivo antigo): fica como está, com as redes e os componentes listados |
-| `net-names-lost` | informação | redes desenhadas nesta chamada cujo nome, dado pelo usuário, nenhum rótulo mostra. Uma netlist gerada do desenho usa nomes automáticos nelas |
+| `net-names-lost` | informação | redes desenhadas nesta chamada cujo nome, dado pelo usuário, nem um rótulo nem `netNames` guardam. Uma netlist gerada do desenho usa nomes automáticos nelas |
 
 Só falhas de um desenho (`LayoutError`: `domain-geometry`, `connectivity`, `routing`, `placement`, `bundles`) descartam um candidato, no `autoLayout` e nas novas tentativas do adaptador do FastSim (roteador `pair`, pinos convencionais); qualquer outra exceção é repassada. `stats.domainViolations` e `stats.expansions` são preenchidos em todos os caminhos, inclusive com `priority:false`.
 
@@ -598,12 +607,13 @@ A ordem é medida pelo número de pares de centros de corpos fora da ordem
 vertical/horizontal preferida. Uma tentativa só vence se reduzir essa medida
 sem piorar a avaliação existente, defeitos, cruzamentos, curvas, retornos ou
 nomes perdidos; também compara as partições completas dos pinos e os nomes
-originais apresentados no desenho vencedor convencional. `stats.hierarchyTrial`
+originais do desenho vencedor convencional, incluindo os nomes lógicos guardados em `netNames`
+e os apresentados visualmente. `stats.hierarchyTrial`
 registra o resultado (`selected`, `rejected` com as medidas que barraram o candidato,
 `skipped: 'ordered'` quando o desenho convencional já tem penalidade 0 e o candidato nem é roteado).
 Baseline e candidato passam pela mesma finalização (medidores, rótulos) antes de serem comparados,
 e cada medida é protegida individualmente: ordem, partição de pinos, nomes originais, nomes perdidos
-(só os já perdidos pelo convencional, como `vin, vo` no buck-live), vetor de defeitos, cruzamentos,
+(nenhum novo nome perdido) e nomes não exibidos, vetor de defeitos, cruzamentos,
 curvas, retornos em U, nomes perdidos, corpos atravessados na finalização e avaliação.
 Widgets (botões, mostradores, medidores, osciloscópios) ficam sempre em 0°, sem espelho: o perfil
 não os gira, pois leitura na vertical vale mais do que um rótulo a menos. Política de rótulos por classe
@@ -622,8 +632,8 @@ em todos menos o buck-live. Expansões agregadas 6.259.932 → 6.842.820 (+9,3%)
 synchronous-generators 1673/1737 → 2070/2137 (583.656 → 849.445 expansões), inverter-motor-live
 3137/3322 → 3583/4170, buck-submodel 721/775 → 785/873; os demais ficam dentro de ~10%. Recusas:
 soundness (buck-submodel, inverter-motor-live, pv-generator*, synchronous-generators), defeitos/curvas/
-avaliação (rl-pi), defeitos/curvas/sobreposições/avaliação/rótulos de sinal (widgets-xy). Os nomes `vin, vo` do buck-live já se
-perdem no desenho convencional; restaurá-los é correção da infraestrutura compartilhada, em PR própria.
+avaliação (rl-pi), defeitos/curvas/sobreposições/avaliação/rótulos de sinal (widgets-xy). Naquele benchmark, antes da #1031, os nomes `vin, vo` do buck-live
+se perdiam no desenho convencional; a #1031 os preserva em `netNames`, sem exigir rótulo gráfico.
 Compacidade da faixa de resultados (mantida na nova posição inferior): os instrumentos de resultado são distribuídos em uma grade quase
 quadrada (`ceil(sqrt(n))` colunas, espaçamento de 100), na ordem de leitura, em vez de uma coluna alta. No
 buck-live (5 instrumentos, 3 colunas) a extensão entre os centros de componentes cai de 1150×1800 para
@@ -654,8 +664,10 @@ coordenadas dos pinos dos dois grupos; a mediana das diferenças é limitada a 2
 sentido, respeitando a margem superior/esquerda e a grade. As faixas seguintes são empacotadas
 pelos novos limites dos corpos. Orientação, alinhamento de eixos e roteamento continuam
 nas rotinas existentes. O candidato passa pelas mesmas guardas individuais do convencional,
-incluindo partições, nomes, rótulos por classe, defeitos, métricas e diminuição estrita da
-penalidade de ordem. Uma rejeição preserva o desenho convencional. `hierarchyTrial.interfaceTrial`
+incluindo partições, nomes lógicos por pino (também a precedência na impressão),
+rótulos visíveis e por classe, defeitos, métricas e diminuição estrita da penalidade de ordem.
+A âncora pode mudar de pino dentro da mesma rede; trocar nomes entre redes, perder um nome
+ou adicionar um alias em outra partição reprova a tentativa. Uma rejeição preserva o desenho convencional. `hierarchyTrial.interfaceTrial`
 expõe a decisão adicional; se esta vencer, `originalTrial` guarda a primeira tentativa.
 
 Validação dirigida (Node, modelo de ensaio de máquina CC, inércia, medidor de velocidade,

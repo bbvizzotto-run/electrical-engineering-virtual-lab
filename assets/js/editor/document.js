@@ -710,6 +710,45 @@ export function coincidentPortPairs(state, registry) {
  * Returns [{id:'N1', ports:[{componentId,portId}], wires:[id], junctions:[id], kind, domain}];
  * single unconnected ports (no wire) are omitted. Order is deterministic (component/port order, then wires).
  */
+/**
+ * Logical names of a net, apart from its drawing: `state.netNames` = [{name, pin: 'C1.p'}], each one anchored at a pin. The net that has the pin takes the name,
+ * with or without a net label on the drawing (a label is only a way of showing the name). An anchor whose pin is gone (part deleted) names nothing.
+ */
+/** "comp.port" of every pin of every component of the state. */
+function livePins(state, registry) {
+  return new Set(state.components.flatMap((c) => portsOf(registry, c).map((p) => `${c.id}.${p.id}`)));
+}
+
+/**
+ * Rules of the names of the nets (`netNames`) when a command changes the document, the same for every command and for undo / redo (which restore whole states):
+ *  - a name lives with its anchor pin; an anchor whose component or pin is gone moves to another pin of the same net (the first, in the order of the net's ports) that
+ *    is still in a net of the new state; with no such pin the net is gone and so is the name (the anchor is dropped, never left to come alive when an id is used again);
+ *  - a name already anchored somewhere else is not repeated;
+ *  - nets that are split or joined: the name stays with the part that has its anchor; a net with two names has both (the first anchor gives the one the text uses).
+ * Copies of components are new components: they bring no names. Returns `next` itself when nothing changes.
+ */
+export function settleNetNames(prev, next, registry) {
+  if (!next.netNames?.length) return next;
+  const pins = livePins(next, registry), dead = next.netNames.filter((x) => !pins.has(x.pin));
+  if (!dead.length) return next;
+  const prevNets = computeNets(prev, registry), nextPins = new Set(computeNets(next, registry).flatMap((n) => n.ports.map((p) => `${p.componentId}.${p.portId}`)));
+  const kept = next.netNames.filter((x) => pins.has(x.pin)), taken = new Set(kept.map((x) => x.name)), moved = [];
+  for (const x of dead) {
+    if (taken.has(x.name)) continue;
+    const net = prevNets.find((n) => n.ports.some((p) => `${p.componentId}.${p.portId}` === x.pin));
+    const pin = net?.ports.map((p) => `${p.componentId}.${p.portId}`).find((k) => k !== x.pin && pins.has(k) && nextPins.has(k));
+    if (pin) { moved.push({name: x.name, pin}); taken.add(x.name); }
+  }
+  const {netNames, ...rest} = next, all = [...kept, ...moved];
+  return all.length ? {...rest, netNames: all} : rest;
+}
+
+export function netNamesOf(state, ports) {
+  if (!state.netNames?.length) return [];
+  const here = new Set(ports.map((p) => `${p.componentId}.${p.portId}`));
+  return [...new Set(state.netNames.filter((x) => here.has(x.pin)).map((x) => x.name))];
+}
+
 export function computeNets(state, registry) {
   const parent = new Map();
   const find = (k) => { let r = k; while (parent.get(r) !== r) r = parent.get(r); while (parent.get(k) !== r) { const n = parent.get(k); parent.set(k, r); k = n; } return r; };
@@ -773,7 +812,8 @@ export function computeNets(state, registry) {
     const pd = n.ports.map((r) => desc.get(r.componentId).get(r.portId)).filter((p) => p.kind !== 'any');
     const kinds = new Set(pd.map((p) => portClass(p.kind)));
     const labels = n.ports.filter((r) => labelComps.has(r.componentId)).map((r) => ({componentId: r.componentId, name: labelComps.get(r.componentId)}));
-    nets.push({id: `N${nets.length + 1}`, ports: n.ports, wires: n.wires, junctions: n.junctions, labels,
+    const names = netNamesOf(state, n.ports);
+    nets.push({id: `N${nets.length + 1}`, ports: n.ports, wires: n.wires, junctions: n.junctions, labels, names,
       kind: kinds.size === 0 ? null : kinds.size > 1 ? 'mixed' : [...kinds][0],
       domain: kinds.size === 1 && (kinds.has('electrical') || kinds.has('bundle')) ? pd[0].domain : null});
   }
@@ -788,6 +828,10 @@ export function validateState(state, registry) {
   if (state.domain !== null && (typeof state.domain !== 'string' || !TYPE_RE.test(state.domain))) fail('invalid-document', 'domain deve ser texto ou null.');
   for (const k of ['components', 'junctions', 'wires']) if (!Array.isArray(state[k])) fail('invalid-document', `${k} deve ser array.`);
   if (!isObj(state.meta)) fail('invalid-document', 'meta deve ser objeto.');
+  if (state.netNames !== undefined) {
+    if (!Array.isArray(state.netNames)) fail('invalid-document', 'netNames deve ser array.');
+    for (const x of state.netNames) if (!isObj(x) || typeof x.name !== 'string' || !x.name || /\s/.test(x.name) || typeof x.pin !== 'string' || !/^[^.\s]+\.[^.\s]+$/.test(x.pin)) fail('invalid-document', `netNames inválido: ${JSON.stringify(x)}.`);
+  }
   const ct = state.counters;
   if (!isObj(ct) || !isObj(ct.component) || !isInt(ct.wire) || ct.wire < 0 || !isInt(ct.junction) || ct.junction < 0) fail('invalid-document', 'counters inválido.');
   for (const [k, v] of Object.entries(ct.component)) if (!/^[A-Za-z][A-Za-z0-9]*$/.test(k) || !isInt(v) || v < 0) fail('invalid-document', `counters.component.${k} inválido.`);
@@ -1223,12 +1267,16 @@ export function fromJSON(input, registry) {
   data = normalizeStoredDiagonals(fillMissingParams(migrateAliases(data, registry), registry), registry);
   const {format, ...rest} = data;
   const state = {version: rest.version, domain: rest.domain ?? null, components: rest.components, junctions: rest.junctions ?? [],
-    wires: rest.wires, meta: rest.meta ?? {}, counters: rest.counters ?? {component: {}, wire: 0, junction: 0}};
+    wires: rest.wires, meta: rest.meta ?? {}, ...(rest.netNames !== undefined ? {netNames: rest.netNames} : {}), counters: rest.counters ?? {component: {}, wire: 0, junction: 0}};
   if (state.version !== FORMAT_VERSION) fail('unsupported-version', `Versão ${state.version} não suportada (esperado ${FORMAT_VERSION}).`);
   if (state.domain !== null && !registry.hasPackage(state.domain)) fail('unknown-domain', `Domínio desconhecido "${state.domain}".`);
   validateState(clone(state), registry);
   // counters must not collide with existing ids
   const s = clone(state);
+  if (s.netNames !== undefined) {   // an anchor whose pin does not exist names nothing, and must not come alive again when an id is used once more; no names: no key
+    const pins = livePins(s, registry), live = s.netNames.filter((x) => pins.has(x.pin));
+    if (live.length) s.netNames = live; else delete s.netNames;
+  }
   for (const c of s.components) {
     const d = registry.getType(c.type);
     const m = new RegExp(`^${d.prefix}(\\d+)$`).exec(c.id);

@@ -11,7 +11,7 @@ import {runEvlm} from '../assets/js/evlm/run.js';
 import {validateEvlm} from '../assets/js/evlm/validate.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
 import {createFastSimRegistry, portsLost} from '../assets/js/fastsim/submodel.js';
-import {fromJSON} from '../assets/js/editor/document.js?v=1.1.183';
+import {fromJSON, computeNets} from '../assets/js/editor/document.js?v=1.1.183';
 import {createCommandStack} from '../assets/js/editor/commands.js?v=1.1.183';
 import {makeLoader} from './helpers/harness.mjs';
 
@@ -128,11 +128,40 @@ test('os nomes das opções: um texto ou um por idioma; o valor gravado não mud
   const bad = validateEvlm(T(WIRED, "labels={c: 'Outro'}")).issues.filter((i) => i.severity === 'error'); assert.equal(bad.length, 1); assert.match(bad[0].message, /c .*a, b/);
 });
 
+// nets with automatic names (n1, n2, n3): a name chosen by the user gets a label of its own, which would change the count of wires below
+const autoNames = (text) => text.replace(/\b([pnoi])=([aem])\b/g, (_, k, v) => `${k}=n${{a: 1, e: 2, m: 3}[v]}`);
 for (const stored of [false, true]) test(`trocar o tipo no editor grava a linha certa, na ida e na volta (${stored ? 'fios no texto' : 'fios automáticos'})`, async () => {
-  const e = editor(stored ? drawn(T(WIRED)) : T(WIRED)), wires = () => e.diagram.state.wires.length, all = wires();
+  const e = editor(stored ? drawn(autoNames(T(WIRED))) : autoNames(T(WIRED))), wires = () => e.diagram.state.wires.length, all = wires();
   const before = e.diagram.state; e.stack.setParam('X', 'tipo', "'a'"); assert.deepEqual(portsLost(before, e.diagram.state, e.reg), ['X.o'], 'o aviso diz qual ligação saiu'); assert.deepEqual(portsLost(before, before, e.reg), []); e.save();
-  assert.equal(lineOf(e.doc, 'X').replace(/\s/g, ''), "X=v(p=e,n=gnd,tipo='a')"); assert.equal(wires(), all - 1, 'só o fio da porta que saiu');
+  assert.equal(lineOf(e.doc, 'X').replace(/\s/g, ''), "X=v(p=n2,n=gnd,tipo='a')"); assert.equal(wires(), all - 1, 'só o fio da porta que saiu');
   near(await current(e.doc.text), 10, 'tipo a');
   e.stack.undo(); assert.equal(wires(), all, 'desfazer num passo traz o fio de volta'); e.save();
   assert.match(lineOf(e.doc, 'X'), /tipo='b'.*o=\w+\)$/); near(await current(e.doc.text), 10 / 1.5, 'tipo b');
+});
+
+/** Partition of the pins of the real parts (labels, junctions and wires left out) into nets, plus the names that the labels give. */
+const partition = (state, reg) => {
+  const real = new Set(state.components.filter((c) => !/label/.test(c.type)).map((c) => c.id));
+  const nets = computeNets(state, reg).map((n) => ({pins: n.ports.filter((p) => real.has(p.componentId)).map((p) => `${p.componentId}.${p.portId}`).sort().join(' '), names: [...new Set([...(n.labels ?? []).map((l) => l.name), ...(n.names ?? [])])].sort().join(',')}));
+  return {nets: nets.filter((n) => n.pins).sort((a, b) => a.pins.localeCompare(b.pins)), orphans: nets.filter((n) => !n.pins && n.names)};
+};
+for (const stored of [false, true]) test(`nets named by the user keep their names when the type changes: the partition is the expected one, no name or label is left alone, undo and reopening agree (${stored ? 'wires in the text' : 'automatic wires'})`, () => {
+  const e = editor(stored ? drawn(T(WIRED)) : T(WIRED)), at = () => partition(e.diagram.state, e.reg);
+  const first = at();
+  assert.deepEqual(first.orphans, []);
+  assert.deepEqual(['a', 'e', 'm'].filter((n) => !first.nets.some((x) => x.names.split(',').includes(n))), [], 'every name is in the document');
+  e.stack.setParam('X', 'tipo', "'a'");
+  const second = at();
+  assert.deepEqual(second.orphans, [], 'no label is left alone when the port leaves');
+  // the same nets, minus the pin X.o; a net left with one pin (m: R9.p alone) has no wire any more and is no net
+  const without = (nets) => nets.map((n) => [n.pins.replace(/ ?X\.o\b/, '').trim(), n.names]).filter(([pins]) => pins.includes(' ')).sort();
+  assert.deepEqual(without(second.nets), without(first.nets));
+  e.save(); const text = e.doc.text;
+  e.stack.undo();
+  assert.deepEqual(at(), first, 'undo gives back the partition and the labels');
+  e.stack.redo();
+  assert.deepEqual(at(), second, 'redo too');
+  const reopened = editor(text);
+  assert.deepEqual(partition(reopened.diagram.state, reopened.reg).orphans, []);
+  assert.match(lineOf(reopened.doc, 'X'), /p=e, n=gnd, tipo='a'/);
 });
