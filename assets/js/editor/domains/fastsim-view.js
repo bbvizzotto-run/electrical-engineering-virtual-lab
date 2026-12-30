@@ -576,7 +576,7 @@ const BLOCK = {
   integrator: ({text, p, W, H}) => {
     const rule = p.domain === 'discrete' ? p.imethod : null;
     // the function sits at y = 20 (the pins u and y); the command pins are below the box, their names inside it, above the pin
-    const rst = p.layout === 'reset' || p.layout === 'reset-pause', hold = p.layout === 'reset-pause' || p.layout === 'wrap-pause', bottom = rst || hold ? H - 10 : H - 5;
+    const rst = p.layout === 'reset' || p.layout === 'reset-pause', hold = p.layout === 'reset-pause' || p.layout === 'wrap-pause', bottom = rst || hold || p.layout === 'ext-limits' ? H - 10 : H - 5;
     if (rule === 'backward') text('1/(1−z⁻¹)', 'mid', 20, 11, {tex: '\\frac{1}{1-z^{-1}}'});
     else if (rule === 'trapezoidal') text('(z+1)/2(z−1)', 'mid', 20, 10, {tex: '\\frac{z+1}{2(z-1)}'});
     else if (p.domain === 'discrete') text('1/(z−1)', 'mid', 20, 12, {tex: '\\frac{1}{z-1}'});
@@ -584,6 +584,7 @@ const BLOCK = {
     if (p.domain === 'discretized') text(short(p.dmethod || 'tustin', 8), W - 14, rst || hold ? 38 : bottom - 4, 7.5, {tex: rm(short(p.dmethod || 'tustin', 8)), anchor: 'end'});
     if (rst) text('rst', hold ? 30 : 40, bottom - 7, 8, {tex: rm('rst')});
     if (hold) text('hold', rst ? 50 : 40, bottom - 7, 8, {tex: rm('hold')});
+    if (p.layout === 'ext-limits') { text('hi', 40, 8, 8, {tex: rm('hi')}); text('lo', 40, H - 17, 8, {tex: rm('lo')}); }
     if (p.layout === 'wrap-pause') text('mod', 56, 12, 8, {tex: rm('mod')});
   },
   // Filters: a sketch of the gain curve |H| (low-pass, high-pass, band-pass, band-stop; the band ones differ by their poles) and the characteristic frequency under it.

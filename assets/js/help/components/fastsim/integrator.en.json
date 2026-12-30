@@ -32,6 +32,22 @@
       "example": "h=satura"
     },
     {
+      "kind": "signal (input)",
+      "var": "real scalar or vector (in the continuous domain also complex)",
+      "unit": "that of the integrated signal (e.g. rad/s to obtain rad)",
+      "id": "lo",
+      "text": "External lower limit, only in the «With external limits» type. Signal read at every step (scalar or one per element); the output and the state never fall below it. Required.",
+      "example": "lo=limInf"
+    },
+    {
+      "kind": "signal (input)",
+      "var": "real scalar or vector (in the continuous domain also complex)",
+      "unit": "that of the integrated signal (e.g. rad/s to obtain rad)",
+      "id": "hi",
+      "text": "External upper limit, only in the «With external limits» type. Enters from above. Signal read at every step (scalar or one per element); the output and the state never exceed it. Required.",
+      "example": "hi=limSup"
+    },
+    {
       "id": "y",
       "kind": "signal (output)",
       "var": "real scalar or vector (width of x0 if a vector, otherwise that of u)",

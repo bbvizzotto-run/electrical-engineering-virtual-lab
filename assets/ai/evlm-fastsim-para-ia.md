@@ -190,7 +190,7 @@ unwrap(u:in, y:out | mode="unwrap" {unwrap|wrap}, period="2*pi")
 ```
 filter(u:in, y:out | kind="lpf" {lpf|hpf|bpf|bsf}, order="1" {1|2}, fc="100" Hz, zeta="0.707", pole="complex" {real|complex|notch}, f0="100" Hz, zetaB="0.1", f1="20" Hz, f2="500" Hz, zetaP="0.5", zetaZ="0", hold=false, lower="-inf", upper="inf")
 gain(u:in, y:out | K="1", symbolStyle="triangle" {triangle|square}, cols=3, rows=2)
-integrator(u:in, y:out | ki="1", x0="0", lower="-inf", upper="inf", layout="normal" {normal|reset|reset-pause|wrap-pause})
+integrator(u:in, y:out | ki="1", x0="0", lower="-inf", upper="inf", layout="normal" {normal|reset|reset-pause|wrap-pause|ext-limits})
 pid(e:in, y:out | kind="pi" {pi|pid}, entry="gains" {gains|tf}, Kp="1", Ki="1", Kd="0.01", Tf s, pf="0.5", num="[1 1]", den="[1 0]", derivOn="error" {error|measurement}, awmode="backcalc" {none|clamp|backcalc|conditional}, lower="-inf", upper="inf", ilower="-inf", iupper="inf", Kb, x0="0", awin=false, hold=false, Ts="0" s, offset="0" s, dmethod, wc rad/s)
 ss(u:in, y:out | A="[0 1; -100 -2]", B="[0; 1]", C="[1 0]", D="0", x0="0", cols=8, rows=3)
 sum(u1:in, u2:in, y:out | signs="+-", over="ports" {ports|elements}, symbolStyle="circle" {circle|circle-tb|circle3|box|circle-sigma})
