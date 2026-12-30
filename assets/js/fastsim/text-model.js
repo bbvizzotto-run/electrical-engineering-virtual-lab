@@ -984,6 +984,7 @@ function nameDiagramNets(m, reg, comps) {
   for (const c of comps) { const nm = meterSignalName(c); if (nm && c.ports[METER_SIGNAL_PORT[c.type]] === nm && !used.has(nm)) { used.add(nm); names.set(nm, nm); } }
   for (const c of comps) if (c.type === 'port') { const nm = String(c.params?.name ?? ''); if (!GROUND_ALIASES.has(nm) && isIdent(nm)) for (const net of Object.values(c.ports)) claim(net, nm); }
   for (const n of nets) for (const l of n.labels ?? []) if (isIdent(l.name) && !GROUND_ALIASES.has(l.name)) claim(n.id, l.name);
+  for (const n of nets) for (const name of n.names ?? []) if (isIdent(name) && !GROUND_ALIASES.has(name)) claim(n.id, name);   // names kept apart from the drawing (`netNames`)
   let k = 1;
   const fresh = () => { let nm; do { nm = `n${k++}`; } while (used.has(nm)); used.add(nm); return nm; };
   for (const c of comps) for (const net of Object.values(c.ports)) if (!names.has(net)) names.set(net, fresh());

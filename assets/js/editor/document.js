@@ -710,6 +710,16 @@ export function coincidentPortPairs(state, registry) {
  * Returns [{id:'N1', ports:[{componentId,portId}], wires:[id], junctions:[id], kind, domain}];
  * single unconnected ports (no wire) are omitted. Order is deterministic (component/port order, then wires).
  */
+/**
+ * Logical names of a net, apart from its drawing: `state.netNames` = [{name, pin: 'C1.p'}], each one anchored at a pin. The net that has the pin takes the name,
+ * with or without a net label on the drawing (a label is only a way of showing the name). An anchor whose pin is gone (part deleted) names nothing.
+ */
+export function netNamesOf(state, ports) {
+  if (!state.netNames?.length) return [];
+  const here = new Set(ports.map((p) => `${p.componentId}.${p.portId}`));
+  return [...new Set(state.netNames.filter((x) => here.has(x.pin)).map((x) => x.name))];
+}
+
 export function computeNets(state, registry) {
   const parent = new Map();
   const find = (k) => { let r = k; while (parent.get(r) !== r) r = parent.get(r); while (parent.get(k) !== r) { const n = parent.get(k); parent.set(k, r); k = n; } return r; };
@@ -773,7 +783,8 @@ export function computeNets(state, registry) {
     const pd = n.ports.map((r) => desc.get(r.componentId).get(r.portId)).filter((p) => p.kind !== 'any');
     const kinds = new Set(pd.map((p) => portClass(p.kind)));
     const labels = n.ports.filter((r) => labelComps.has(r.componentId)).map((r) => ({componentId: r.componentId, name: labelComps.get(r.componentId)}));
-    nets.push({id: `N${nets.length + 1}`, ports: n.ports, wires: n.wires, junctions: n.junctions, labels,
+    const names = netNamesOf(state, n.ports);
+    nets.push({id: `N${nets.length + 1}`, ports: n.ports, wires: n.wires, junctions: n.junctions, labels, names,
       kind: kinds.size === 0 ? null : kinds.size > 1 ? 'mixed' : [...kinds][0],
       domain: kinds.size === 1 && (kinds.has('electrical') || kinds.has('bundle')) ? pd[0].domain : null});
   }
@@ -788,6 +799,10 @@ export function validateState(state, registry) {
   if (state.domain !== null && (typeof state.domain !== 'string' || !TYPE_RE.test(state.domain))) fail('invalid-document', 'domain deve ser texto ou null.');
   for (const k of ['components', 'junctions', 'wires']) if (!Array.isArray(state[k])) fail('invalid-document', `${k} deve ser array.`);
   if (!isObj(state.meta)) fail('invalid-document', 'meta deve ser objeto.');
+  if (state.netNames !== undefined) {
+    if (!Array.isArray(state.netNames)) fail('invalid-document', 'netNames deve ser array.');
+    for (const x of state.netNames) if (!isObj(x) || typeof x.name !== 'string' || !x.name || /\s/.test(x.name) || typeof x.pin !== 'string' || !/^[^.\s]+\.[^.\s]+$/.test(x.pin)) fail('invalid-document', `netNames inválido: ${JSON.stringify(x)}.`);
+  }
   const ct = state.counters;
   if (!isObj(ct) || !isObj(ct.component) || !isInt(ct.wire) || ct.wire < 0 || !isInt(ct.junction) || ct.junction < 0) fail('invalid-document', 'counters inválido.');
   for (const [k, v] of Object.entries(ct.component)) if (!/^[A-Za-z][A-Za-z0-9]*$/.test(k) || !isInt(v) || v < 0) fail('invalid-document', `counters.component.${k} inválido.`);
@@ -1223,7 +1238,7 @@ export function fromJSON(input, registry) {
   data = normalizeStoredDiagonals(fillMissingParams(migrateAliases(data, registry), registry), registry);
   const {format, ...rest} = data;
   const state = {version: rest.version, domain: rest.domain ?? null, components: rest.components, junctions: rest.junctions ?? [],
-    wires: rest.wires, meta: rest.meta ?? {}, counters: rest.counters ?? {component: {}, wire: 0, junction: 0}};
+    wires: rest.wires, meta: rest.meta ?? {}, ...(rest.netNames?.length ? {netNames: rest.netNames} : {}), counters: rest.counters ?? {component: {}, wire: 0, junction: 0}};
   if (state.version !== FORMAT_VERSION) fail('unsupported-version', `Versão ${state.version} não suportada (esperado ${FORMAT_VERSION}).`);
   if (state.domain !== null && !registry.hasPackage(state.domain)) fail('unknown-domain', `Domínio desconhecido "${state.domain}".`);
   validateState(clone(state), registry);

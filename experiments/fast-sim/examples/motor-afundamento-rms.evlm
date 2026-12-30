@@ -26,12 +26,12 @@ model motor_afundamento_rms
     )
   end
   netlist
-    EQ1 = equivalent_grid(S=n1, Sn=gnd, Vn=380, Scc=2000000, xr=5, z0z1=2, view=uni)
+    EQ1 = equivalent_grid(S=b1, Sn=gnd, Vn=380, Scc=2000000, xr=5, z0z1=2, view=uni)
     GN1 = ground(p=gnd)
-    L1 = line(P=n1, Q=n2, lineModel=series, len=1, R1=0.05, L1=0.0003, R0=0.15, L0=0.0009, view=uni)
-    F1 = fault(F=n2, faultType=abc, grounding=solid, Rf=R_falta, t_on=0.2, t_off=T_fim, view=uni)
-    M = induction_motor(S=n2, shaft=n3, view=uni, J=1, B=0, flowPm=5000)
-    JG = inertia(p=n3, J=0.001)
+    L1 = line(P=b1, Q=b2, lineModel=series, len=1, R1=0.05, L1=0.0003, R0=0.15, L0=0.0009, view=uni)
+    F1 = fault(F=b2, faultType=abc, grounding=solid, Rf=R_falta, t_on=0.2, t_off=T_fim, view=uni)
+    M = induction_motor(S=b2, shaft=sh, view=uni, J=1, B=0, flowPm=5000)
+    JG = inertia(p=sh, J=0.001)
   end
   simulation = transient(tStop=3, dt=0.001, decimation=1)
   layout

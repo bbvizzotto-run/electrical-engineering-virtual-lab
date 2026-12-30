@@ -712,17 +712,17 @@
    ]
   },
   "maquina-rede-falta-emt": {
-   "version": 4,
-   "sha256": "7d563af7a0210196ac7d0c5ff9883518b6af381be5ecaeb0466435959e448ba9",
+   "version": 5,
+   "sha256": "1524d297a20e75bab2d85e4acbdf1e639e11d93030d9d12338f33d9eb4df5f8e",
    "tolerance": 0.000001,
    "points": 2001,
    "signals": {
-    "M.Te": { "min": -242582.5036, "max": 111082.0127, "mean": -21989.53444, "rms": 94382.4154, "last": -38748.30843, "windows": [ -52472.02943, 66560.30895, -95336.36258, 29414.62252, -15354.08801, -61558.69808, 64574.75001, -111387.1883 ] },
-    "M.d_delta": { "min": -0.772941191, "max": 0.7809122179, "mean": -0.0009592669998, "rms": 0.5155008427, "last": 0.1430476083, "windows": [ -0.009957429771, -0.5599835288, 0.4732675953, -0.271337161, -0.002507462418, 0.2740488741, -0.482614999, 0.56912962 ] },
-    "M.speed": { "min": -0.02168464915, "max": 0.0217956202, "mean": 0.0001818405034, "rms": 0.01421658395, "last": -0.02148902096, "windows": [ -0.00162905912, -0.0009567962094, 0.008532054132, -0.01384348766, 0.01586449098, -0.01396158065, 0.008497723751, -0.001043718959 ] },
-    "M.theta": { "min": 0.00383803804, "max": 6.282945772, "mean": 3.12832685, "rms": 3.61581567, "last": 3.376156563, "windows": [ 3.160136532, 3.163023871, 3.140609886, 3.099932238, 3.142286734, 3.067265257, 3.114636899, 3.138681961 ] },
-    "M.w": { "min": 184.4080981, "max": 192.6039357, "mean": 188.5298343, "rms": 188.5488753, "last": 184.4449731, "windows": [ 188.1884877, 188.3152063, 190.1038124, 185.8861222, 191.4859442, 185.8638622, 190.0973413, 188.2988218 ] },
-    "SPM": { "min": 184.4080981, "max": 192.6039357, "mean": 188.5298343, "rms": 188.5488753, "last": 184.4449731, "windows": [ 188.1884877, 188.3152063, 190.1038124, 185.8861222, 191.4859442, 185.8638622, 190.0973413, 188.2988218 ] }
+    "M.Te": { "min": -242582.5037, "max": 111082.0128, "mean": -21989.53445, "rms": 94382.4156, "last": -38748.30799, "windows": [ -52472.0295, 66560.30916, -95336.3629, 29414.62292, -15354.0884, -61558.69782, 64574.74995, -111387.1884 ] },
+    "M.d_delta": { "min": -0.7729411925, "max": 0.7809122194, "mean": -0.0009592670272, "rms": 0.5155008436, "last": 0.1430476058, "windows": [ -0.009957429774, -0.5599835296, 0.4732675965, -0.2713371635, -0.002507460143, 0.2740488725, -0.4826149988, 0.569129621 ] },
+    "M.speed": { "min": -0.02168464918, "max": 0.02179562023, "mean": 0.0001818405001, "rms": 0.01421658398, "last": -0.02148902101, "windows": [ -0.001629059122, -0.0009567961988, 0.008532054111, -0.01384348765, 0.01586449101, -0.01396158071, 0.00849772382, -0.001043719021 ] },
+    "M.theta": { "min": 0.003838040857, "max": 6.282945772, "mean": 3.12832685, "rms": 3.61581567, "last": 3.37615656, "windows": [ 3.160136532, 3.163023871, 3.140609887, 3.099932235, 3.142286736, 3.067265255, 3.114636899, 3.138681962 ] },
+    "M.w": { "min": 184.4080981, "max": 192.6039357, "mean": 188.5298343, "rms": 188.5488753, "last": 184.4449731, "windows": [ 188.1884877, 188.3152063, 190.1038124, 185.8861222, 191.4859442, 185.8638622, 190.0973413, 188.2988217 ] },
+    "SPM": { "min": 184.4080981, "max": 192.6039357, "mean": 188.5298343, "rms": 188.5488753, "last": 184.4449731, "windows": [ 188.1884877, 188.3152063, 190.1038124, 185.8861222, 191.4859442, 185.8638622, 190.0973413, 188.2988217 ] }
    },
    "history": [
     {
@@ -748,12 +748,18 @@
      "date": "2026-12-26",
      "sha256": "7d563af7a0210196ac7d0c5ff9883518b6af381be5ecaeb0466435959e448ba9",
      "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
+    },
+    {
+     "version": 5,
+     "date": "2026-12-30",
+     "sha256": "1524d297a20e75bab2d85e4acbdf1e639e11d93030d9d12338f33d9eb4df5f8e",
+     "reason": "os nomes de rede do usuário (b1, b2, sh...) agora ficam guardados no desenho (netNames) e voltam no texto gerado; as ligações e os números da simulação são os mesmos"
     }
    ]
   },
   "maquina-rede-falta-rms": {
-   "version": 5,
-   "sha256": "cd823776c5826e0d0d96051a60c234646f30f2d1a25d58d4b9cdfc33391cce67",
+   "version": 6,
+   "sha256": "735c4ef6f036377f1b852683fd1e59c3d79b87a2223993b5ec90c7c9e2d7ff2c",
    "tolerance": 0.000001,
    "points": 2003,
    "signals": {
@@ -803,12 +809,18 @@
      "date": "2026-12-30",
      "sha256": "cd823776c5826e0d0d96051a60c234646f30f2d1a25d58d4b9cdfc33391cce67",
      "reason": "Inércia JG alinhada com o eixo da máquina: o eixo do desenho é reto. O circuito e a simulação não mudam."
+    },
+    {
+     "version": 6,
+     "date": "2026-12-30",
+     "sha256": "735c4ef6f036377f1b852683fd1e59c3d79b87a2223993b5ec90c7c9e2d7ff2c",
+     "reason": "os nomes de rede do usuário (b1, b2, sh...) agora ficam guardados no desenho (netNames) e voltam no texto gerado; as ligações e os números da simulação são os mesmos"
     }
    ]
   },
   "motor-afundamento-emt": {
-   "version": 5,
-   "sha256": "560e4c316e5f24847dbf9fae5ff251f5f3fdbe5cbacab7a7d97cfa946d0ee916",
+   "version": 6,
+   "sha256": "3beefbe8be7100a66205a4347375c2d90b10eabea219e9f8a0922370065a78c5",
    "tolerance": 0.000001,
    "points": 3001,
    "signals": {
@@ -847,12 +859,18 @@
      "date": "2026-12-27",
      "sha256": "560e4c316e5f24847dbf9fae5ff251f5f3fdbe5cbacab7a7d97cfa946d0ee916",
      "reason": "discretização por uma só exponencial, com Taylor de grau 16 (docs/WASM-KERNELS.md): muda o arredondamento; o arquivo do exemplo é o mesmo"
+    },
+    {
+     "version": 6,
+     "date": "2026-12-30",
+     "sha256": "3beefbe8be7100a66205a4347375c2d90b10eabea219e9f8a0922370065a78c5",
+     "reason": "os nomes de rede do usuário (b1, b2, sh...) agora ficam guardados no desenho (netNames) e voltam no texto gerado; as ligações e os números da simulação são os mesmos"
     }
    ]
   },
   "motor-afundamento-rms": {
-   "version": 5,
-   "sha256": "ae116da6ea418ef5911a409c0e0d357f526b4f46e6de83736e4059a902347327",
+   "version": 6,
+   "sha256": "fc79a572345e973f43171a1f6d0c09a6a6f9c73aada76f404233511c821a4a79",
    "tolerance": 0.000001,
    "points": 3003,
    "signals": {
@@ -900,12 +918,18 @@
      "date": "2026-12-30",
      "sha256": "ae116da6ea418ef5911a409c0e0d357f526b4f46e6de83736e4059a902347327",
      "reason": "Inércia JG alinhada com o eixo da máquina: o eixo do desenho é reto. O circuito e a simulação não mudam."
+    },
+    {
+     "version": 6,
+     "date": "2026-12-30",
+     "sha256": "fc79a572345e973f43171a1f6d0c09a6a6f9c73aada76f404233511c821a4a79",
+     "reason": "os nomes de rede do usuário (b1, b2, sh...) agora ficam guardados no desenho (netNames) e voltam no texto gerado; as ligações e os números da simulação são os mesmos"
     }
    ]
   },
   "ieee30-gd-faltas": {
-   "version": 5,
-   "sha256": "2d5b9d115f8585eeb8c1deb5322f7e8c5445a18ffc300d00e390afa835c2fffa",
+   "version": 6,
+   "sha256": "5d520ec579c83a329880e1e32f9f8105d6328002d10afe49c4086631cf779086",
    "tolerance": 0.000001,
    "points": 30,
    "signals": {
@@ -958,6 +982,12 @@
      "date": "2026-12-26",
      "sha256": "2d5b9d115f8585eeb8c1deb5322f7e8c5445a18ffc300d00e390afa835c2fffa",
      "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
+    },
+    {
+     "version": 6,
+     "date": "2026-12-30",
+     "sha256": "5d520ec579c83a329880e1e32f9f8105d6328002d10afe49c4086631cf779086",
+     "reason": "os nomes de rede do usuário (b1, b2, sh...) agora ficam guardados no desenho (netNames) e voltam no texto gerado; as ligações e os números da simulação são os mesmos"
     }
    ]
   },

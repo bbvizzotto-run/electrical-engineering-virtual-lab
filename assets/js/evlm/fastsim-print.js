@@ -81,6 +81,7 @@ function readableNetlist(model, subs) {
   if (isObj(model.diagram)) {
     const { state } = fromJSON(model.diagram, reg);
     for (const n of computeNets(state, reg)) for (const l of n.labels ?? []) if (!wanted.has(n.id) && l.name) wanted.set(n.id, String(l.name));
+    for (const n of computeNets(state, reg)) for (const name of n.names ?? []) if (!wanted.has(n.id) && name) wanted.set(n.id, String(name));   // names kept apart from the drawing (`netNames`)
   }
   const used = new Set(['gnd']), names = new Map();
   let k = 1;

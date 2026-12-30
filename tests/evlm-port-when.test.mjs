@@ -142,19 +142,20 @@ for (const stored of [false, true]) test(`trocar o tipo no editor grava a linha 
 /** Partition of the pins of the real parts (labels, junctions and wires left out) into nets, plus the names that the labels give. */
 const partition = (state, reg) => {
   const real = new Set(state.components.filter((c) => !/label/.test(c.type)).map((c) => c.id));
-  const nets = computeNets(state, reg).map((n) => ({pins: n.ports.filter((p) => real.has(p.componentId)).map((p) => `${p.componentId}.${p.portId}`).sort().join(' '), names: [...new Set((n.labels ?? []).map((l) => l.name))].sort().join(',')}));
+  const nets = computeNets(state, reg).map((n) => ({pins: n.ports.filter((p) => real.has(p.componentId)).map((p) => `${p.componentId}.${p.portId}`).sort().join(' '), names: [...new Set([...(n.labels ?? []).map((l) => l.name), ...(n.names ?? [])])].sort().join(',')}));
   return {nets: nets.filter((n) => n.pins).sort((a, b) => a.pins.localeCompare(b.pins)), orphans: nets.filter((n) => !n.pins && n.names)};
 };
-for (const stored of [false, true]) test(`nets named by the user keep their names when the type changes: the partition is the expected one, no label is left alone, undo and reopening agree (${stored ? 'wires in the text' : 'automatic wires'})`, () => {
+for (const stored of [false, true]) test(`nets named by the user keep their names when the type changes: the partition is the expected one, no name or label is left alone, undo and reopening agree (${stored ? 'wires in the text' : 'automatic wires'})`, () => {
   const e = editor(stored ? drawn(T(WIRED)) : T(WIRED)), at = () => partition(e.diagram.state, e.reg);
   const first = at();
   assert.deepEqual(first.orphans, []);
-  assert.deepEqual(['a', 'e', 'm'].filter((n) => !first.nets.some((x) => x.names.split(',').includes(n))), [], 'every name is shown by a label');
+  assert.deepEqual(['a', 'e', 'm'].filter((n) => !first.nets.some((x) => x.names.split(',').includes(n))), [], 'every name is in the document');
   e.stack.setParam('X', 'tipo', "'a'");
   const second = at();
   assert.deepEqual(second.orphans, [], 'no label is left alone when the port leaves');
-  // the same nets, minus the pin X.o (net m keeps its other pin and its name)
-  assert.deepEqual(second.nets.map((n) => [n.pins.replace(/ ?X\.o\b/, '').trim(), n.names]).sort(), first.nets.map((n) => [n.pins.replace(/ ?X\.o\b/, '').trim(), n.names]).sort());
+  // the same nets, minus the pin X.o; a net left with one pin (m: R9.p alone) has no wire any more and is no net
+  const without = (nets) => nets.map((n) => [n.pins.replace(/ ?X\.o\b/, '').trim(), n.names]).filter(([pins]) => pins.includes(' ')).sort();
+  assert.deepEqual(without(second.nets), without(first.nets));
   e.save(); const text = e.doc.text;
   e.stack.undo();
   assert.deepEqual(at(), first, 'undo gives back the partition and the labels');

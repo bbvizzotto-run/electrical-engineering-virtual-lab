@@ -1519,21 +1519,20 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     pairWires(refs, netClass(n));
   }
 
-  // A name chosen by the user (vin, vo) lives only in a label: a net drawn with wires alone gets an automatic name when the text is written again.
-  // Such a net gets one label on one of its pins, whatever its span. It is a label of the interface of the drawing, not of the connectivity,
-  // so it is counted in `stats.nameLabels` and not in `stats.labelsAdded` (the budget of labels that replace wires).
-  // every net of the netlist counts, whichever way it was routed (work list, bridge template); the ones already labelled are skipped below
-  const nameKept = options.pieces ? [] : netList.filter((n) => !n.reference && n.pins.length > 1 && !isNamed(n) && !keptNetNames.has(n.name) && !AUTO_NET_NAME.test(n.name));
-  for (const n of nameKept) {
-    if (n.pins.some((p) => isLabelType(p.comp.type) || p.port.domain === 'mechanical' || p.comp.type === 'port') || labelledNames.has(n.name)) continue;   // never a label on a shaft, nor on a net whose name a port block already carries
-    // the pins come from the last to the first (the last one is usually the load side, where the stub of a label is least in the way of the power path),
-    // and a pin of a submodel instance comes last: its port may be switched off (`when`) and the label would go with it
-    for (const pin of [...n.pins].reverse().sort((x, y) => String(x.comp.type).startsWith('sub.') - String(y.comp.type).startsWith('sub.'))) {
-      const ok = pin.port.kind === 'electrical' ? !!labels.phys.get(pin.port.domain) : pin.port.kind === 'signal-out' && !!labels.goto;   // a signal gets its Goto on the driver
-      if (!ok || isTie(pin.comp)) continue;
-      const before = stats.labelsAdded;
-      if (tryLabelNet({...n, pins: [pin]}, Infinity, [[pin]])) { const k = stats.labelsAdded - before; stats.labelsAdded -= k; stats.nameLabels = (stats.nameLabels ?? 0) + k; (stats.nameLabelIds ??= []).push(newHelpers[newHelpers.length - 1].id); labelledNames.add(n.name); break; }
+  // The name of a net and its drawing are apart: a name chosen by the user (vin, vo) is kept in the document (`netNames`, anchored at a pin), with or without a
+  // net label. A label is drawn only where it helps the reader (long, backward or crossing nets); every other net keeps its name without one, so the names never
+  // cost a label, a branch or a crossing. The nets of a previous drawing keep the names that it had, while their pin exists.
+  const netNames = [];
+  if (!options.pieces) {
+    const seen = new Set();
+    for (const n of netList) {
+      if (n.reference || n.pins.length < 2 || isNamed(n) || AUTO_NET_NAME.test(n.name) || seen.has(n.name)) continue;
+      if (n.pins.some((p) => isLabelType(p.comp.type) || p.comp.type === 'port')) continue;   // a label or a port block carries the name
+      if (labelledNames.has(n.name)) continue;
+      const pin = n.pins.find((p) => !String(p.comp.type).startsWith('sub.')) ?? n.pins[0];   // a port of a submodel instance may be switched off (`when`)
+      seen.add(n.name); netNames.push({name: n.name, pin: pin.ref});
     }
+    for (const x of prev?.netNames ?? []) if (!seen.has(x.name) && comps.has(x.pin.split('.')[0])) { seen.add(x.name); netNames.push({name: x.name, pin: x.pin}); }
   }
 
   /* ---------- 7. assemble ---------- */
@@ -1548,6 +1547,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const documentJSON0 = {
     format: FORMAT, version: FORMAT_VERSION, domain: options.domain ?? prev?.domain ?? outComps[0]?.domainId ?? null,
     components: allComps(), junctions: outJunctions, wires: outWires, meta: clone(options.meta ?? prev?.meta ?? {}),
+    ...(netNames.length ? {netNames} : {}),
     counters: {component: counters.component, wire: wn, junction: jn}
   };
   // wires drawn now that leave one pin together and part later: the branch point (dot) goes where they part, not on the pin
@@ -1576,8 +1576,10 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   // every path is checked; only the last resort (`relaxed`) and the comparator without priorities may return a drawing that breaks a rule, and both say so
   stats.domainViolations = domainViolations(state, registry, drawnNow).map((v) => ({...v, ...netsOfWires(state, v.wires)}));
   if (domainPolicy && !options.relaxed) assertDomainGeometry(state, registry, drawnNow);
-  const lost = options.pieces ? [] : namesLost(state);
-  stats.namesLost = lost.filter((n) => n.pins.length > 1 && labelCapable(n)).length;   // what the choice of the drawing can still avoid
+  const lost = options.pieces ? [] : namesLost(state), unlabelled = options.pieces ? [] : namesLost(state, false);
+  // The names are safe in `netNames`, so a name is lost only when neither a label nor `netNames` carries it (`lost`, reported). A net of three pins or more that is
+  // named is still better with a label than with a branch, which is what the choice of the drawing weighs (`namesLost`, as before the names were kept apart).
+  stats.namesLost = unlabelled.filter((n) => n.pins.length > 2 && labelCapable(n)).length;
   if (lost.length) diagnose('net-names-lost', {names: lost.map((n) => n.name).join(', '), count: lost.length}, 'info');
   shaftsOpen = Math.max(shaftsOpen, bentShafts);
   measureLayout(state,registry,qualityBodyOf,G,stats,warnings,shaftsOpen,domainPolicy);
@@ -1588,11 +1590,11 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     const pins = on.map((cn) => cn.ports.filter((p) => comps.has(p.componentId)));
     return {nets: pins.map((list) => pinInfo.get(list.map((p) => refOf(p.componentId, p.portId)).find((ref) => pinInfo.has(ref)))?.name ?? '?'), components: [...new Set(pins.flat().map((p) => p.componentId))]};
   }
-  /** Nets drawn by this call whose name was chosen by the user and that no label of the drawing shows: read back from the drawing, they get an automatic name. */
-  function namesLost(st) {
+  /** Nets drawn by this call whose name was chosen by the user and that the drawing does not carry (neither a label nor `netNames`): read back from the drawing, they get an automatic name. */
+  function namesLost(st, withKept = true) {
     const byId = new Map(st.components.map((c) => [c.id, c])), shown = new Map();
     for (const cn of computeNets(st, registry)) {
-      const names = cn.ports.map((p) => byId.get(p.componentId)).filter((c) => c && isLabelType(c.type)).map((c) => c.params[d_of(c.type).netLabel.param]);
+      const names = [...cn.ports.map((p) => byId.get(p.componentId)).filter((c) => c && isLabelType(c.type)).map((c) => c.params[d_of(c.type).netLabel.param]), ...(withKept ? cn.names : [])];
       for (const p of cn.ports) shown.set(refOf(p.componentId, p.portId), names);
     }
     return netList.filter((n) => !n.reference && n.pins.length > 1 && !keptNetNames.has(n.name) && !AUTO_NET_NAME.test(n.name) && !shown.get(n.pins[0].ref)?.includes(n.name));
