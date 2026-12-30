@@ -437,7 +437,7 @@ executar um experimento ou interpretar um resultado. Permitir configurar enuncia
 alternativas, pistas, tentativas, explicação e momento de exibição da solução. A discussão
 e as decisões estão na [issue #866](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/issues/866).
 
-**Uso pretendido:** estudo formativo, sem nota. Tudo funciona offline, no próprio HTML da aula.
+**Uso pretendido:** estudo formativo. A aula não mostra nota ao aluno; a que ela calcula é para o Moodle (L11j). Tudo funciona offline, no próprio HTML da aula.
 
 #### 7.6.1 Tipos de questão
 
@@ -676,6 +676,12 @@ com o hash de gabarito da hipótese em 7.6.5.
   tentativas. Propor pesos iguais como padrão, configuráveis pelo professor, e uma escala normalizada
   de 0–100 para SCORM. Definir com os autores a política de pontuação antes de implementar; não
   alterar a correção individual existente. Separar pontuação, exportação manual e transporte SCORM.
+
+  **Feito em 30/12/2026:** a nota por questão e o total de 0 a 100, com peso e desconto por erro no
+  editor e no formato, e o evento `eevl-lecture-result`, que o adaptador SCORM vai ouvir. Fica a melhor
+  resposta; ver a solução ou gastar as tentativas encerra a nota; a aula não a mostra ao aluno. As regras
+  estão em [Nota da aula](EEVL-LECTURE-SCORE.md). Falta, nesta etapa: respostas, variantes e medições no
+  resultado, e o arquivo para o aluno entregar, com o hash.
 - **L11k.1 — exportador da aula inteira.** No menu de exportação, gerar ZIP com manifesto e o HTML
   completo da aula (e recursos necessários, se não embutidos), com um SCO por aula na primeira versão.
   Reusar o motor de apresentação, modos Slides/Leitura, exercícios, simuladores, áudio e tela cheia;

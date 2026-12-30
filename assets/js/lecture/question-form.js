@@ -148,6 +148,8 @@ export const emptyLectureForm = (type = 'choice') => ({
   type, title: '', statement: '', ...emptyChoice(), answer: '', matchCase: false, units: emptyUnits(), answers: [emptyAnswer()],
   pairs: [emptyPair(), emptyPair(), emptyPair()], lines: '5', gaps: Object.create(null), hints: [], feedback: { correct: '', partial: '', incorrect: '' }, solution: '',
   attempts: '', reveal: 'done', kept: {}, attrs: {},
+  // Of the grade: 0 is a question for practice, and the discount of each mistake is a percentage.
+  points: '1', penalty: '0',
   // `sealed` is the script with a password, as it is in the file: it stays the same, and the parameters with it.
   parameters: [{ name: 'x', min: '1', max: '10', step: '1' }], script: '', sealed: null, fields: [emptyField()], unit: '', digits: '3',
   // Of an exercise where the student writes the function: how many cases, what a wrong answer shows, and the code to start from.
@@ -218,6 +220,8 @@ export function lectureFormOf(content, { comma = false } = {}) {
   form.title = attrs['data-title'] ?? '';
   form.attempts = attrs['data-attempts'] ?? '';
   form.reveal = attrs['data-reveal'] ?? 'done';
+  form.points = attrs['data-weight'] ?? '1';
+  form.penalty = attrs['data-penalty'] ?? '0';
   form.answer = attrs['data-answer'] ?? '';
   form.lines = attrs['data-lines'] ?? '5';
   if (form.type === 'calculated-choice') { form.unit = attrs['data-units'] ?? ''; form.digits = attrs['data-digits'] ?? '3'; }
@@ -451,6 +455,11 @@ export function lectureQuestionOf(form) {
     const attempts = number(form.attempts, 'attempts', 'attempts', amount => Number.isInteger(amount) && amount >= 1 && amount <= 20);
     if (attempts !== undefined) attrs['data-attempts'] = attempts;
     if (form.reveal !== 'done') attrs['data-reveal'] = form.reveal;
+    const whole = amount => Number.isInteger(amount) && amount >= 0 && amount <= 100;
+    const points = number(form.points, 'points', 'points', whole) ?? '1';
+    if (points !== '1') attrs['data-weight'] = points;
+    const penalty = number(form.penalty, 'penalty', 'penalty', whole) ?? '0';
+    if (penalty !== '0') attrs['data-penalty'] = penalty;
     for (const [when, text] of Object.entries(form.feedback)) if (!blank(text) && !(['truefalse', 'algorithm'].includes(type) && when === 'partial')) parts.push(part('feedback', read(text), { 'data-when': when }));
     for (const hint of form.hints) if (!blank(hint)) parts.push(part('hint', read(hint)));
   }
