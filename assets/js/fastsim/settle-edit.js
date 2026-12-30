@@ -16,8 +16,9 @@ export function createSettleEdit({ registry, tr, log = () => {}, toState, settle
   return function settleEdit({ before, after, kind }) {
     // the whole check is inside one try: the call, the reading of its answer and the conversion of the new drawing. Whatever fails, the edit is taken back.
     const failed = (e) => {
-      const message = tr(isLayoutFailure(e) || e instanceof EditorError ? 'layout.settleFailed' : 'layout.settleError', { message: String(e?.message ?? e) });
-      console.error('settle', e);
+      const refusal = isLayoutFailure(e) || e instanceof EditorError;   // a rule of the document or of the layout: the edit is refused; anything else is a bug
+      const message = tr(refusal ? 'layout.settleFailed' : 'layout.settleError', { message: String(e?.message ?? e) });
+      if (!refusal) console.error('settle', e);
       log(`${message}\n${e?.stack ?? ''}`.trim());
       return { state: null, refused: true, message };
     };

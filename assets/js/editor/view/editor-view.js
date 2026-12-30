@@ -895,7 +895,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   const clipHas = () => !!clip && (clip.comps.length > 0 || clip.wires.length > 0);
   function doPaste() {
     if (!clipHas()) return false;
-    const d = grid * 2 * ++pasteCount, made = [], madeWires = [];
+    const step = pasteCount + 1, d = grid * 2 * step, made = [], madeWires = [];   // the shift only advances when the paste happens: a refusal does not move the next one
     const {out: ok, settled: settledAs} = heldEdit(() => attempt(() => stack.transaction(t('undo.paste'), (s) => {
       const map = new Map(), jmap = new Map();
       const groups = new Map();
@@ -917,8 +917,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       if (made.length) s.joinPortsToWires(made);   // pasted onto a wire: joins it and replaces the piece of wire under it, like an insertion
       return true;
     })));   // paste and duplicate keep the domain rules: wires routed again, or the whole paste is taken back
-    if (ok === undefined) return false;
-    if (settledAs?.refused) { pasteCount--; return false; }
+    if (ok === undefined || settledAs?.refused) return false;
+    pasteCount = step;
     setSelectionKeys([...made.map((id) => keyC(id)), ...madeWires.filter((id) => doc.state.wires.some((w) => w.id === id)).map((id) => keyW(id))]);
     if (!settledAs) say(t('status.pasted', {count: made.length || madeWires.length}));
     return true;
