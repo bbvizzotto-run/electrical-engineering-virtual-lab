@@ -480,6 +480,10 @@ A importação de netlist (`parseNetlistText` em `domains/analog-sync.js`) posic
 
 Exemplos Spice, antes → depois (PR #352 → esta alteração): fio pelo corpo 10 → 0, pino sobre fio 3 → 0, sobreposições 2 → 0, cruzamentos perto de pino 3 → 0, fios em U 9 → 5, cruzamentos 5 → 2, curvas 67 → 50, comprimento 10500 → 11410 px (o flip-flop ficou mais espaçado). Flip-flop D: 8, 3, 2, 3, 4, 2 → 0, 0, 0, 0, 0, 0 (fios pelo corpo, pinos sobre fio, sobreposições, pulos perto de pino, U, cruzamentos). Pendências: os roteadores do FastSim ainda deixam fios pelo corpo e pulos perto de pinos (tetos no teste), e os laboratórios TBJ/FET e o latch SR gravado ainda têm um ou dois fios em U.
 
+## Acabamento dos exemplos (pontas soltas e rótulos de rede)
+
+Auditoria (`assets/js/editor/wire-finish.js`) e candidato opcional de limpeza local (`assets/js/editor-tools/wire-cleanup.js`), com inventário dos exemplos FastSim e SPICE, capturas e pendências, em [EXAMPLES-FINISHING.md](EXAMPLES-FINISHING.md). O candidato nunca altera o documento recebido e só mantém uma mudança que preserva a partição dos pinos, não cria defeito obrigatório e, para rótulo trocado por fio, reduz a legibilidade ponderada. Testes: `tests/editor-wire-finish.test.mjs`.
+
 ## Auto-layout (`assets/js/editor/auto-layout.js`)
 
 Módulo compartilhado e independente de domínio: `autoLayout({registry, netlist, previous, positions, options}) -> {document, stats, warnings}` gera (ou atualiza

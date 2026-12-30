@@ -1,0 +1,9 @@
+Firefox 162.0
+published: 165 equations, 6488 violations
+reference: 165 equations, 0 violations
+adapted: 165 equations, 0 violations
+Drawings that differ from the reference: 0
+Read back equal: 165 of 165
+Typed, reference: \frac{2}{+x^2}+\alpha ; the page has the focus: false
+Typed, adapted: V=\frac12+x^2+\alpha ; the page has the focus: false
+Virtual keyboard: 136 keys, 0 violations
