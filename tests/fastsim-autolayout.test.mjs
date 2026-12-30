@@ -137,7 +137,10 @@ test('net-label stubs may turn the label (90/270) so the wire leaves its pin str
   const stubs = r.diagram.wires.filter((w) => labels.has(w.from.componentId) || labels.has(w.to.componentId));
   const bent = stubs.filter((w) => (w.vertices ?? []).length).length;
   assert.ok(r.diagram.components.some((c) => labels.has(c.id) && (c.rotation === 90 || c.rotation === 270)), 'some label is turned');
-  assert.ok(bent <= 18 + (r.stats.nameLabels ?? 0), `label wires with bends: ${bent} (was 21 with the old rotation penalty; the labels that only carry a name come on top)`);
+  // the labels that only carry a name are measured apart, so that a worse drawing of the labels that already existed is not hidden by them
+  const names = new Set(r.stats.nameLabelIds ?? []), bentOf = (own) => stubs.filter((w) => (w.vertices ?? []).length && [w.from.componentId, w.to.componentId].some((id) => labels.has(id) && names.has(id) === own)).length;
+  assert.ok(bentOf(false) <= 18, `label wires with bends, without the name labels: ${bentOf(false)} (was 21 with the old rotation penalty)`);
+  assert.ok(bentOf(true) <= names.size, `name labels with a bent wire: ${bentOf(true)} of ${names.size}`);
 });
 
 test('auto-layout orients real components (rotation / mirror) only when it does not worsen the layout; orient:false disables it', () => {
@@ -280,6 +283,25 @@ test('long names are kept whole and the text written from the drawing gives back
   assert.ok(text.includes(A) && text.includes(B), text);
   const back = parseModelText(text);
   assert.ok(back.ok, JSON.stringify(back.errors));
+});
+
+test('names of any length are kept whole (64, 65 and 200 characters), also on nets of two pins, and two names with the same beginning stay apart', () => {
+  const part = (id, type, ports, params = {}) => ({ id, type, params, ports });
+  for (const length of [64, 65, 200]) {
+    const A = 'a'.repeat(length - 1) + 'x', B = 'a'.repeat(length - 1) + 'y';
+    const netlist = { components: [part('V1', 'vdc', { p: A, n: '0' }, { V: '10' }), part('R1', 'resistor', { p: A, n: B }, { R: '1' }), part('R2', 'resistor', { p: B, n: '0' }, { R: '1' }), part('GND1', 'ground', { p: '0' })] };
+    const layout = { V1: { x: 0, y: 0, rotation: 90 }, R1: { x: 100, y: 0 }, R2: { x: 200, y: 0, rotation: 90 }, GND1: { x: 100, y: 100 } };
+    const r = buildDiagram({ model: { netlist, layout } });
+    assert.equal(r.diagnostics.find((d) => d.code === 'net-names-lost'), undefined, String(length));
+    assert.equal(r.stats.namesLost, 0);
+    const names = new Set(r.diagram.components.filter((c) => c.type === 'label').map((c) => c.params.name));
+    assert.deepEqual([...names].sort(), [A, B], String(length));
+    const text = printModelText({ name: 't', diagram: r.diagram, submodels: {} });
+    assert.ok(text.includes(`p=${A}`) || text.includes(A), String(length));
+    assert.ok(text.includes(B), String(length));
+    const back = parseModelText(text);
+    assert.ok(back.ok, JSON.stringify(back.errors));
+  }
 });
 
 test('buck-live keeps the net names vin and vo (the names of the interface with the widgets) without spending the label budget of the connections', () => {

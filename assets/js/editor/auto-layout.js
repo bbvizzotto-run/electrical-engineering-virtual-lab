@@ -51,7 +51,7 @@ const POWER_REACH = 1.25;   // a power net keeps its wire over a longer span tha
 const SHAFT_CORNER = 200;   // a corner of a shaft of a gearbox that cannot be straight, in tenths of a grid step: as few as possible
 /** Names that the editor gives by itself. Any other name was chosen by the user: only a label shows it, and a net drawn without one loses it when the text is written again. */
 const AUTO_NET_NAME = /^n?\d+$/i;
-const USER_NET_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;   // what a label of the FastSim domain accepts (domains/fastsim.js)
+const USER_NET_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;   // an identifier of the text, of any length: the label carries it whole (what the label of the FastSim domain accepts, domains/fastsim.js)
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -1175,7 +1175,8 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const labelNames = new Set(keptHelperComps.filter((c) => isLabelType(c.type)).map((c) => c.params[d_of(c.type).netLabel.param]));
   for (const c of outComps) if (isLabelType(c.type)) labelNames.add(c.params[d_of(c.type).netLabel.param]);
   for (const name of namedNets) labelNames.add(name);   // reserved: other nets never take these names
-  for (const name of nets.keys()) if (USER_NET_NAME.test(name) && !AUTO_NET_NAME.test(name)) labelNames.add(name);   // the real names come first: a generated name never takes one
+  const userNames = new Set([...nets.keys()].filter((name) => USER_NET_NAME.test(name) && !AUTO_NET_NAME.test(name)));   // permanent: a failed attempt never frees one
+  for (const name of userNames) labelNames.add(name);   // the real names come first: a generated name never takes one
 
   /* ---------- 6. helpers (ground symbols, labels) and routing of the nets that are not kept ---------- */
   const bodyComps = () => [...outComps, ...keptHelperComps, ...newHelpers];
@@ -1422,7 +1423,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const labelledNames = new Set();   // names of the nets that have a label of the drawing
   function tryLabelNet(n, maxWireCost, groups, strict = false, given = null) {
     const hybrid = groups.some(g => g.length > 1);
-    const name = given ?? labelName(n), reserved = given !== null || namedNets.has(name);
+    const name = given ?? labelName(n), reserved = given !== null || namedNets.has(name) || userNames.has(name);
     const kinds = isPhysical(n.pins[0].port) ? 'phys' : 'sig';
     const plans = [];
     for (const group of groups) {
@@ -1531,7 +1532,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       const ok = pin.port.kind === 'electrical' ? !!labels.phys.get(pin.port.domain) : pin.port.kind === 'signal-out' && !!labels.goto;   // a signal gets its Goto on the driver
       if (!ok || isTie(pin.comp)) continue;
       const before = stats.labelsAdded;
-      if (tryLabelNet({...n, pins: [pin]}, Infinity, [[pin]])) { const k = stats.labelsAdded - before; stats.labelsAdded -= k; stats.nameLabels = (stats.nameLabels ?? 0) + k; labelledNames.add(n.name); break; }
+      if (tryLabelNet({...n, pins: [pin]}, Infinity, [[pin]])) { const k = stats.labelsAdded - before; stats.labelsAdded -= k; stats.nameLabels = (stats.nameLabels ?? 0) + k; (stats.nameLabelIds ??= []).push(newHelpers[newHelpers.length - 1].id); labelledNames.add(n.name); break; }
     }
   }
 
@@ -1576,7 +1577,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   stats.domainViolations = domainViolations(state, registry, drawnNow).map((v) => ({...v, ...netsOfWires(state, v.wires)}));
   if (domainPolicy && !options.relaxed) assertDomainGeometry(state, registry, drawnNow);
   const lost = options.pieces ? [] : namesLost(state);
-  stats.namesLost = lost.filter((n) => n.pins.length > 2 && labelCapable(n)).length;   // what the choice of the drawing can still avoid
+  stats.namesLost = lost.filter((n) => n.pins.length > 1 && labelCapable(n)).length;   // what the choice of the drawing can still avoid
   if (lost.length) diagnose('net-names-lost', {names: lost.map((n) => n.name).join(', '), count: lost.length}, 'info');
   shaftsOpen = Math.max(shaftsOpen, bentShafts);
   measureLayout(state,registry,qualityBodyOf,G,stats,warnings,shaftsOpen,domainPolicy);
