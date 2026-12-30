@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { evlmView, checkRevision } from '../assets/js/evlm/fastsim-view.js';
+import { createEvlmDocument } from '../assets/js/evlm/edit.js';
 import { sourceText } from '../assets/js/evlm/source.js';
 
 const EX = new URL('../docs/evlm/examples/', import.meta.url);
@@ -128,4 +129,32 @@ test('messages of what the FastSim does not run come in the page language', () =
   const en = evlmView(read('pll_lab.evlm'), { lang: 'en' });
   assert.match(en.problems.engine[0].message, /^port en: enable is not simulated by the FastSim yet\.$/);
   assert.equal(en.problems.engine[0].line, 13);
+});
+
+const devExample = (name) => readFileSync(new URL('../experiments/fast-sim/examples/' + name + '.evlm', import.meta.url), 'utf8');
+const withoutGeometry = (text) => text.replace(/^  (?:layout|wires)\n[\s\S]*?^  end\n/gm, '');
+
+test('development hierarchy is opt-in per document and leaves stored geometry alone', () => {
+  const stored = devExample('buck-live'), bare = withoutGeometry(stored);
+  assert.notEqual(bare, stored);
+  const baseline = createEvlmDocument(bare), chosen = createEvlmDocument(bare, {hierarchy: true});
+  assert.equal(baseline.view.layout.hierarchyTrials, undefined);
+  assert.ok(chosen.view.layout.hierarchyTrials.some(({trial}) => trial?.selected));
+  assert.notDeepEqual(geometry(chosen.view.model.diagram), geometry(baseline.view.model.diagram));
+  assert.equal(chosen.text, bare);
+  const before = geometry(chosen.view.model.diagram);
+  chosen.setText(bare + '\n% development trial\n');
+  assert.equal(chosen.hierarchy, true);
+  assert.deepEqual(geometry(chosen.view.model.diagram), before);
+  chosen.undo();
+  assert.equal(chosen.text, bare);
+  assert.deepEqual(geometry(chosen.view.model.diagram), before);
+  assert.deepEqual(geometry(evlmView(stored, {hierarchy: true}).model.diagram), geometry(evlmView(stored).model.diagram));
+});
+
+test('development hierarchy keeps the conventional drawing if its candidate is rejected', () => {
+  const bare = withoutGeometry(devExample('widgets-xy'));
+  const baseline = evlmView(bare), trial = evlmView(bare, {hierarchy: true});
+  assert.ok(trial.layout.hierarchyTrials.some(({trial}) => trial?.selected === false));
+  assert.deepEqual(geometry(trial.model.diagram), geometry(baseline.model.diagram));
 });
