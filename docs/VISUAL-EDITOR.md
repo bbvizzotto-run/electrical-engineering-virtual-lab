@@ -533,6 +533,8 @@ Só falhas de um desenho (`LayoutError`: `domain-geometry`, `connectivity`, `rou
 | Roteamento automático | nunca gera cruzamento proibido nem eixo torto sem engrenagem; sem traçado válido, o desenho é recusado |
 | Componente movido pelo texto | os fios dele são traçados de novo e os demais ficam. Se o texto tem a seção `wires`, o traçado novo é escrito nas linhas desses fios (`writeDrawnWires`) |
 | Componente movido, girado ou espelhado no Canvas | os fios acompanham. Ao soltar, se surgir violação nova, só os fios dela são traçados de novo, no mesmo passo de desfazer |
+| Componente inserido, colado ou duplicado; giro de 45° ou chanfro de fio SEP | passam pela mesma validação: fios com violação nova são traçados de novo; sem traçado válido, a inserção/colagem/giro inteira é desfeita (seleção anterior mantida, sem passo de desfazer nem de refazer) |
+| Falha inesperada da validação (exceção) | a edição não é aceita por omissão: é desfeita, com mensagem traduzida (`layout.settleFailed` para falha de layout, `layout.settleError` para erro de programação) e o detalhe técnico no console e no registro (`assets/js/fastsim/settle-edit.js`; teste `tests/fastsim-settle-edit.test.mjs`) |
 | Fio desenhado ou remodelado à mão sobre um eixo, ou entre potência e térmico | traçado de novo em volta; sem caminho, a edição é desfeita |
 | Segmento, vértice ou junção de um eixo arrastado para fora da reta | a edição é desfeita; só o eixo ligado a um `gearbox` aceita curvas |
 | Reroteamento impossível | fica o último desenho válido, com o motivo na linha de estado e no console (Canvas) ou na aba Texto e no console (texto). A edição recusada no Canvas não deixa passo de desfazer nem de refazer |
