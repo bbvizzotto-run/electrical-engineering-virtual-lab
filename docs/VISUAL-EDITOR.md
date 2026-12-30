@@ -599,8 +599,8 @@ Baseline e candidato passam pela mesma finalização (medidores, rótulos) antes
 e cada medida é protegida individualmente: ordem, partição de pinos, nomes originais, nomes perdidos
 (só os já perdidos pelo convencional, como `vin, vo` no buck-live), vetor de defeitos, cruzamentos,
 curvas, retornos em U, nomes perdidos, corpos atravessados na finalização e avaliação.
-Amostra de 26 exemplos `.evlm` de `experiments/fast-sim/examples` sem geometria: 5 tentativas, 1 selecionada
-(buck-live); recusas por qualidade/cruzamentos/curvas (widgets-xy, rl-pi), por nomes (pv-generator*) e por
+Amostra dos exemplos `.evlm` de `experiments/fast-sim/examples` sem geometria: 6 tentativas, 1 selecionada
+(buck-live); recusas por qualidade/curvas (widgets-xy, rl-pi), por nomes (pv-generator*) e por
 vários itens (synchronous-generators, cujo tempo sobe de ~1,9 s para ~14,7 s). Os exemplos dab-battery e
 rectifier-12-pulse-scr já estão ordenados e são pulados. Limitações: tempos de uma só execução, sem p50/p95, e
 sem validação visual no navegador. O padrão de produção permanece inalterado nesta etapa.
