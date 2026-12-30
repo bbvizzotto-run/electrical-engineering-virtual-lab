@@ -14,18 +14,27 @@ import { EditorError } from '../editor/document.js?v=1.1.183';
  */
 export function createSettleEdit({ registry, tr, log = () => {}, toState, settle = settleDiagram }) {
   return function settleEdit({ before, after, kind }) {
-    let r;
-    try { r = settle({ registry, before, after, reshaped: kind === 'wire' }); }
-    catch (e) {
+    // the whole check is inside one try: the call, the reading of its answer and the conversion of the new drawing. Whatever fails, the edit is taken back.
+    const failed = (e) => {
       const message = tr(isLayoutFailure(e) || e instanceof EditorError ? 'layout.settleFailed' : 'layout.settleError', { message: String(e?.message ?? e) });
       console.error('settle', e);
       log(`${message}\n${e?.stack ?? ''}`.trim());
       return { state: null, refused: true, message };
-    }
-    if (r.status === 'kept') return null;
-    if (r.status === 'rerouted') return { state: toState(r.document), message: tr('layout.rerouted') };
-    const message = tr('layout.editRefused', { reasons: r.diagnostics.map((d) => tr(`layout.why.${d.code}`, d.params)).join(' ') });
-    log(message);
-    return { state: null, refused: true, message };
+    };
+    try {
+      const r = settle({ registry, before, after, reshaped: kind === 'wire' });
+      if (r?.status === 'kept') return null;
+      if (r?.status === 'rerouted') {
+        const state = toState(r.document);
+        if (!state || typeof state !== 'object') throw new TypeError('settle: the drawing routed again is not a state');
+        return { state, message: tr('layout.rerouted') };
+      }
+      if (r?.status === 'refused') {
+        const message = tr('layout.editRefused', { reasons: r.diagnostics.map((d) => tr(`layout.why.${d.code}`, d.params)).join(' ') });
+        log(message);
+        return { state: null, refused: true, message };
+      }
+      throw new TypeError(`settle: unexpected answer ${JSON.stringify(r?.status)}`);
+    } catch (e) { return failed(e); }
   };
 }

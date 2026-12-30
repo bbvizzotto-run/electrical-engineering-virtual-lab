@@ -18,17 +18,17 @@ const tr = (key, params = {}) => `${key}${Object.keys(params).length ? ' ' + JSO
 const partition = (state) => computeNets(state, reg).map((n) => n.ports.map((p) => `${p.componentId}.${p.portId}`).sort().join(' ')).filter((x) => x.includes(' ')).sort();
 
 /** The Canvas as editor-view.js has it: a mark at the start of the gesture, settleEdit at its end, stack.settle with what it answers. */
-function canvas(state, { settle } = {}) {
-  const doc = createDocument({ domain: 'fastsim', registry: reg }), stack = createCommandStack(doc), logged = [];
-  stack.applyState(state); stack.clearHistory();
-  const settleEdit = createSettleEdit({ registry: reg, tr, log: (text) => logged.push(text), toState: stateOf, ...(settle ? { settle } : {}) });
-  const edit = (fn, kind = 'move') => {
-    const mark = stack.mark(); fn(stack);
-    const r = settleEdit({ before: mark.state, after: doc.state, kind });
-    if (r) stack.settle(mark, r.state ?? mark.state);
+function canvas(state, { settle, toState = stateOf, limit } = {}) {
+  const doc = createDocument({ domain: 'fastsim', registry: reg }), stack = createCommandStack(doc, limit ? { limit } : undefined), logged = [], heard = [];
+  stack.applyState(state); stack.clearHistory(); stack.subscribe((e) => heard.push(e.type));
+  const settleEdit = createSettleEdit({ registry: reg, tr, log: (text) => logged.push(text), toState, ...(settle ? { settle } : {}) });
+  const edit = (fn, kind = 'move') => {   // `gesture` and `settle` of editor-view.js
+    const mark = stack.mark({ hold: true }); fn(stack);
+    let r; try { r = settleEdit({ before: mark.state, after: doc.state, kind }); } catch (e) { r = { state: null, refused: true }; }
+    if (r) stack.settle(mark, r.state ?? mark.state); else stack.release(mark);
     return r;
   };
-  return { doc, stack, edit, logged, broken: () => drawingViolations(doc.state, reg).map((v) => v.code) };
+  return { doc, stack, edit, logged, heard, broken: () => drawingViolations(doc.state, reg).map((v) => v.code) };
 }
 const shaft = (opts) => canvas(stateOf(evlmView(crossed(opts)).model.diagram));
 /** What paste and duplicate do (editor-view.js, doPaste): copies of the components and of the wires between them, shifted by `d`, in one transaction. */
@@ -112,4 +112,64 @@ test('the messages of the edit exist in pt-BR, en and es', async () => {
   const { readFileSync } = await import('node:fs');
   const all = JSON.parse(readFileSync(new URL('../experiments/fast-sim/locales.json', import.meta.url), 'utf8'));
   for (const lang of ['pt-BR', 'en', 'es']) for (const key of ['layout.settleFailed', 'layout.settleError']) assert.match(all[lang][key] ?? '', /\{message\}/, `${lang} ${key}`);
+});
+
+test('a refused edit leaves the whole history as it was: the redo that was there, the oldest entry of a full stack, and the entry it could have joined', () => {
+  const state = stateOf(evlmView(crossed()).model.diagram);
+  const c = canvas(state, { limit: 3 });
+  for (const x of [100, 140, 180]) c.edit(insert('resistor', { x, y: 100 }));   // the stack is full
+  c.stack.undo(); assert.deepEqual([c.stack.undoDepth, c.stack.redoDepth], [2, 1]);
+  const first = c.stack.undoLabel, here = c.doc.state;
+  const r = c.edit(insert('resistor', { x: 300, y: 200 }));   // refused: a pin on the shaft
+  assert.equal(r.refused, true); assert.equal(c.doc.state, here);
+  assert.deepEqual([c.stack.undoDepth, c.stack.redoDepth], [2, 1], 'undo and redo are the ones before the edit'); assert.equal(c.stack.undoLabel, first);
+  c.stack.redo(); assert.equal(c.stack.redoDepth, 0);
+  // a full stack: the refused edit does not push the oldest entry out
+  const full = canvas(state, { limit: 2 }); for (const x of [100, 140]) full.edit(insert('resistor', { x, y: 100 }));
+  const fullState = full.doc.state; full.edit(insert('resistor', { x: 300, y: 200 })); assert.equal(full.stack.undoDepth, 2);
+  full.stack.undo(); full.stack.undo(); assert.equal(full.stack.canUndo, false); assert.notEqual(full.doc.state, fullState);
+  // arrow keys: a move that joins the previous step and is refused is taken back alone, and the step is as it was
+  const j = canvas(state); j.edit((s) => s.moveComponents(['R'], 0, 10));
+  const moved = j.doc.state, depth = j.stack.undoDepth, top = j.stack.undoLabel;
+  assert.equal(j.edit((s) => s.moveComponents(['J2'], 0, 30)).refused, true);
+  assert.equal(j.doc.state, moved); assert.equal(j.stack.undoDepth, depth); assert.equal(j.stack.undoLabel, top);
+  j.stack.undo(); assert.equal(j.doc.getComponent('R').position.y, 0, 'undo takes back the step that was there');
+});
+
+test('a refused edit is not heard by the listeners; an accepted one is, and so is one that stays as it is', () => {
+  const state = stateOf(evlmView(crossed()).model.diagram), c = canvas(state);
+  c.edit(insert('resistor', { x: 300, y: 200 }));   // refused
+  assert.deepEqual(c.heard, [], 'nothing outside the document hears of it (dirty flag, revision, results)');
+  c.edit(insert('resistor', { x: 300, y: 100 }));   // kept
+  assert.ok(c.heard.length > 0 && c.heard.every((t) => t === 'do')); const kept = c.heard.length;
+  const r = c.edit(paste(c.doc.state, ['V', 'R'], ['W2'], { x: 0, y: 260 }));   // routed again
+  assert.equal(r.message, 'layout.rerouted'); assert.ok(c.heard.length > kept); assert.equal(c.heard.at(-1), 'do');
+});
+
+test('the check fails fail-closed in every step: the answer of settle, the conversion of the new drawing and a callback that throws', () => {
+  const state = stateOf(evlmView(crossed()).model.diagram);
+  const errors = console.error; console.error = () => {};
+  try {
+    for (const [name, opts] of [
+      ['conversion', { toState: () => { throw new TypeError('bad document'); } }],
+      ['invalid answer', { settle: () => ({ status: 'maybe' }) }],
+      ['no answer', { settle: () => undefined }],
+      ['rerouted without a state', { settle: () => ({ status: 'rerouted', document: {} }), toState: () => null }],
+    ]) {
+      const c = canvas(state, opts), start = c.doc.state, was = c.stack.undoDepth;
+      const r = c.edit(paste(start, ['V', 'R'], ['W2'], { x: 0, y: 260 }));   // each injected step fails: the edit is taken back
+      assert.equal(r.refused, true, name);
+      assert.equal(c.doc.state, start, name); assert.equal(c.stack.undoDepth, was, name); assert.deepEqual(c.heard, [], name);
+      assert.match(r.message, /^layout\.settle(Error|Failed)/, name); assert.ok(c.logged.length > 0, name);
+    }
+  } finally { console.error = errors; }
+});
+
+test('after a paste routed again the nets are the ones of the original plus the nets of the copies, and no shaft is crossed', () => {
+  const state = stateOf(evlmView(crossed()).model.diagram), c = canvas(state), before = partition(state);
+  const r = c.edit(paste(state, ['V', 'R'], ['W2'], { x: 0, y: 260 }));
+  assert.equal(r.message, 'layout.rerouted'); assert.deepEqual(c.broken(), []);
+  const after = partition(c.doc.state);
+  for (const net of before) assert.ok(after.includes(net), `the net ${net} is kept`);
+  assert.equal(after.length, before.length + 1, 'one new net: the copy of W2');
 });
