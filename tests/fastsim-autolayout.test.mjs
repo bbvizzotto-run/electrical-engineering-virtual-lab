@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fromJSON, computeNets } from '../assets/js/editor/document.js';
-import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality } from '../assets/js/editor/auto-layout.js';
+import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty, hierarchyStatChecks, HIERARCHY_SIGNAL_LABELS, HIERARCHY_INTERFACE_LABELS } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { createFastSimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
@@ -313,4 +313,195 @@ test('every layout notice has a text in the three languages', () => {
     assert.ok(text, `${lang} ${code}`);
     for (const name of names) assert.ok(text.includes(`{${name}}`), `${lang} ${code} {${name}}`);
   }
+});
+
+
+// First experimental hierarchy profile: no placement/region is reinterpreted,
+// and the baseline remains the default until the visual validation is complete.
+test('hierarchy: physical port semantics, widget roles and interfaces', () => {
+  const e = {kind:'electrical',domain:'electrical'}, m = {kind:'electrical',domain:'mechanical'},
+    t = {kind:'electrical',domain:'thermal'}, signal = {kind:'signal-in',domain:'real'};
+  assert.equal(hierarchyGroup([e,m,signal]), 'interface');
+  assert.equal(hierarchyGroup([e,t,signal]), 'power');
+  assert.equal(hierarchyGroup([t,signal]), 'thermal');
+  assert.equal(hierarchyGroup([m,signal]), 'mechanical');
+  assert.equal(hierarchyGroup([signal]), 'control');
+  assert.equal(hierarchyGroup([signal],'widget-result'), 'widget-result');
+  assert.equal(hierarchyGroup([signal],'widget-control'), 'widget-control');
+  assert.equal(hierarchyGroup([{kind:'any'}]), null);
+  const groups = new Map([['W','widget-control'],['R','widget-result'],['P','power'],['M','mechanical'],['T','thermal'],['C','control']]);
+  const placements = [...groups.keys()].map((id,i)=>({id,position:{x:[0,100,0,100,0,0][i],y:[300,300,0,0,100,200][i]},rotation:0,mirror:false}));
+  const size = () => ({W:20,H:20});
+  assert.equal(hierarchyPenalty(placements,groups,size),0);
+  // Widgets above the plant/control, or on the wrong side, are no longer preferred.
+  for (const [id, axis, value] of [['W','y',-100],['R','y',150],['W','x',200],['M','y',400]]) {
+    const moved=structuredClone(placements);
+    moved.find(p=>p.id===id).position[axis]=value;
+    assert.ok(hierarchyPenalty(moved,groups,size)>0,id);
+  }
+  // Mechanical must also precede widgets in models with no control or electrical domain.
+  const mechAndWidget=placements.filter(p=>['M','R'].includes(p.id));
+  assert.equal(hierarchyPenalty(mechAndWidget,groups,size),0);
+  mechAndWidget.find(p=>p.id==='R').position.y=-100;
+  assert.equal(hierarchyPenalty(mechAndWidget,groups,size),1);
+});
+test('hierarchy: buck-live trial improves order without worsening baseline, deterministic and same pin partition', () => {
+  const {model} = parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const subs=model.submodels??{}, reg=createFastSimRegistry(subs);
+  const before=buildDiagram({model,subs}), after=buildDiagram({model,subs,hierarchy:true});
+  const trial=after.stats.hierarchyTrial;
+  assert.ok(trial?.selected,JSON.stringify(trial));
+  assert.equal(trial.candidatePenalty,0);
+  assert.ok(trial.candidatePenalty<trial.baselinePenalty);
+  const pos=id=>after.diagram.components.find(c=>c.id===id).position;
+  const controls=['KD','SX'], results=['DV','DI','GV','SCV','SCI'];
+  const lowerRow=[...controls,...results];
+  assert.ok(Math.max(...['V1','Q1','D1','L1','C1','R1','R2'].map(id=>pos(id).y))<pos('PW1').y);
+  assert.ok(lowerRow.every(id=>pos(id).y>pos('PW1').y));
+  assert.ok(Math.max(...controls.map(id=>pos(id).x))<Math.min(...results.map(id=>pos(id).x)));
+  assert.deepEqual(after.diagram,buildDiagram({model,subs,hierarchy:true}).diagram);
+  for(const k of ['crossings','bends','uTurns','namesLost']) assert.ok(after.stats[k]<=before.stats[k],k);
+  assert.ok(after.stats.defects.every((n,i)=>n<=before.stats.defects[i]));
+  assert.deepEqual(after.stats.domainViolations,[]);
+  // Independent semantic comparison: include every actual terminal from the
+  // original netlist, even those omitted by a diagram writer as unconnected.
+  const original=toNetlist({netlist:model.netlist},reg);
+  const isRef = n => ['0','gnd','GND'].includes(String(n));
+  const grounds = new Set(['ground','mech_ground','thermal_ground']);
+  const pins = original.components.filter(c=>!grounds.has(c.type)).flatMap(c=>Object.keys(c.ports??{}).map(p=>[c.id,p]));
+  function signature(nl) {
+    const byId=new Map(nl.components.map(c=>[c.id,c])), groups=new Map();
+    const refs=new Set(nl.components.filter(c=>grounds.has(c.type)).flatMap(c=>Object.values(c.ports??{})));
+    for(const [id,p] of pins) {
+      const ref=id+'.'+p, n=byId.get(id)?.ports?.[p];
+      const key=n===undefined?'open:'+ref:(isRef(n)||refs.has(n))?'ref':'net:'+n;
+      if(!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push(ref);
+    }
+    return [...groups].map(([k,v])=>(k==='ref'?'ref:':'')+v.sort().join(' ')).sort();
+  }
+  const actual=toNetlist({diagram:after.diagram},reg);
+  assert.deepEqual(signature(actual),signature(original));
+  assert.ok(sameTopology(actual,toNetlist({diagram:before.diagram},reg)));
+  assert.deepEqual(after.diagnostics,before.diagnostics);
+  assert.deepEqual(bodyOverlaps(fromJSON(after.diagram,reg).state,reg,sizeOf,0),[]);
+});
+test('hierarchy: explicit placements and incremental diagrams never run the profile', () => {
+  const {model}=parseExample('buck-live.evlm');
+  const subs=model.submodels??{};
+  const withLayout=buildDiagram({model,subs,hierarchy:true});
+  assert.equal(withLayout.stats.hierarchyTrial,undefined);
+  assert.deepEqual(withLayout.diagram,buildDiagram({model,subs}).diagram);
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const previous=buildDiagram({model,subs}).diagram;
+  const cameBack=buildDiagram({model,subs,previous,hierarchy:true});
+  assert.equal(cameBack.stats.hierarchyTrial,undefined);
+  assert.deepEqual(cameBack.diagram,buildDiagram({model,subs,previous}).diagram);
+});
+
+test('hierarchy: a less legible trial leaves the conventional drawing unchanged', () => {
+  const {model}=parseExample('widgets-xy.evlm');
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const subs=model.submodels??{};
+  const baseline=buildDiagram({model,subs}), candidate=buildDiagram({model,subs,hierarchy:true});
+  assert.ok(candidate.stats.hierarchyTrial);
+  assert.equal(candidate.stats.hierarchyTrial.selected,false);
+  assert.ok(candidate.stats.hierarchyTrial.rejected.length>0);   // the measure that stopped it is named
+  assert.deepEqual(candidate.diagram,baseline.diagram);
+});
+
+test('hierarchy: already ordered drawings skip the candidate, with no extra routing', () => {
+  for (const file of ['dab-battery.json','rectifier-12-pulse-scr.json']) {
+    const {model}=parseExample(file);
+    delete model.layout; delete model.wiring; delete model.drawings;
+    const subs=model.submodels??{};
+    const baseline=buildDiagram({model,subs}), candidate=buildDiagram({model,subs,hierarchy:true});
+    assert.deepEqual(candidate.stats.hierarchyTrial,{selected:false,baselinePenalty:0,candidatePenalty:null,skipped:'ordered'},file);
+    assert.deepEqual(candidate.diagram,baseline.diagram,file);
+    assert.equal(candidate.stats.expansions,baseline.stats.expansions,file+': no candidate routing');
+  }
+});
+
+test('hierarchy: names lost before the profile stay the only ones lost (buck-live vin, vo)', () => {
+  const {model}=parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const subs=model.submodels??{};
+  const lostOf = r => r.diagnostics.filter(d=>d.code==='net-names-lost').flatMap(d=>d.params.names.split(', ')).sort();
+  const before=buildDiagram({model,subs}), after=buildDiagram({model,subs,hierarchy:true});
+  assert.ok(after.stats.hierarchyTrial.selected);
+  assert.deepEqual(lostOf(before),['vin','vo']);   // already lost by the conventional drawing: not a regression
+  assert.deepEqual(lostOf(after),lostOf(before));
+  assert.deepEqual(after.stats.hierarchyTrial.rejected,[]);
+});
+
+test('hierarchy: a declared SEP region without layout or wiring is never rearranged', () => {
+  const {model}=parseExample('ieee30-gd-faltas.evlm');
+  delete model.layout; delete model.wiring;
+  assert.ok((model.drawings??[]).some(c=>c.type==='sep_region'));
+  const subs=model.submodels??{};
+  const baseline=buildDiagram({model,subs}), candidate=buildDiagram({model,subs,hierarchy:true});
+  assert.equal(candidate.stats.hierarchyTrial,undefined);
+  assert.deepEqual(candidate.diagram,baseline.diagram);
+});
+
+test('hierarchy: label policy by class (only interface and signal labels may grow, within the stated allowances)', () => {
+  const {model}=parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const subs=model.submodels??{};
+  const before=buildDiagram({model,subs}), after=buildDiagram({model,subs,hierarchy:true});
+  assert.ok(after.stats.hierarchyTrial.selected);
+  const by=(r,k)=>r.stats.labelsAddedByClass?.[k]??0;
+  for (const k of ['power','thermal','mechanical']) assert.ok(by(after,k)<=by(before,k),k);
+  assert.ok(by(after,'interface')-by(before,'interface')<=HIERARCHY_INTERFACE_LABELS);
+  assert.ok(by(after,'signal')-by(before,'signal')<=HIERARCHY_SIGNAL_LABELS);
+  for (const k of ['overlaps','touches','strayDots']) assert.ok(after.stats.ambiguousBy[k]<=before.stats.ambiguousBy[k],k);
+});
+
+test('hierarchy: every measure rejects a worse candidate on its own, never hidden in a sum', () => {
+  const stats = () => ({defects:[0,0,0,0,0,0,0], crossings:1, bends:5, uTurns:0, namesLost:0, lateBodyHits:0,
+    ambiguousBy:{overlaps:0,touches:0,strayDots:0}, quality:[0,0,0,0,0,100],
+    labelsAddedByClass:{power:1,thermal:1,interface:2,signal:1,mechanical:0}});
+  const fails = f => Object.entries(hierarchyStatChecks(stats(), f)).filter(([,ok]) => !ok).map(([k]) => k);
+  const better = () => ({...stats(), quality:[0,0,0,0,0,10], bends:3});   // much better overall
+  assert.deepEqual(fails(better()), []);
+  // one worse measure is rejected even though the aggregate (quality) is far better
+  const worse = edit => { const f = better(); edit(f); return fails(f); };
+  assert.deepEqual(worse(f => f.defects[1] = 1), ['defects']);
+  assert.deepEqual(worse(f => f.crossings = 2), ['metrics']);
+  assert.deepEqual(worse(f => f.uTurns = 1), ['metrics']);
+  assert.deepEqual(worse(f => f.namesLost = 1), ['metrics']);
+  assert.deepEqual(worse(f => f.ambiguousBy.touches = 1), ['ambiguous']);
+  assert.deepEqual(worse(f => f.lateBodyHits = 1), ['lateBodyHits']);
+  assert.deepEqual(worse(f => f.quality = [0,0,1,0,0,0]), ['quality']);
+  for (const k of ['power','thermal']) assert.deepEqual(worse(f => f.labelsAddedByClass[k]++), ['labels:'+k]);
+  assert.deepEqual(worse(f => f.labelsAddedByClass.interface += HIERARCHY_INTERFACE_LABELS), []);
+  assert.deepEqual(worse(f => f.labelsAddedByClass.interface += HIERARCHY_INTERFACE_LABELS + 1), ['labels:interface']);
+  assert.deepEqual(worse(f => f.labelsAddedByClass.mechanical = 1), ['labels:mechanical']);
+  // signal labels: up to the allowance, not beyond
+  assert.deepEqual(worse(f => f.labelsAddedByClass.signal += HIERARCHY_SIGNAL_LABELS), []);
+  assert.deepEqual(worse(f => f.labelsAddedByClass.signal += HIERARCHY_SIGNAL_LABELS + 1), ['labels:signal']);
+});
+
+test('hierarchy: widgets stay upright (0 degrees, no mirror), probes and electrical parts may still turn', () => {
+  const {model}=parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const subs=model.submodels??{};
+  const after=buildDiagram({model,subs,hierarchy:true});
+  assert.ok(after.stats.hierarchyTrial.selected,JSON.stringify(after.stats.hierarchyTrial));
+  for (const id of ['KD','DI','GV','SCV','SCI']) {
+    const c=after.diagram.components.find(x=>x.id===id);
+    assert.ok(c,id); assert.equal(c.rotation,0,id); assert.equal(!!c.mirror,false,id);
+  }
+});
+
+test('hierarchy: result instruments are distributed in a near-square grid, not one tall column', () => {
+  const {model}=parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const after=buildDiagram({model,subs:model.submodels??{},hierarchy:true});
+  assert.ok(after.stats.hierarchyTrial.selected);
+  const results=['DV','DI','GV','SCV','SCI'].map(id=>after.diagram.components.find(c=>c.id===id).position);
+  const cols=new Set(results.map(p=>p.x)).size, rows=new Set(results.map(p=>p.y)).size;
+  assert.equal(cols,Math.ceil(Math.sqrt(results.length)));
+  assert.equal(rows,Math.ceil(results.length/cols));
 });
