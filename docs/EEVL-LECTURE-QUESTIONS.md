@@ -164,6 +164,16 @@ A segunda parcela é uma folga para o arredondamento do computador. Sem ela, 1,0
 
 Sem correção automática: o aluno escreve, pede a resposta comentada e compara. A solução é obrigatória. Pistas, comentários, `data-attempts` e `data-reveal` são recusados. `data-lines`, de 2 a 40, é a altura do campo (padrão 5).
 
+**[Proposta, L11m]** A resposta comentada permanece e será possível definir uma rubrica
+estruturada opcional (critérios, máximos/pesos, níveis e descritores), com pontuação por
+critério, autoavaliação, correção humana ou sugestão por IA revisada pelo professor.
+A rubrica não está implementada e não altera a dissertativa atual. A primeira versão
+(L11m.0) será uma lista simples de critérios e pontos, com revisão manual; níveis avançados
+ficam para depois. Projetos iniciais (L11n.0) serão aulas normais com várias atividades
+avaliáveis, sem gerenciador de projetos próprio. Reutilizar o núcleo
+comum de scoring, com estado pendente distinto de zero. A mesma rubrica poderá avaliar
+etapas de projetos e critérios globais (L11n), sem duplicar notas. Ver [plano, seção 7.6.9](EEVL-LECTURE-PLAN.md#769-rubricas-e-projetos-multietapas-proposta-de-30122026).
+
 ### Lacunas (Cloze)
 
 O texto fica no enunciado, com um `span` vazio em cada lacuna. As respostas ficam em partes `gap`, com o mesmo nome:
@@ -457,7 +467,7 @@ O segundo comando responde aos exemplos deste documento numa aula salva, aberta 
 
 ## Equivalência com o Moodle
 
-A importação e a exportação ficam para depois da primeira versão. Os campos abaixo saem da documentação do [XML](https://docs.moodle.org/en/Moodle_XML_format), da [resposta curta](https://docs.moodle.org/en/Short-Answer_question_type), da [associação](https://docs.moodle.org/en/Matching_question_type) e do [Cloze](https://docs.moodle.org/en/Embedded_Answers_(Cloze)_question_type). **[Pendente]** Conferir na documentação as calculadas, as pistas e o comentário geral, e testar tudo numa instalação de verdade.
+A exportação seletiva Moodle XML será complementar à integração SCORM 1.2 prioritária (L11i, [plano 7.6.8](EEVL-LECTURE-PLAN.md#768-interoperabilidade-com-moodle-proposta-de-30122026)). Importação e GIFT ficam para decisão posterior. A tabela abaixo é um inventário de candidatos, **não uma garantia de exportação por tipo**. O HTML do Lecture continua sendo a fonte e pode ter recursos além do Moodle. Os campos abaixo saem da documentação do [XML](https://docs.moodle.org/en/Moodle_XML_format), da [resposta curta](https://docs.moodle.org/en/Short-Answer_question_type), da [associação](https://docs.moodle.org/en/Matching_question_type) e do [Cloze](https://docs.moodle.org/en/Embedded_Answers_(Cloze)_question_type). **[Pendente]** Conferir na documentação as calculadas, as pistas e o comentário geral, e testar tudo numa instalação de verdade.
 
 | Aqui | Moodle | Diferença |
 | --- | --- | --- |
@@ -471,6 +481,22 @@ A importação e a exportação ficam para depois da primeira versão. Os campos
 | `calculated`, `calculated-choice` | Calculadas | Só quando o script é uma fórmula simples |
 | `algorithm` | — | Sem equivalente |
 | `hint`, `solution`, `data-when` | Pistas, `generalfeedback` e comentários combinados | — |
+
+### Critérios de exportação seletiva (proposta)
+
+- **Candidatas à primeira etapa:** `choice`, `truefalse`, `numeric`, `short`, `matching`, `essay` e `cloze`, somente quando a instância usa campos e regras equivalentes. Cloze já existe no Lecture: validar cada lacuna (numérica, curta ou escolha), a composição das notas e as imagens/equações.
+- Para múltipla escolha, testar conjunto exato, alternativas com nota negativa e seleção de todas. Para numérica, converter a tolerância somente se a região de aceitação e a conversão de unidades forem preservadas. Testar normalização de texto, associação sem par, feedback e as notas parciais. Uma divergência de correção torna a questão incompatível, mesmo se o enunciado couber no XML.
+- `calculated` e `calculated-choice`: exportação condicional, somente para fórmulas/datasets Moodle equivalentes, com verificação numérica de variantes e notas. Não enviar scripts EEVL Scripts como fórmulas.
+- `algorithm`, scripts arbitrários, questões dependentes de simuladores, widgets/medições ou futuras extensões sem tradução validada: não exportar como questão Moodle XML. Continuam plenamente editáveis no Lecture.
+- Mostrar relatório por questão com ID, slide, tipo, classificação e motivo. Exportar apenas equivalentes; aproximações, se implementadas, exigem confirmação explícita, não alteram a fonte e explicam a diferença. Não converter silenciosamente tipos incompatíveis nem incluir gabaritos em arquivos de resultados de alunos.
+- Testar importação no banco de questões de uma instalação Moodle, gabaritos e critérios de nota reais, inclusive o Cloze; identificar versão e limitações. Nenhuma compatibilidade é anunciada como verificada antes disso.
+
+O **arquivo de resultado do aluno** (L11j) e o SCORM (L11k) são saídas distintas do Moodle XML
+(L11i); ver o plano para identificação de tentativa, pontuação, integridade e validação.
+Rubricas e projetos (L11m/L11n) só terão exportação Moodle XML quando houver equivalência
+verificada de instância e critérios; se não houver, mantê-los no Lecture/SCORM e explicar
+os limites do transporte de evidências e de correção manual. A correção assistida por IA
+(L11o) não é uma funcionalidade nativa do SCORM.
 
 ## O que muda no guia para IA
 
