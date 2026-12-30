@@ -62,6 +62,8 @@ Para decidir: abrir a solução e recomeçar permite 100; uma questão sem limit
 - **Avaliação formativa.** A nota é calculada no navegador, e o gabarito está na página. Um aluno pode alterar os dois.
 - **4.096 caracteres** em `cmi.suspend_data`. Três questões curtas usaram cerca de 450. Quando não cabem, as respostas só voltam na mesma aba: em outro computador, o aluno vê as últimas que couberam.
 - O que fica na aba some quando ela é fechada.
+- Num navegador que bloqueia o armazenamento, a nota é registrada, e nada fica na aba: se o Moodle não responder, o aviso diz para não sair da aula.
+- **A confirmação não é uma prova.** "Registrado" quer dizer que o Moodle aceitou o pedido naquele momento. A nota que vale é a do livro de notas.
 - Se a conexão cai antes de o Moodle registrar a abertura, as respostas só existem na página aberta.
 - O ensaio aceita questões que se conferem sem script. Calculadas e exercícios com algoritmo precisam que o motor entregue o resultado de cada questão.
 - **Não testado:** Moodle da UFSM, outras versões do Moodle, aplicativo do Moodle, celular, Firefox, Safari, aulas com simuladores ou narração.
@@ -73,6 +75,8 @@ Para decidir: abrir a solução e recomeçar permite 100; uma questão sem limit
 - O teste com o LMS simulado passa do ensaio para o adaptador do produto. O Moodle completo não cabe no CI.
 
 ## Testar no Moodle de uma instituição
+
+**Ainda necessário:** a UFSM validou o protótipo anterior, e não este pacote. Antes de usar com uma turma, repita o roteiro abaixo no Moodle da instituição, também com um celular.
 
 1. Num curso de teste, **Adicionar uma atividade → Pacote SCORM**, e envie o `.zip`. As outras opções podem ficar como estão; o plano recomenda ocultar a navegação do Moodle em **Aparência → Mostrar navegação → Não**.
 2. Com um usuário aluno, responda a uma questão e confira o aviso no alto da aula.

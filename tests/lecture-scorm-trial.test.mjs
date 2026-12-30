@@ -37,7 +37,7 @@ const text = data => ({ nodeType: 3, data });
 const question = id => element('div', { id, 'data-role': 'question', 'data-question': 'truefalse', 'data-answer': 'true' }, [element('div', { 'data-part': 'statement' }, [element('p', {}, [text('Enunciado.')])])]);
 
 /** Opens the lesson, with two questions. `api` is null out of an LMS. */
-async function enter(tab, api, { path = '/pluginfile.php/31/mod_scorm/content/1/index.html', framed = !!api } = {}) {
+async function enter(tab, api, { path = '/pluginfile.php/31/mod_scorm/content/1/index.html', framed = !!api, blocked = null } = {}) {
   const made = [], timers = new Map(), listeners = {};
   let count = 0;
   const main = { dataset: { lessonId: LESSON }, querySelectorAll: () => [question('a'), question('b')] };
@@ -48,6 +48,7 @@ async function enter(tab, api, { path = '/pluginfile.php/31/mod_scorm/content/1/
     setTimeout: (run, time) => { count += 1; timers.set(count, { run, time }); if (!time) { const own = count; setImmediate(() => { if (timers.delete(own)) run(); }); } return count; },
     clearTimeout: id => timers.delete(id), addEventListener: (type, listener) => { listeners[type] = listener; },
   };
+  if (blocked) for (const name of ['sessionStorage', ...(blocked.get ? ['localStorage'] : [])]) Object.defineProperty(window, name, { configurable: true, ...blocked });
   const above = { API: undefined, navigator: { sendBeacon: () => true }, AbortController, fetch: (...args) => (tab.head ? tab.head(...args) : tab.online ? Promise.resolve({ ok: true, redirected: false }) : Promise.reject(new Error('offline'))) };
   if (api) above.API = { ...api, LMSCommit: empty => api.LMSCommit(empty, above) };
   above.parent = above;
@@ -187,4 +188,32 @@ test('registro recusado, e servidor que não responde', async () => {
   tab.head = null;
   await page.pass(20000);
   assert.deepEqual([page.notice()[0], server['cmi.core.score.raw']], ['saved', '50']);
+});
+
+test('armazenamento bloqueado: a sessão e a nota continuam, e a aula diz que não há como recuperar', async () => {
+  const denied = () => { throw new DOMException('The operation is insecure.', 'SecurityError'); };
+  const broken = { getItem: denied, setItem: denied, removeItem: denied };
+  // The property itself, no storage at all, and only the methods.
+  for (const property of [{ get: denied }, { value: undefined }, { value: null }, { value: broken }]) {
+    const tab = browser(), server = attempt();
+    const old = JSON.stringify({ a: RIGHT });
+    tab.localStorage.setItem(KEY, old);
+    let page = await enter(tab, lms(server, tab), { blocked: property });
+    assert.deepEqual([page.notice()[0], page.answers()], ['ready', {}]);
+    await page.write({ a: RIGHT });
+    assert.deepEqual([page.notice()[0], server['cmi.core.score.raw']], ['saved', '50']);
+    tab.online = false;
+    await page.write({ a: RIGHT, b: RIGHT });
+    assert.equal(page.notice()[0], 'failed');
+    assert.match(page.notice()[1], /Não saia da aula: suas respostas só estão nesta página/);
+    await page.leave();
+    tab.online = true;
+    // What the LMS confirmed comes back, and what it did not is lost, as the lesson said.
+    page = await enter(tab, lms(server, tab), { blocked: property });
+    assert.deepEqual([page.answers(), [...tab.localStorage.data]], [{ a: RIGHT }, [[KEY, old]]]);
+    // Without a session either.
+    page = await enter(tab, lms(attempt(), tab, { opens: () => 'false' }), { blocked: property });
+    await page.write({ b: RIGHT });
+    assert.deepEqual([page.notice()[0], page.answers(), tab.localStorage.getItem(KEY)], ['closed', { b: RIGHT }, old]);
+  }
 });

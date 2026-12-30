@@ -88,7 +88,8 @@ export function lectureScorm(window, rules) {
   // What the LMS has, or what it did not confirm in this tab, when this is the newer one. `turn` counts the changes: it does not depend on a clock.
   // SCORM 1.2 gives no name to the activity nor to the attempt. `run` is that name: it goes to the LMS when an attempt opens, before any answer, and what
   // waits in the tab is only used where the LMS gives the same one back. Without it nobody can tell whose answers those are, and they are not kept.
-  const { sessionStorage } = window;
+  /** The storage of the tab. A browser that blocks it can refuse even the property: every use is inside a try. */
+  const tab = () => window.sessionStorage;
   const student = get('cmi.core.student_id');
   const read = text => {
     try {
@@ -99,9 +100,9 @@ export function lectureScorm(window, rules) {
   const recorded = read(get('cmi.suspend_data'));
   const run = recorded?.run ?? Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   const backup = `eevl-lecture-scorm/1/${main.dataset.lessonId}/${student}/${run}`;
-  const forget = () => { try { sessionStorage.removeItem(backup); } catch { /* It was not there. */ } };
+  const forget = () => { try { tab().removeItem(backup); } catch { /* It was not there. */ } };
   let pending = null;
-  try { pending = recorded && student && counts ? read(sessionStorage.getItem(backup)) : null; } catch { /* No storage in this browser. */ }
+  try { pending = recorded && student && counts ? read(tab().getItem(backup)) : null; } catch { /* No storage in this browser. */ }
   if (pending && (pending.run !== run || pending.turn <= recorded.turn)) { forget(); pending = null; }
   const newer = !!pending;
   let { turn, answers } = pending ?? recorded ?? { turn: 0, answers: {} };
@@ -147,7 +148,7 @@ export function lectureScorm(window, rules) {
   let lost = false;
   const keep = () => {
     if (!known || !student) return false;
-    try { sessionStorage.setItem(backup, JSON.stringify({ version: 1, run, turn, answers: JSON.parse(answers) })); return true; } catch { return false; }
+    try { tab().setItem(backup, JSON.stringify({ version: 1, run, turn, answers: JSON.parse(answers) })); return true; } catch { return false; }
   };
 
   /** Gives everything to the LMS. True only when it has it. */
