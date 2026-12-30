@@ -326,6 +326,22 @@ seletiva vs. editor próprio depende dos resultados, não de promessa do fornece
 
 Em qualquer caso, o LaTeX é o formato guardado.
 
+**L4b.1 — integração do editor visual: requisitos que ficaram do ensaio.** Nenhum está feito. O registro das
+medições e dos limites continua na [investigação, §7.2.2](EEVL-LECTURE-RESEARCH.md#722-ensaio-l4b0-resultados-29-e-30122026).
+
+- [ ] **Equivalência do LaTeX.** Validar a estrutura, com normalização conservadora que preserve o agrupamento e os
+  espaços com significado. O comparador do ensaio tira todas as chaves e espaços, e por isso aceita como iguais
+  `x^{12}` e `x^12`, `\frac{ab}{c}` e `\frac{a}{bc}`, `\text{a b}` e `\text{ab}`. Incluir esses três casos nos testes.
+- [ ] **Fonte original e alternativa segura.** Preservar o LaTeX original e oferecer a edição só em LaTeX para o que for
+  incompatível ou ambíguo, também com comandos digitados ou colados direto no campo visual: o filtro do ensaio só
+  age ao abrir o LaTeX.
+- [ ] **`\doubleprime`.** Converter para `''` antes de guardar, porque o KaTeX não o desenha.
+- [ ] **Ensaio hostil.** Fazer o teste falhar se algo for executado, se surgir um nó suspeito ou um pedido de rede em
+  qualquer esquema pertinente, e não só `https`, e inspecionar as regras CSS geradas. Sem relaxar a CSP.
+- [ ] **Plataformas.** Validar Safari, celular de verdade, leitor de tela e teclado, IME e o foco no Firefox em janela comum.
+- [ ] **Sessões longas.** Avaliar o crescimento da memória e das regras CSS, e descartar as que não têm uso, se necessário.
+- [ ] **Versão do MathLive.** Repetir os ensaios de compatibilidade e de segurança a cada atualização do pacote.
+
 ### 7.3 HTML como formato nativo; migração de aulas existentes por IAs **[Proposta]**
 
 **Decisão do autor (19/12/2026)** **a princípio** o EEVL não terá importadores nem exportadores de `.pptx`
