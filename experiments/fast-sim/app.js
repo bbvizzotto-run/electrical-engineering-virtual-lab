@@ -215,7 +215,7 @@ stack.setGuard((next) => {
 const whileLoading = (fn) => { loading++; try { return fn(); } finally { loading--; } };
 /** True, with the reason said, when the open model is protected: for the changes that do not go through the command stack. */
 function refuseLocked() { if (!lock) return false; say(tr('lock.refusedLong')); lockBar?.flash(); return true; }
-let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, analysisMenu, textDirty = false, textConfirm = null, evlmDoc = null, evlmGenerated = false, path = [], symbolView = false, symbolMode = null, activeType = null, model = newModel(), script = 'init', selectedKeys = [];
+let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, analysisMenu, textDirty = false, undrawn = null, textConfirm = null, evlmDoc = null, evlmGenerated = false, path = [], symbolView = false, symbolMode = null, activeType = null, model = newModel(), script = 'init', selectedKeys = [];
 setSepProfileProvider(sepProfileProviderFor(() => model.submodels));   // D5: o perfil SEP que um componente personalizado declara (e que as peças sustentam) vale na região
 
 /** Everything a run left in the page: results, workspace rows, figures, stats. The model and its inputs are not touched. */
@@ -1464,7 +1464,7 @@ function modelEvlmText({withDraft = true} = {}) {
     evlmDoc = r.doc; evlmGenerated = r.generated;
     for (const n of r.notes) log(n, 'warn');
     // a structural parameter changed in the table (a count of phases, say): the diagram is drawn again from the text that now holds it
-    if (r.redraw && evlmDoc.view.model) { const c = checkModel(evlmDoc.view.model); if (c.ok) loadModel(c.model, tr('file.openUndo')); }
+    if (r.redraw && evlmDoc.view.model) loadView(evlmDoc.view);
     return r.text;
   } catch (e) {
     const message = e instanceof EvlmEditError && e.kind === 'diagram' ? tr('text.notWritten', {message: e.message}) : String(e?.message ?? e);
@@ -1617,8 +1617,8 @@ function readModelText(text, name) {
       if (!r.ok) throw new Error(r.message);
       loadModel(r.model, tr('file.openUndo'));
       evlmDoc = d; evlmGenerated = false; textEditor?.setText(text); textDirty = false; showViewProblems(v);
-      reportLayout(v.layout);
-      say(v.mode === 'generated' ? tr('text.appliedLayout', {placed: v.layout.placed, nets: v.layout.netsRouted}) : tr('text.loadedAsText'));
+      reportLayout(v);
+      say(v.layout?.refused ? tr('layout.undrawn') : v.mode === 'generated' ? tr('text.appliedLayout', {placed: v.layout.placed, nets: v.layout.netsRouted}) : tr('text.loadedAsText'));
       return {ok: true};
     }
     const r = checkModel(JSON.parse(text));
@@ -1808,7 +1808,7 @@ function showProblems(errors, warnings = []) {
 /** The problems of an .evlm view in the Text tab: syntax and meaning errors, then warnings and what the FastSim does not run yet. */
 function showViewProblems(v) {
   const p = v.problems;
-  showProblems([...p.syntax, ...p.validation.filter((e) => e.severity === 'error')], [...p.validation.filter((e) => e.severity !== 'error'), ...p.engine]);
+  showProblems([...p.syntax, ...p.validation.filter((e) => e.severity === 'error'), ...(v.stale ? [] : layoutErrors(v))], [...p.validation.filter((e) => e.severity !== 'error'), ...p.engine]);
 }
 /**
  * The checks of the last run (evlm/checks.js) under the Text tab, each with its line in the document as it is now (found by its name,
@@ -1849,10 +1849,15 @@ function applyText() {
   if (path.length) { say(tr('text.inSubmodel')); return; }
   const text = textEditor.getText();
   if (!/^(\s|%[^\n]*\n)*evlm\b/.test(text) && /^(\s|%[^\n]*\n)*model\b/.test(text)) { say(tr('text.oldForm')); return; }
-  const d = evlmDoc ?? createEvlmDocument(text, {lang});
-  if (d.text !== text) d.setText(text);
-  const v = d.view;
+  // a text whose drawing would break a hard rule does not replace the drawing on the screen: document, netlist and drawing stay, and the text waits in its tab
+  const drawn = doc.state.components.length > 0, keep = (v) => drawn && !!v.layout?.refused;
+  const d = evlmDoc ?? createEvlmDocument(text, {lang}), v = d.setText(text, {accept: (next) => !keep(next)});
   showViewProblems(v);
+  if (keep(v)) {
+    undrawn = {text, view: v}; textDirty = true;
+    reportLayout(v); say(tr('layout.kept')); log(tr('layout.kept'), 'error');
+    return;
+  }
   evlmDoc = d; evlmGenerated = false;   // text written by a person: from now on its changes go into their own lines
   if (v.stale || !v.model) { say(v.problems.syntax[0] ? tr('text.item', v.problems.syntax[0]) : tr('text.staleDiagram')); return; }
   const r = checkModel(v.model);
@@ -1860,11 +1865,24 @@ function applyText() {
   try { loadModel(r.model, tr('file.openUndo')); } catch (e) { say(String(e?.message ?? e)); return; }
   startScenarios(); textEditor.setText(text); textDirty = false;
   const msg = v.mode === 'netlist' ? tr('text.appliedNetlist') : tr('text.appliedLayout', {placed: v.layout?.placed ?? 0, nets: v.layout?.netsRouted ?? 0});
-  say(msg); log(msg); reportLayout(v.layout);
+  say(msg); log(msg); reportLayout(v);
 }
 /** What the automatic layout could not keep (docs/VISUAL-EDITOR.md, "Diagnósticos"), in the output and in the interface language. */
-function reportLayout(layout) {
-  for (const d of layout?.diagnostics ?? []) log(`${d.where}: ${tr(`layout.${d.code}`, d.params)}`, d.severity === 'info' ? 'info' : 'warn');
+function reportLayout(v) {
+  for (const d of v.layout?.diagnostics ?? []) log(layoutText(d), {info: 'info', error: 'error'}[d.severity] ?? 'warn');
+}
+const layoutText = (d) => `${d.where}: ${tr(`layout.${d.code}`, d.params)}`;
+/** Errors of the drawing for the list of the Text tab, at the line of the first component involved. The netlist is right: they never stop Simulate. */
+function layoutErrors(v) {
+  return (v.layout?.diagnostics ?? []).filter((d) => d.severity === 'error').map((d) => {
+    const level = d.where.startsWith('submodel ') ? d.where.slice(9) : v.root, src = v.sources?.[level]?.[String(d.params.components ?? '').split(', ')[0]];
+    return {line: src?.line ?? 1, col: src?.col ?? 1, message: layoutText(d)};
+  });
+}
+/** A document that was drawn again on its own (a structural parameter, a block of a library): what the page shows is what it holds. */
+function loadView(v) {
+  const c = checkModel(v.model);
+  if (c.ok) { loadModel(c.model, tr('file.openUndo')); showViewProblems(v); reportLayout(v); }
 }
 /** The Text tab shows the document as it is now, unless it holds text not applied: that text is the person's and is never replaced. */
 function showDocumentText() {
@@ -2168,6 +2186,13 @@ function showReferenceError(msg) {
  */
 function prepareOpenModel() {
   let m = buildModel();
+  if (undrawn && textDirty && textEditor.getText() === undrawn.text) {   // applied, valid, only not drawn: its netlist runs, and the drawing on the screen is the earlier one
+    const blocked = simulateBlock(undrawn.view, {lang});
+    if (blocked) { const text = tr('run.invalid', {message: tr('text.item', blocked)}); say(text); log(text, 'error'); return null; }
+    if (an.type === 'op' || rmsRegions().length) { say(tr('layout.needsDrawing')); log(tr('layout.needsDrawing'), 'error'); return null; }
+    log(tr('layout.runsText'), 'warn');
+    return structuredClone(undrawn.view.model);
+  }
   if (evlmDoc) {
     const r = prepareDocumentRun({doc: evlmDoc, generated: evlmGenerated, textDirty, model: m, lang, create: (t) => createEvlmDocument(t, {lang}),
       print: (x) => printEvlmModel(x).text, last: lastRuns.get(evlmDoc) ?? null});
@@ -2175,7 +2200,7 @@ function prepareOpenModel() {
     showDocumentText();   // the diagram's changes went into the document: the Text tab shows what runs (or what was refused)
     if (!r.ok) { const text = tr('run.invalid', {message: r.reason.line ? tr('text.item', r.reason) : r.reason.message}); say(text); log(text, 'error'); return null; }
     for (const n of r.notes) log(n, 'warn');
-    if (r.redraw && evlmDoc.view.model) { const c = checkModel(evlmDoc.view.model); if (c.ok) loadModel(c.model, tr('file.openUndo')); }
+    if (r.redraw && evlmDoc.view.model) loadView(evlmDoc.view);
     lastRuns.set(evlmDoc, {ir: r.ir, model: r.model});
     if (r.kind === 'numeric') log(tr('run.numeric', {names: r.numeric.map((x) => x.path.slice(1).join('.')).join(', ')}));
     m = structuredClone(r.model);

@@ -433,8 +433,18 @@ export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlm
     setValues(v) { values = snapshotValues(v); return go(view.text); },
     get canUndo() { return past.length > 0; },
     get canRedo() { return future.length > 0; },
-    /** An edit made in the text: always accepted (a syntax error keeps the last diagram, read-only). */
-    setText(t) { return commit(String(t)); },
+    /**
+     * An edit made in the text: always accepted (a syntax error keeps the last diagram, read-only), unless `accept(view)` answers false for the
+     * view of the new text: then the document, its revisions and its history stay as they were, and that view is returned for the reason.
+     */
+    setText(t, { accept } = {}) {
+      const next = String(t);
+      if (next === view.text) return view;
+      const v = viewer(next, { lang, values, previous: view });
+      if (accept && !accept(v)) return v;
+      past.push(view.text); future.length = 0; view = v;
+      return view;
+    },
     /** An edit made in the diagram, on `revision`: `{view, ...info}`; throws EvlmEditError or the revision error, changing nothing. */
     edit(op, args, viewRevision) {
       checkRevision(view, viewRevision);

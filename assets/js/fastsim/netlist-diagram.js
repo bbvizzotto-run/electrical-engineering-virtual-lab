@@ -3,7 +3,7 @@
  * models, docs/FAST-SIM-TEXT.md) into an editor diagram, from scratch or incrementally on top of an existing one. Pure module.
  * @module fastsim/netlist-diagram
  */
-import { autoLayout, completeParams } from '../editor/auto-layout.js';
+import { autoLayout, completeParams, isLayoutFailure, LayoutError } from '../editor/auto-layout.js';
 import { fastsimDomain, getSpec, LABEL_TYPES, canonicalMeterParams, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { createFastSimRegistry, getSubSpec } from './submodel.js';
 import { sizedSubSpec } from '../editor/domains/fastsim-display-areas.js?v=1.1.183';
@@ -121,7 +121,8 @@ export function documentFromWiring(netlistComps, layout, wiring, registry, regio
 /**
  * Diagram for the netlist of `model` ({netlist, layout?, wiring?}) with the submodel library `subs`.
  * @param {{model:object, previous?:object|null, subs?:object, router?:'grid'|'pair', overrides?:object}} a
- * @returns {{diagram:object, stats:object, warnings:string[], diagnostics:{code:string, severity:string, params:object}[]}}  throws if the connectivity cannot be reproduced
+ * @returns {{diagram:object, stats:object, warnings:string[], diagnostics:{code:string, severity:string, params:object}[]}}  throws if the connectivity cannot be reproduced.
+ *   A diagnostic of severity 'error' means that the drawing breaks a hard rule: it is for inspection and must not be installed (text-model.js, mergeTextIntoModel).
  */
 export function buildDiagram(args) {
   const { model, previous = null, subs = {} } = args, registry = createFastSimRegistry(subs);
@@ -132,9 +133,10 @@ export function buildDiagram(args) {
   const flat = toNetlist({ netlist: model.netlist }, registry);
   try {
     const r = layoutNetlist(args, registry, nl, true);
-    if (!connectionsEqual(flat, toNetlist({ diagram: r.diagram }, registry))) throw new Error('the bundles do not give the connections of the text');
+    if (!connectionsEqual(flat, toNetlist({ diagram: r.diagram }, registry))) throw new LayoutError('bundles', 'the bundles do not give the connections of the text');
     return r;
   } catch (e) {
+    if (!isLayoutFailure(e)) throw e;   // only a drawing that failed is drawn in another way
     const r = layoutNetlist(args, registry, flat, false);   // the conventional profile draws the same circuit
     return { ...r, warnings: [`unifilar layout failed (${e.message}); conventional pins drawn`, ...r.warnings] };
   }
@@ -171,8 +173,8 @@ function layoutNetlist({ model, previous = null, router = 'grid', orient = true,
   let r, extra = [];
   try { r = run(router); } catch (e) {
     // the grid router can leave a wire touching a foreign pin (verification fails): retry with the simple pair router before giving up
-    if (router === 'pair') throw e;
-    try { r = run('pair'); extra = [`grid layout failed (${e.message}); simple routing used`]; } catch { throw e; }
+    if (router === 'pair' || !isLayoutFailure(e)) throw e;
+    try { r = run('pair'); extra = [`grid layout failed (${e.message}); simple routing used`]; } catch (e2) { throw isLayoutFailure(e2) ? e : e2; }
   }
   // with a stored drawing, the components keep the order of the text (the layout appends ground symbols after the rest), so saving
   // the model again gives the same text

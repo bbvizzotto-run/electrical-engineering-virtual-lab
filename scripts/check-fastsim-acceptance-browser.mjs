@@ -1,10 +1,12 @@
 // Acceptance trial of the widgets in the FastSim (ROADMAP): slider -> gain 2 -> display and scope, from 1 to 3 and so 2 to 6 at the recorded instant; the file
-// written by the page gives the same signals to the core of `simulate()`, with and without visualization; switch and LED, touch, keyboard, limits, connections.
+// written by the page gives the same signals to the core of `simulate()`, with and without visualization; switch and LED, touch, keyboard, limits, connections. A drawing that
+// breaks a rule of the domains is refused, with the error, and its netlist still runs.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-fastsim-acceptance-browser.mjs [--shots=<dir>]
 import assert from 'node:assert/strict';
 import {launchPage} from './lib/browser-page.mjs';
 import {runEvlm} from '../assets/js/evlm/run.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
+import {enclosedShaft} from '../tests/helpers/enclosed-shaft.mjs';
 
 const shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8);
 const page = await launchPage({shots});
@@ -109,6 +111,25 @@ try {
   assert.notEqual(bare, text);
   const plain = await runEvlm(bare, {values: {scenario: 'trial'}, run}); assert.equal(plain.canSimulate, true, J(plain.problems));
   assert.deepEqual([...plain.signals.y], live.signals.D1, 'the visualization does not change the result');
+
+  // a drawing that breaks a rule of the domains is not installed: over a drawing, the drawing stays and the netlist of the text runs; opened from a file, netlist mode
+  const errors = () => ev(`[...document.querySelectorAll('#text-problems [data-kind=error]')].map(e=>e.textContent).join('\\n')`), warnLog = () => ev(`document.querySelector('#console-warn').textContent`);
+  const drawing2 = () => ev(`JSON.stringify([${T}.doc.state.components.length,${T}.doc.state.wires])`);
+  const simulate = async () => { await ev(`window.__fastSimLastResult=null;${T}.runSimulation()`); await wait(() => ev(`!!window.__fastSimLastResult`), 'result', 60000); return ev(`Array.from(window.__fastSimLastResult.signals.i).at(-1)`); };
+  await ev(`${T}.openModelText(${J(enclosedShaft({inside: true}))}, 'cercado.evlm')`); await wait(async () => (await drawing2()) !== '[0,[]]', 'drawn');
+  const kept = await drawing2(), apply = async (text) => { await ev(`(()=>{${T}.textEditor.setText(${J(text)});${T}.applyText()})()`); };
+  assert.equal(await errors(), '');
+  await apply(enclosedShaft({load: true, volts: 20}));
+  assert.equal(await drawing2(), kept, 'the forbidden drawing is not installed');
+  assert.match(await errors(), /line \d+.*Drawing not installed.*forbidden crossing/s); assert.match(await errors(), /J1/);
+  assert.match(await warnLog(), /Drawing not installed/); assert.match(await ev(`document.querySelector('#run-status').textContent`), /previous diagram and model stay/);
+  assert.equal(await ev(`${T}.textEditor.getText()`), enclosedShaft({load: true, volts: 20}), 'the text waits as typed'); await shot('03-refused');
+  assert.ok(Math.abs(await simulate() - 2) < 1e-4, 'Simulate runs the netlist of the text'); assert.equal(await drawing2(), kept);
+  await apply(enclosedShaft({inside: true, volts: 30}));
+  assert.equal(await errors(), ''); assert.ok(Math.abs(await simulate() - 3) < 1e-9, 'corrected: applied and simulated');
+  await ev(`${T}.openModelText(${J(enclosedShaft())}, 'impossivel.evlm')`); await wait(async () => (await drawing2()) === '[0,[]]', 'netlist mode');
+  assert.match(await errors(), /Drawing not installed/); assert.equal(await ev(`document.querySelector('#text-notice').hidden`), false);
+  assert.ok(Math.abs(await simulate() - 1) < 1e-9, 'and it runs');
 
   assert.deepEqual(runtimeErrors, [], `no console errors: ${runtimeErrors.join('\n')}`);
   console.log('Acceptance trial of the widgets in the FastSim: passed.');

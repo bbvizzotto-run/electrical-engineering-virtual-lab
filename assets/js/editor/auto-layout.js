@@ -650,20 +650,22 @@ const DIAGNOSTIC_TEXT = {
 };
 const diagnosticText = (code, params) => DIAGNOSTIC_TEXT[code]?.(params) ?? code;
 const CANDIDATE_FAILURES = new Set(['domain-geometry', 'connectivity', 'routing', 'placement']);
+/** True for the failure of a drawing (LayoutError), after which another way of drawing may be tried; false for a defect of the program, which must be passed on. */
+export const isLayoutFailure = (e) => e instanceof LayoutError;
 
 export function autoLayout(args) {
   const legacy = args.options?.priority === false;
   const work = {expansions: 0};   // of the whole call
-  const once = (orient, shaftSlack = 0, routingProfile = 'base', relaxed = false) => autoLayoutOnce({...args, options: {...args.options, orient, shaftSlack, routingProfile, relaxed, work}});
+  const once = (orient, shaftSlack = 0, routingProfile = 'base', extra = {}) => autoLayoutOnce({...args, options: {...args.options, orient, shaftSlack, routingProfile, relaxed: false, bendShafts: false, ...extra, work}});
   const score = r => r.stats.routingCost * 10 + 1000 * r.warnings.length + 600 * (r.stats.pinsOnWire ?? 0) + 8000 * (r.stats.shaftsOpen ?? 0);
   // Orientation only concerns components that this call places.
   const known = new Set([...(args.previous?.components ?? []).map(c => c.id), ...Object.keys(args.positions ?? {})]);
   const places = args.netlist.components.some(c => !known.has(c.id));
   const orientations = args.options?.orient === false ? [false] : legacy || places ? [false, true] : [true];
   let error, geometryFailed = false;
-  const attempt = (orient, slack, name, relaxed = false) => {
-    try { return once(orient,slack,name,relaxed); }
-    catch (e) { if (!CANDIDATE_FAILURES.has(e?.code)) throw e; error = e; geometryFailed ||= e.code === 'domain-geometry'; return null; }
+  const attempt = (orient, slack, name, extra) => {
+    try { return once(orient,slack,name,extra); }
+    catch (e) { if (!isLayoutFailure(e) || !CANDIDATE_FAILURES.has(e.code)) throw e; error = e; geometryFailed ||= e.code === 'domain-geometry'; return null; }
   };
   // Retain the original domain-aware result as the baseline, including its shaft-spacing retries.
   const policyFirst = [];
@@ -676,7 +678,8 @@ export function autoLayout(args) {
       if(winner && !winner.stats.pinsOnWire) break;
     }
   }
-  if (legacy) { if(!winner) throw error; return winner; }
+  const finish = r => { r.stats.expansions = work.expansions; return r; };   // the same measures on every way out
+  if (legacy) { if(!winner) throw error; return finish(winner); }
   // Local changes: no new geometric defect or fallback warning in exchange for improving another measure.
   const better = (r, base) => {
     if (!r) return false;
@@ -713,18 +716,20 @@ export function autoLayout(args) {
       add(name);
     }
     if (!pool.length && places) add('legible');
+    // A chain of shafts that closes on itself cannot be lined up by the placement either: its shafts get corners (and the notice), but are still not crossed.
+    if (!pool.length && geometryFailed) for (const name of ['base','legible']) for (const orient of orientations) { const r = attempt(orient,0,name,{bendShafts: true}); if (r) pool.push(r); }
     if (!pool.length) {
       // Components fixed by the user can enclose a pin, and then no drawing keeps the domain rules. The circuit is still drawn, with the connectivity
       // checked and the fewest violations found, and the result carries them; any other failure is an error.
       if (!geometryFailed || !args.netlist.components.some(c => known.has(c.id))) throw error;
-      const forced = ['base','legible'].flatMap(name => orientations.map(orient => attempt(orient,0,name,true))).filter(Boolean)
+      const forced = ['base','legible'].flatMap(name => orientations.map(orient => attempt(orient,0,name,{relaxed: true}))).filter(Boolean)
         .sort((a,b) => a.stats.domainViolations.length-b.stats.domainViolations.length || byQuality(a,b))[0];
       if (!forced) throw error;
-      const list = forced.stats.domainViolations, params = {count: list.length, details: list.map(v => `${v.classes.join('/')} ${v.wires.join('/')}`).join('; ')};
+      const list = forced.stats.domainViolations, params = {count: list.length, details: list.map(v => `${v.nets.join(' × ')} (${v.classes.join('/')})`).join('; '), components: [...new Set(list.flatMap(v => v.components))].join(', ')};
       forced.diagnostics.push({code: 'domain-impossible', severity: 'error', params});
       forced.warnings.push(diagnosticText('domain-impossible', params));
       forced.stats.warnings = forced.warnings.length;
-      return forced;
+      return finish(forced);
     }
     winner = pool.sort(byQuality).slice(0, small ? FINALISTS.small : FINALISTS.big).map(refine).sort(byQuality)[0];
   }
@@ -792,8 +797,7 @@ export function autoLayout(args) {
     }
     winner.stats.lateBodyHits=hits(report(winner.document));
   }
-  winner.stats.expansions=work.expansions;
-  return winner;
+  return finish(winner);
 }
 function autoLayoutOnce({registry, netlist, previous = null, positions = {}, options = {}}) {
   const G = options.grid ?? G_DEFAULT;
@@ -1103,7 +1107,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     if (r.ok) { routedFirst.add(n.name); stats.netsRouted++; }
     // only a placement of this call can be tried again; the user's components stay where they are. The shaft gets corners and is reported; it is
     // still a shaft, which no other wire may cross
-    else if (n.pins.length > 2 || n.pins.every((p) => !placedNow.has(p.comp.id))) {
+    else if (options.bendShafts || n.pins.length > 2 || n.pins.every((p) => !placedNow.has(p.comp.id))) {
       stats.bentShafts.push(...n.pins.map((p) => p.ref));
       diagnose('shaft-bent', {net: n.name, pins: n.pins.map((p) => p.ref).join(', ')});
       if (router.routeNet(++tagSeq, n.pins.map((p) => p.ref), {...classWeights('mechanical'), bend: SHAFT_CORNER, corners: true}).ok) { routedFirst.add(n.name); stats.netsRouted++; }
@@ -1304,7 +1308,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   catch (e) { if (e?.name !== 'EditorError') throw e; throw new LayoutError('routing', `desenho inválido: ${e.message}`); }   // a route that closes on itself, for example
   assertConnectivity(state, registry, nets, groundSet, refNames);
   // every path is checked; only the last resort (`relaxed`) and the comparator without priorities may return a drawing that breaks a rule, and both say so
-  stats.domainViolations = domainViolations(state, registry, drawnNow, stats.bentShafts);
+  stats.domainViolations = domainViolations(state, registry, drawnNow, stats.bentShafts).map((v) => ({...v, ...netsOfWires(state, v.wires)}));
   if (domainPolicy && !options.relaxed) assertDomainGeometry(state, registry, drawnNow, stats.bentShafts);
   const lost = namesLost(state);
   stats.namesLost = lost.filter((n) => n.pins.length > 2 && labelCapable(n)).length;   // what the choice of the drawing can still avoid
@@ -1312,6 +1316,12 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   shaftsOpen = Math.max(shaftsOpen, diagnostics.filter((d) => d.code === 'shaft-bent').length);
   measureLayout(state,registry,qualityBodyOf,G,stats,warnings,shaftsOpen,domainPolicy);
   return {document: documentJSON, stats, warnings, diagnostics};
+  /** Names of the nets of some wires and the components on them, to tell the user where a rule is broken. */
+  function netsOfWires(st, ids) {
+    const on = computeNets(st, registry).filter((cn) => cn.wires.some((id) => ids.includes(id)));
+    const pins = on.map((cn) => cn.ports.filter((p) => comps.has(p.componentId)));
+    return {nets: pins.map((list) => pinInfo.get(list.map((p) => refOf(p.componentId, p.portId)).find((ref) => pinInfo.has(ref)))?.name ?? '?'), components: [...new Set(pins.flat().map((p) => p.componentId))]};
+  }
   /** Nets drawn by this call whose name was chosen by the user and that no label of the drawing shows: read back from the drawing, they get an automatic name. */
   function namesLost(st) {
     const byId = new Map(st.components.map((c) => [c.id, c])), shown = new Map();

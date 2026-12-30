@@ -15,6 +15,7 @@ import { FORMAT, emptyState, fromJSON, computeNets } from '../editor/document.js
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES, canonicalMeterParams } from '../editor/domains/fastsim.js?v=1.1.183';
 import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel, meterSignalName, METER_SIGNAL_PORT } from './model.js';
+import { domainViolations } from '../editor/auto-layout.js';
 import { buildDiagram } from './netlist-diagram.js';
 import { createFastSimRegistry, reconcileDiagram, KEY_RE, STRING_PARAMS, fmtValue, listSubPorts, subKeyOf, subTypeName } from './submodel.js';
 import { POWER_METER_PORT_PARAMS, POWER_SPLIT_PORT_PARAMS, HARMONIC_METER_PORT_PARAMS, RMS_MEAN_PORT_PARAMS, PLL_PORT_PARAMS } from './measure-pins.js';
@@ -1228,6 +1229,22 @@ function patchDiagram(diagram, parsedModel, reg, subs) {
 }
 
 /**
+ * Parts moved by the text take their wires along, exactly as when they are dragged: nothing is routed again and the drawing is the user's. What that
+ * breaks of the rules of the domains, and was not broken before, is reported and never undone.
+ */
+function movedDiagnostics(before, after, reg) {
+  const place = (d) => JSON.stringify(d.components.map((c) => [c.id, c.position, c.rotation ?? 0, !!c.mirror]));
+  if (place(before) === place(after)) return [];
+  try {
+    const key = (v) => `${v.code} ${v.wires.join(' ')}`, known = new Set(domainViolations(fromJSON(before, reg).state, reg).map(key));
+    const list = domainViolations(fromJSON(after, reg).state, reg).filter((v) => !known.has(key(v)));
+    if (!list.length) return [];
+    const wires = new Set(list.flatMap((v) => v.wires)), parts = new Set(after.wires.filter((w) => wires.has(w.id)).flatMap((w) => [w.from.componentId, w.to.componentId]).filter(Boolean));
+    return [{ code: 'moved-rules', severity: 'warning', params: { count: list.length, components: [...parts].join(', ') } }];
+  } catch (e) { if (e?.name !== 'EditorError') throw e; return []; }   // a drawing that cannot be read is reported when it is loaded
+}
+
+/**
  * Applies parsed text to an existing model without mutating either. Policy (docs/FAST-SIM-TEXT.md section 3):
  *  - tables, scripts, simulation settings, external layout and titles always come from the text;
  *  - the text netlist is authoritative for connectivity. If the model has a `diagram` and the text has the same topology (same
@@ -1237,9 +1254,11 @@ function patchDiagram(diagram, parsedModel, reg, subs) {
  *    placement, unchanged nets keep their wires, new components are placed next to their neighbours and only the affected nets are
  *    re-routed (`mode: 'relaid'` when a diagram existed, `'generated'` when there was none). The result is checked to reproduce exactly
  *    the connectivity of the text. A `wires` section in the text is the previous drawing that is restored first.
- *  - if the layout fails (it should not), the text netlist is stored without diagram (`mode: 'netlist'`) and a warning is added.
+ *  - if the layout fails, or if the only drawing found breaks a hard rule (diagnostic of severity 'error', such as `domain-impossible`), nothing is
+ *    drawn: the text netlist, which is valid and can be simulated, is stored without diagram (`mode: 'netlist'`, `layout.refused`), and the
+ *    diagnostic says why. `model` is never changed, so whoever has a drawing on the screen can keep it (the Text tab does).
  * Submodels follow the same rule one by one. `opts.router` selects the router ('grid' default, 'pair').
- * @returns {{model:object, mode:'patched'|'relaid'|'generated'|'netlist'|'text', topologyChanged:boolean, changes:number, layout:{placed:number, netsRouted:number, labelsAdded:number, diagnostics:object[]}, warnings:string[]}}
+ * @returns {{model:object, mode:'patched'|'relaid'|'generated'|'netlist'|'text', topologyChanged:boolean, changes:number, layout:{placed:number, netsRouted:number, labelsAdded:number, diagnostics:object[], refused:boolean}, warnings:string[]}}
  */
 export function mergeTextIntoModel(model, parsed, opts = {}) {
   const P = isObj(parsed) && 'model' in parsed ? parsed.model : parsed;
@@ -1249,7 +1268,7 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
   const subsOld = old?.submodels ?? {};
   const regOld = createFastSimRegistry(subsOld);
   let topologyChanged = false, changes = 0, allPatched = true, failed = false;
-  const layout = { placed: 0, netsRouted: 0, labelsAdded: 0, diagnostics: [] };
+  const layout = { placed: 0, netsRouted: 0, labelsAdded: 0, diagnostics: [], refused: false };
   const subsNew = fresh.submodels ?? {};
   let regNew;
   const frame = (sub) => JSON.stringify([sub?.external?.ports ?? [], sub?.external?.symbol?.width, sub?.external?.symbol?.height]);
@@ -1272,12 +1291,19 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
     const next = { ...src };
     try {
       const r = buildDiagram({ model: src, previous: dst && isObj(dst.diagram) ? dst.diagram : null, subs: subsNew, router: opts.router ?? 'grid' });
-      layout.placed += r.stats.placed; layout.netsRouted += r.stats.netsRouted; layout.labelsAdded += r.stats.labelsAdded;
+      const errors = r.diagnostics.filter((d) => d.severity === 'error');   // without a drawing, what else it could not keep does not matter
+      layout.diagnostics.push(...(errors.length ? errors : r.diagnostics).map((d) => ({ ...d, where })));   // the interface shows them by code, in its language
       for (const w of r.warnings) warnings.push(`${where}: ${w}`);
-      layout.diagnostics.push(...r.diagnostics.map((d) => ({ ...d, where })));   // the interface shows them by code, in its language
+      if (errors.length) {   // the drawing breaks a hard rule (a wire over a shaft): it is never installed
+        failed = layout.refused = true;
+        next.diagram = null; delete next.wiring;
+        return next;
+      }
+      layout.placed += r.stats.placed; layout.netsRouted += r.stats.netsRouted; layout.labelsAdded += r.stats.labelsAdded;
       next.diagram = keepDrawings(r.diagram, src, dst); delete next.netlist; delete next.layout; delete next.wiring; delete next.drawings;
     } catch (e) {
-      failed = true;
+      failed = layout.refused = true;
+      layout.diagnostics.push({ code: 'layout-failed', severity: 'error', params: { message: String(e.message) }, where });
       warnings.push(`${where}: automatic layout failed (${e.message}); the text netlist is kept without diagram`);
       next.diagram = null; delete next.wiring;
     }
@@ -1302,6 +1328,7 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
         const next = { ...src };
         let d = clone(dst.diagram);
         changes += patchDiagram(d, src, regOld, subsOld);
+        layout.diagnostics.push(...movedDiagnostics(dst.diagram, d, regOld).map((x) => ({ ...x, where })));
         if (symbolsMoved) d = reconcileDiagram(d, regNew ??= createFastSimRegistry(subsNew));   // the wires follow the pins of a block whose symbol changed
         next.diagram = keepDrawings(d, src, dst); delete next.netlist; delete next.layout; delete next.wiring; delete next.drawings;
         return next;
