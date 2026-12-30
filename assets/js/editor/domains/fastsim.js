@@ -137,7 +137,7 @@ const WINDINGS = family('windings', [...[2, 3, 4, 5, 6].map((n) => [String(n), n
 // ONE label for every kind of net (electrical, mechanical, thermal, signal): its pin is a wildcard (`any`) that takes the kind of the net it touches.
 // Labels with the same name join their nets; the editor refuses a wire or a name that would join different kinds/domains or two signal drivers, and
 // the simulation checks that every name is used at least twice (model.js). The label is drawn as a flag whose pin side is the wire side.
-const LABEL = {pattern: '^[A-Za-z_][A-Za-z0-9_]{0,23}$'};
+const LABEL = {pattern: '^[A-Za-z_][A-Za-z0-9_]*$'};   // a net name written in the text is a valid label as long as it is an identifier, of any length
 export const LABEL_TYPES = Object.freeze(['label']);
 def('label', {prefix: 'NL', cat: 'routing', W: 70, H: 20, ports: [port('any', 'p', 0, 10)], params: {name: txt('Vbus')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
 /** Former label types (one per kind): migrated on load to `label`; goto/from had their pin on `u`/`y`. */

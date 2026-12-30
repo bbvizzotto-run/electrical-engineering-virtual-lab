@@ -14,6 +14,8 @@ import { parseModelText, printModelText, mergeTextIntoModel, sameTopology } from
 const ex = (n) => JSON.parse(readFileSync(new URL(`../experiments/fast-sim/examples/${n}.json`, import.meta.url), 'utf8'));
 const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type); return { W: s.W, H: s.H }; };
 const log = (...a) => console.log('  [metrics]', ...a);
+/** Names that the drawing carries for its nets: the label components and the names kept apart from the drawing (`netNames`). */
+const namesOfDiagram = (diagram, subs = {}) => { const reg = createFastSimRegistry(subs), nets = computeNets(fromJSON(diagram, reg).state, reg); return { labels: new Set(nets.flatMap((n) => n.labels.map((l) => l.name))), kept: new Set(nets.flatMap((n) => n.names)), all: new Set(nets.flatMap((n) => [...n.labels.map((l) => l.name), ...n.names])) }; };
 
 /** Rebuilds a diagram from the netlist alone (positions dropped) and checks it against the netlist with the editor's own connectivity. */
 function rebuild(model, router = 'grid') {
@@ -206,7 +208,7 @@ test('placed components: a net named by the user keeps its name in the drawing',
   const r = buildDiagram({ model });
   assert.equal(r.stats.placed, 0);
   assert.equal(r.stats.namesLost, 0);
-  const names = new Set(r.diagram.components.filter((c) => c.type === 'label').map((c) => c.params.name));
+  const names = namesOfDiagram(r.diagram).all;
   for (const name of ['b1', 'b2']) assert.ok(names.has(name), name);
 });
 
@@ -252,17 +254,71 @@ test('gearboxes: three shafts and a closed ring are drawn, with corners only in 
   assert.ok(f.bends > 0); assert.deepEqual(f.errors, []);
 });
 
-test('a net name that the drawing does not show is reported (it comes back with an automatic name); the connections are the same', () => {
+test('a net named by the user keeps its name without a label: the name is kept apart from the drawing, and the connections are the same', () => {
   const part = (id, type, ports) => ({ id, type, params: {}, ports });
   for (const extra of [[], [part('R2', 'resistor', { p: 'BUS_USER', n: '0' })]]) {
     const netlist = { components: [part('V1', 'vdc', { p: 'BUS_USER', n: '0' }), part('R1', 'resistor', { p: 'BUS_USER', n: '0' }), ...extra, part('GND1', 'ground', { p: '0' })] };
     const layout = { V1: { x: 0, y: 0, rotation: 90 }, R1: { x: 100, y: 0, rotation: 90 }, ...(extra.length ? { R2: { x: 200, y: 0, rotation: 90 } } : {}) };
     const r = buildDiagram({ model: { netlist, layout } }), reg = createFastSimRegistry({}), back = toNetlist({ diagram: r.diagram }, reg);
     assert.ok(sameTopology(back, toNetlist({ netlist }, reg)));
-    const kept = back.components.some((c) => Object.values(c.ports).includes('BUS_USER')), notice = r.diagnostics.find((d) => d.code === 'net-names-lost');
-    assert.equal(!!notice, !kept, 'reported exactly when the name is not in the netlist read back');
-    if (notice) assert.deepEqual(notice.params, { names: 'BUS_USER', count: 1 });
+    const names = namesOfDiagram(r.diagram);
+    assert.ok(names.kept.has('BUS_USER'), 'the name is in the document');
+    if (!extra.length) assert.equal(r.diagram.components.filter((c) => c.type === 'label').length, 0, 'a net of two pins keeps its name without a label');
+    assert.equal(r.diagnostics.find((d) => d.code === 'net-names-lost'), undefined);
+    if (!extra.length) assert.equal(r.stats.namesLost, 0);   // a named net of three pins may still prefer a label to a branch (what the choice of the drawing weighs)
+    // the text written from the drawing gives the name back
+    const text = printModelText({ name: 't', diagram: r.diagram, submodels: {} });
+    assert.ok(text.includes('BUS_USER'), text);
   }
+});
+
+test('long names are kept whole and the text written from the drawing gives back the same nets (two names with the same beginning stay apart)', () => {
+  const part = (id, type, ports, params = {}) => ({ id, type, params, ports });
+  const A = 'bus_test_name_long_123456789', B = 'bus_test_name_long_1234abcdef';
+  const netlist = { components: [part('V1', 'vdc', { p: A, n: '0' }, { V: '10' }), part('R1', 'resistor', { p: A, n: B }, { R: '1' }), part('R2', 'resistor', { p: B, n: '0' }, { R: '1' }), part('GND1', 'ground', { p: '0' })] };
+  const layout = { V1: { x: 0, y: 0, rotation: 90 }, R1: { x: 100, y: 0 }, R2: { x: 200, y: 0, rotation: 90 }, GND1: { x: 100, y: 100 } };
+  const r = buildDiagram({ model: { netlist, layout } });
+  assert.equal(r.diagnostics.find((d) => d.code === 'net-names-lost'), undefined);
+  assert.deepEqual([...namesOfDiagram(r.diagram).all].sort(), [A, B].sort());
+  const text = printModelText({ name: 't', diagram: r.diagram, submodels: {} });
+  assert.ok(text.includes(A) && text.includes(B), text);
+  const back = parseModelText(text);
+  assert.ok(back.ok, JSON.stringify(back.errors));
+});
+
+test('names of any length are kept whole (64, 65 and 200 characters), also on nets of two pins, and two names with the same beginning stay apart', () => {
+  const part = (id, type, ports, params = {}) => ({ id, type, params, ports });
+  for (const length of [64, 65, 200]) {
+    const A = 'a'.repeat(length - 1) + 'x', B = 'a'.repeat(length - 1) + 'y';
+    const netlist = { components: [part('V1', 'vdc', { p: A, n: '0' }, { V: '10' }), part('R1', 'resistor', { p: A, n: B }, { R: '1' }), part('R2', 'resistor', { p: B, n: '0' }, { R: '1' }), part('GND1', 'ground', { p: '0' })] };
+    const layout = { V1: { x: 0, y: 0, rotation: 90 }, R1: { x: 100, y: 0 }, R2: { x: 200, y: 0, rotation: 90 }, GND1: { x: 100, y: 100 } };
+    const r = buildDiagram({ model: { netlist, layout } });
+    assert.equal(r.diagnostics.find((d) => d.code === 'net-names-lost'), undefined, String(length));
+    assert.equal(r.stats.namesLost, 0);
+    assert.deepEqual([...namesOfDiagram(r.diagram).all].sort(), [A, B], String(length));
+    const text = printModelText({ name: 't', diagram: r.diagram, submodels: {} });
+    assert.ok(text.includes(`p=${A}`) || text.includes(A), String(length));
+    assert.ok(text.includes(B), String(length));
+    const back = parseModelText(text);
+    assert.ok(back.ok, JSON.stringify(back.errors));
+  }
+});
+
+test('buck-live keeps the net names vin and vo without a label for them: no extra labels, crossings or bends against the drawing without names', () => {
+  const { model } = parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring;
+  const r = buildDiagram({ model, subs: model.submodels ?? {} });
+  assert.equal(r.diagnostics.find((d) => d.code === 'net-names-lost'), undefined);
+  const names = namesOfDiagram(r.diagram);
+  for (const name of ['vin', 'vo']) assert.ok(names.all.has(name), name);
+  assert.ok(r.stats.labelsAdded <= 12);
+  assert.equal(r.stats.crossings, 0);
+  // the names do not cost the drawing anything: the labels, wires and bends are the ones of the same drawing read without the names
+  const text = printModelText(model);
+  const anon = parseModelText(text.replace(/\bvin\b/g, 'n91').replace(/\bvo\b/g, 'n92')).model;
+  delete anon.layout; delete anon.wiring;
+  const plain = buildDiagram({ model: anon, subs: anon.submodels ?? {} });
+  assert.deepEqual([r.stats.crossings, r.stats.bends, r.stats.labelsAdded], [plain.stats.crossings, plain.stats.bends, plain.stats.labelsAdded]);
 });
 
 test('the same netlist always gives the same drawing, byte by byte, within the search budget', () => {
@@ -391,15 +447,19 @@ test('hierarchy: already ordered drawings skip the candidate, with no extra rout
   }
 });
 
-test('hierarchy: names lost before the profile stay the only ones lost (buck-live vin, vo)', () => {
+test('hierarchy: no names are lost, before or after the profile (buck-live vin, vo)', () => {
   const {model}=parseExample('buck-live.evlm');
   delete model.layout; delete model.wiring; delete model.drawings;
   const subs=model.submodels??{};
   const lostOf = r => r.diagnostics.filter(d=>d.code==='net-names-lost').flatMap(d=>d.params.names.split(', ')).sort();
   const before=buildDiagram({model,subs}), after=buildDiagram({model,subs,hierarchy:true});
   assert.ok(after.stats.hierarchyTrial.selected);
-  assert.deepEqual(lostOf(before),['vin','vo']);   // already lost by the conventional drawing: not a regression
-  assert.deepEqual(lostOf(after),lostOf(before));
+  assert.deepEqual(lostOf(before),[]);
+  assert.deepEqual(lostOf(after),[]);
+  for (const r of [before,after]) {
+    const names=namesOfDiagram(r.diagram).all;
+    for (const n of ['vin','vo']) assert.ok(names.has(n),n);
+  }
   assert.deepEqual(after.stats.hierarchyTrial.rejected,[]);
 });
 
