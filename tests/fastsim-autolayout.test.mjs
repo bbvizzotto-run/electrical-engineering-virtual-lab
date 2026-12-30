@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fromJSON, computeNets } from '../assets/js/editor/document.js';
-import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality } from '../assets/js/editor/auto-layout.js';
+import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { createFastSimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
@@ -281,4 +281,83 @@ test('every layout notice has a text in the three languages', () => {
     assert.ok(text, `${lang} ${code}`);
     for (const name of names) assert.ok(text.includes(`{${name}}`), `${lang} ${code} {${name}}`);
   }
+});
+
+
+// First experimental hierarchy profile: no placement/region is reinterpreted,
+// and the baseline remains the default until the visual validation is complete.
+test('hierarchy: physical port semantics, widget roles and interfaces', () => {
+  const e = {kind:'electrical',domain:'electrical'}, m = {kind:'electrical',domain:'mechanical'},
+    t = {kind:'electrical',domain:'thermal'}, signal = {kind:'signal-in',domain:'real'};
+  assert.equal(hierarchyGroup([e,m,signal]), 'interface');
+  assert.equal(hierarchyGroup([e,t,signal]), 'power');
+  assert.equal(hierarchyGroup([t,signal]), 'thermal');
+  assert.equal(hierarchyGroup([m,signal]), 'mechanical');
+  assert.equal(hierarchyGroup([signal]), 'control');
+  assert.equal(hierarchyGroup([signal],'widget-result'), 'widget-result');
+  assert.equal(hierarchyGroup([signal],'widget-control'), 'widget-control');
+  assert.equal(hierarchyGroup([{kind:'any'}]), null);
+  const groups = new Map([['W','widget-control'],['R','widget-result'],['P','power'],['M','mechanical'],['T','thermal'],['C','control']]);
+  const placements = [...groups.keys()].map((id,i)=>({id,position:{x:[0,100,0,100,0,0][i],y:[0,0,100,100,200,300][i]},rotation:0,mirror:false}));
+  const size = () => ({W:20,H:20});
+  assert.equal(hierarchyPenalty(placements,groups,size),0);
+  placements[0].position.y = 400;
+  assert.ok(hierarchyPenalty(placements,groups,size)>0);
+});
+test('hierarchy: buck-live trial improves order without worsening baseline, deterministic and same pin partition', () => {
+  const {model} = parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const subs=model.submodels??{}, reg=createFastSimRegistry(subs);
+  const before=buildDiagram({model,subs}), after=buildDiagram({model,subs,hierarchy:true});
+  const trial=after.stats.hierarchyTrial;
+  assert.ok(trial?.selected,JSON.stringify(trial));
+  assert.ok(trial.candidatePenalty<trial.baselinePenalty);
+  assert.deepEqual(after.diagram,buildDiagram({model,subs,hierarchy:true}).diagram);
+  for(const k of ['crossings','bends','uTurns','namesLost']) assert.ok(after.stats[k]<=before.stats[k],k);
+  assert.ok(after.stats.defects.every((n,i)=>n<=before.stats.defects[i]));
+  assert.deepEqual(after.stats.domainViolations,[]);
+  // Independent semantic comparison: include every actual terminal from the
+  // original netlist, even those omitted by a diagram writer as unconnected.
+  const original=toNetlist({netlist:model.netlist},reg);
+  const isRef = n => ['0','gnd','GND'].includes(String(n));
+  const grounds = new Set(['ground','mech_ground','thermal_ground']);
+  const pins = original.components.filter(c=>!grounds.has(c.type)).flatMap(c=>Object.keys(c.ports??{}).map(p=>[c.id,p]));
+  function signature(nl) {
+    const byId=new Map(nl.components.map(c=>[c.id,c])), groups=new Map();
+    const refs=new Set(nl.components.filter(c=>grounds.has(c.type)).flatMap(c=>Object.values(c.ports??{})));
+    for(const [id,p] of pins) {
+      const ref=id+'.'+p, n=byId.get(id)?.ports?.[p];
+      const key=n===undefined?'open:'+ref:(isRef(n)||refs.has(n))?'ref':'net:'+n;
+      if(!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push(ref);
+    }
+    return [...groups].map(([k,v])=>(k==='ref'?'ref:':'')+v.sort().join(' ')).sort();
+  }
+  const actual=toNetlist({diagram:after.diagram},reg);
+  assert.deepEqual(signature(actual),signature(original));
+  assert.ok(sameTopology(actual,toNetlist({diagram:before.diagram},reg)));
+  assert.deepEqual(after.diagnostics,before.diagnostics);
+  assert.deepEqual(bodyOverlaps(fromJSON(after.diagram,reg).state,reg,sizeOf,0),[]);
+});
+test('hierarchy: explicit placements and incremental diagrams never run the profile', () => {
+  const {model}=parseExample('buck-live.evlm');
+  const subs=model.submodels??{};
+  const withLayout=buildDiagram({model,subs,hierarchy:true});
+  assert.equal(withLayout.stats.hierarchyTrial,undefined);
+  assert.deepEqual(withLayout.diagram,buildDiagram({model,subs}).diagram);
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const previous=buildDiagram({model,subs}).diagram;
+  const cameBack=buildDiagram({model,subs,previous,hierarchy:true});
+  assert.equal(cameBack.stats.hierarchyTrial,undefined);
+  assert.deepEqual(cameBack.diagram,buildDiagram({model,subs,previous}).diagram);
+});
+
+test('hierarchy: a less legible trial leaves the conventional drawing unchanged', () => {
+  const {model}=parseExample('widgets-xy.evlm');
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const subs=model.submodels??{};
+  const baseline=buildDiagram({model,subs}), candidate=buildDiagram({model,subs,hierarchy:true});
+  assert.ok(candidate.stats.hierarchyTrial);
+  assert.equal(candidate.stats.hierarchyTrial.selected,false);
+  assert.deepEqual(candidate.diagram,baseline.diagram);
 });
