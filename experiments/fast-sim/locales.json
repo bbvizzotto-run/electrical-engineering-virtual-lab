@@ -1,5 +1,12 @@
 {
  "pt-BR": {
+  "layout.devProfile": "Perfil (desenvolvimento)",
+  "layout.devConventional": "Convencional",
+  "layout.devHierarchy": "Hierárquico",
+  "layout.devHint": "Aplica-se somente aos próximos documentos abertos ou criados.",
+  "layout.devSelected": "Perfil hierárquico selecionado",
+  "layout.devRejected": "Perfil hierárquico rejeitado",
+  "layout.devSkipped": "Perfil hierárquico não avaliado",
   "lib.updateThere": "A biblioteca (versão {version}) tem outra versão deste componente.",
   "lib.update": "Atualizar a cópia",
   "lib.updateAsk": "Todas as cópias deste componente no circuito mudam, e o que foi editado nelas se perde. Fios e valores dos parâmetros ficam.",
@@ -3285,6 +3292,13 @@
   "widget.blockedComponent": "Este componente está desabilitado no modelo: não participa da simulação e não recebe comandos."
  },
  "en": {
+  "layout.devProfile": "Profile (development)",
+  "layout.devConventional": "Conventional",
+  "layout.devHierarchy": "Hierarchical",
+  "layout.devHint": "Applies only to documents opened or created next.",
+  "layout.devSelected": "Hierarchical profile selected",
+  "layout.devRejected": "Hierarchical profile rejected",
+  "layout.devSkipped": "Hierarchical profile not evaluated",
   "lib.updateThere": "The library (version {version}) has another version of this component.",
   "lib.update": "Update the copy",
   "lib.updateAsk": "Every copy of this component in the circuit changes, and what was edited in them is lost. Wires and parameter values stay.",
@@ -6570,6 +6584,13 @@
   "widget.blockedComponent": "This component is disabled in the model: it is not part of the simulation and takes no commands."
  },
  "es": {
+  "layout.devProfile": "Perfil (desarrollo)",
+  "layout.devConventional": "Convencional",
+  "layout.devHierarchy": "Jerárquico",
+  "layout.devHint": "Solo se aplica a los próximos documentos abiertos o creados.",
+  "layout.devSelected": "Perfil jerárquico seleccionado",
+  "layout.devRejected": "Perfil jerárquico rechazado",
+  "layout.devSkipped": "Perfil jerárquico no evaluado",
   "lib.updateThere": "La biblioteca (versión {version}) tiene otra versión de este componente.",
   "lib.update": "Actualizar la copia",
   "lib.updateAsk": "Todas las copias de este componente en el circuito cambian, y lo que se editó en ellas se pierde. Los cables y los valores de los parámetros quedan.",
