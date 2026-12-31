@@ -2399,7 +2399,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     // net labels of their signals sit in tidy rows/columns; the gaps are wide enough for a label between a widget and its neighbour. Members keep their reading order.
     // Cost: one pass for the signal pin of each widget, one for the per-column widths and pin extremes, one for the rows: O(n log n) with the sort.
     // The anchor of a widget is its first CONNECTED signal port (ports in declaration order); a widget with several inputs (XY, oscilloscope) is aligned by that one, the others
-    // keep their offsets from it, and the order of the members is reading order with the id as the tie-break, so the result does not depend on the order of the input.
+    // keep their offsets from it, and the order of the members is reading order with the id as the tie-break (the whole layout follows the order of the netlist: no independence from the order of the input is claimed).
     const connectedPorts = new Set();
     for (const n of nets.values()) if (n.pins.length > 1 || n.reference) for (const p of n.pins) connectedPorts.add(p.comp.id+'.'+p.port.id);
     const arrange = (g, cols, mode) => {

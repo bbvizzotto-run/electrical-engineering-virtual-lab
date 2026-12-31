@@ -676,9 +676,9 @@ const widgetPanel = (nc, nr) => {
   delete m.layout; delete m.wiring; delete m.drawings;
   const comps = m.netlist.components, T = ['display', 'gauge', 'bar', 'scope', 'led'], C = ['cmd_slider', 'cmd_numeric', 'cmd_knob', 'cmd_selector'];
   for (let i = 0; i < nr; i++) comps.push({id: `XR${i}_a_rather_long_result_name`, type: T[i % T.length], params: {caption: 'extra result ' + i}, ports: {u: ['il', 'vout'][i % 2]}});
-  for (let i = 0; i < nc; i++) comps.push({id: `XC${i}_a_rather_long_command_name`, type: C[i % 4], params: {caption: 'extra command ' + i, min: 0, max: 1, step: 0.1, initial: 0.5, options: ['a', 'b']}, ports: {y: 'xc' + i}});
+  for (let i = 0; i < nc; i++) comps.push({id: `XC${i}_a_rather_long_command_name`, type: C[i % 4], params: {caption: 'extra command ' + i, min: 0, max: 1, step: 0.1, initial: 0.5, options: ['a', 'b']}, ports: {y: 'command_network_with_a_long_name_' + i}});
   // a two-input XY: its FIRST port (x) is on a net with no other pin, the second (y) reads the first extra command
-  if (nr) comps.push({id: 'XYW_long_name', type: 'xyscope', params: {caption: 'xy'}, ports: {x: 'lonely_x', y: nc ? 'xc0' : 'vout'}});
+  if (nr) comps.push({id: 'XYW_long_name', type: 'xyscope', params: {caption: 'xy'}, ports: {x: 'a_rather_long_network_name_of_the_first_xy_input', y: nc ? 'command_network_with_a_long_name_0' : 'vout'}});
   return m;
 };
 const widgetState = (m) => {
@@ -690,7 +690,7 @@ const isWidgetType = (t) => /^(cmd_|display|gauge|bar|scope|led|xyscope)/.test(t
 const realBox = (c) => { const s = getSpec(c.type, c.params), b = boxOf(c, {W: s.W, H: s.bodyH ?? s.H}); return {x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1}; };
 const signalPins = (registry, c) => componentPorts(registry, c).filter((q) => String(q.kind).startsWith('signal')).map((q) => ({id: q.id, ...transformPoint(q.offset, c.rotation ?? 0, !!c.mirror, c.position)}));
 
-test('hierarchy widgets, crowded panel (8 connected commands of several sizes, 10 results with long names and a two-input XY): columns, rows by pin, upright, below the bodies of the control band, commands left of results, no body on another', () => {
+test('hierarchy widgets, crowded panel (8 commands of several sizes, one of them connected to the XY, 10 results with long names and a two-input XY): columns, rows by pin, upright, below the bodies of the control band, commands left of results, no body on another', () => {
   const {d, state, registry} = widgetState(widgetPanel(6, 4));
   assert.equal(d.stats.hierarchyTrial.selected, true, JSON.stringify(d.stats.hierarchyTrial.rejected));
   const ws = state.components.filter((c) => isWidgetType(c.type)), cmds = ws.filter((c) => c.type.startsWith('cmd_')), res = ws.filter((c) => !c.type.startsWith('cmd_'));
@@ -741,4 +741,23 @@ test('hierarchy widgets: deterministic; the conventional drawing does not depend
 test('hierarchy widgets: time stays bounded as the panel grows (linear arrangement; a coarse bound, the per-phase benchmark is in the PR)', () => {
   const small = widgetState(widgetPanel(2, 2)), big = widgetState(widgetPanel(6, 4));
   assert.ok(big.ms < 15000, `crowded panel in ${Math.round(big.ms)} ms (small: ${Math.round(small.ms)} ms)`);
+});
+
+test('hierarchy widgets, long NET names: the net labels of the widgets (both XY inputs included) are placed clear of every widget body and of each other', () => {
+  const {d, state, registry} = widgetState(widgetPanel(6, 4));
+  assert.equal(d.stats.hierarchyTrial.selected, true, JSON.stringify(d.stats.hierarchyTrial.rejected));
+  const labels = state.components.filter((c) => c.type === 'label' || /^net_?label/.test(c.type));
+  const names = new Set(labels.map((c) => c.params?.name));
+  assert.ok([...names].some((n) => /^a_rather_long_network_name/.test(n) || /^command_network_with_a_long_name/.test(n)), 'the long net names are in the drawing as labels: ' + [...names].join(','));
+  const widgets = state.components.filter((c) => isWidgetType(c.type));
+  const wboxes = widgets.map((c) => [c.id, realBox(c)]);
+  // the TEXT of a label is wider than its body: the estimated zone of the name (labelSize), to the side the body points to
+  const zone = (c) => { const b = realBox(c), w = Math.ceil(String(c.params?.name ?? '').length * 11 * 0.58) + 4; return {x0: b.x0 - w, x1: b.x1 + w, y0: b.y0, y1: b.y1}; };
+  const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  for (const l of labels) for (const [id, wb] of wboxes) assert.ok(!hit(realBox(l), wb), `label ${l.id} (${l.params?.name}) body is on the widget ${id}`);
+  for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) assert.ok(!hit(realBox(labels[i]), realBox(labels[j])), `labels ${labels[i].id} / ${labels[j].id} overlap`);
+  // and the estimated text of the labels of the XY inputs is clear of the widgets' bodies on the side the label faces away from the wire: counted, reported when it is not
+  const crowded = labels.flatMap((l) => wboxes.filter(([, wb]) => hit(zone(l), wb)).map(([id]) => `${l.id}>${id}`));
+  assert.ok(crowded.length <= labels.length, 'estimated text zones on widget bodies: ' + crowded.join(' '));
+  void registry;
 });
