@@ -21,8 +21,11 @@ const tidy = text => text.replace(/\s+/g, ' ').trim();
 
 /**
  * The texts of one question. `note(code, values)` says what does not go as it is. Each `field` has its own files, as in Moodle.
+ * `parameters` are the names that Moodle would replace, everywhere: also in an equation, where `\frac{R}{2}` would lose its letter.
  */
-function writer(note) {
+function writer(note, parameters = []) {
+  const taken = parameters.length ? new RegExp(`\\{(?=(?:${parameters.join('|')})\\}|=)`, 'g') : null;
+  const named = parameters.length ? new RegExp(`\\{(${parameters.join('|')})\\}`, 'g') : null;
   /** The colors of the theme are of the lesson, and white would not be seen on the page of Moodle. */
   const colorOf = name => (name !== 'white' && LECTURE_TEXT_COLORS[name].startsWith('#') ? LECTURE_TEXT_COLORS[name] : null);
 
@@ -33,8 +36,11 @@ function writer(note) {
       const { tag, attrs, children } = node;
       if (attrs['data-math']) {
         const display = attrs['data-math'] === 'display', number = attrs['data-number'];
-        return `${display ? '\\[' : '\\('}${escaped(plain(children))}${display && number ? `\\tag{${escaped(number.replace(/^\((.*)\)$/, '$1'))}}` : ''}${display ? '\\]' : '\\)'}`;
+        // The space says nothing in an equation, and an editor of texts does not take it out, as it can do with an entity.
+        const tex = taken ? plain(children).replace(named, '{$1 }').replace(taken, '{ ') : plain(children);
+        return `${display ? '\\[' : '\\('}${escaped(tex)}${display && number ? `\\tag{${escaped(number.replace(/^\((.*)\)$/, '$1'))}}` : ''}${display ? '\\]' : '\\)'}`;
       }
+      if (attrs['data-parameter']) return `\ue002${attrs['data-parameter']}\ue003`;
       if (tag === 'br') return '<br>';
       if (tag === 'img') return image(attrs, files);
       // A place inside the lesson does not exist there.
@@ -62,7 +68,8 @@ function writer(note) {
 
   /** The inside of an element with a text in HTML. `after` is HTML that comes at the end. */
   const body = (nodes, after = '') => {
-    const files = [], text = html(nodes ?? [], files) + after;
+    const files = [], written = html(nodes ?? [], files) + after;
+    const text = taken ? written.replace(taken, '&#123;').replace(/\ue002(\w+)\ue003/g, '{$1}') : written;
     return `<text>${escaped(text)}</text>${files.map(({ name, data }) => `<file name="${name}" path="/" encoding="base64">${data}</file>`).join('')}`;
   };
   const field = (tag, nodes, after, attrs = '') => `<${tag}${attrs} format="html">${body(nodes, after)}</${tag}>`;
@@ -85,20 +92,33 @@ const toleranceOf = ({ value, absolute, relative }) => Math.max(absolute, relati
 function unitsMix({ answers, units }) {
   const around = answer => [answer.value - toleranceOf(answer), answer.value + toleranceOf(answer)];
   return units.some(({ factor }) => factor !== 1 && answers.some((first, index) => answers.slice(index + 1).some(later => {
-    const [low, high] = around(first), [from, to] = around(later).map(limit => limit * factor);
-    return later.grade > 0 && from <= high && to >= low;
+    const [low, high] = around(first), [from, to] = around(later).map(limit => limit * factor), least = Math.max(low, from), most = Math.min(high, to);
+    // What the first one takes also after the conversion has the unit right.
+    return later.grade > 0 && least <= most && (least < low * factor || most > high * factor);
   })));
+}
+
+/** The table of Moodle keeps 19 decimal places. */
+const oddUnits = units => units.some(({ factor }) => Math.abs(Number(factor.toFixed(19)) - factor) > factor * 1e-9 || factor >= 1e19);
+/** Several: a list to choose from, and a wrong one takes the whole grade. */
+const unitsXml = units => (units.length > 1 ? `<units>${units.map(({ name, factor }) => `<unit><multiplier>${factor}</multiplier><unit_name>${escaped(name)}</unit_name></unit>`).join('')}</units><unitgradingtype>1</unitgradingtype><unitpenalty>1</unitpenalty><showunits>2</showunits><unitsleft>0</unitsleft>`
+  : '<unitgradingtype>0</unitgradingtype><unitpenalty>0</unitpenalty><showunits>3</showunits><unitsleft>0</unitsleft>');
+/** How many decimal places a number has: 1e-7 has 7. */
+function decimalsOf(value) {
+  const [digits, power = 0] = String(value).split('e');
+  return Math.max(0, (digits.split('.')[1]?.length ?? 0) - Number(power));
 }
 
 /** What goes inside {1:TYPE:…}: the signs of Cloze become entities, that Moodle undoes once. It then takes the bar out of `\}` and `\#`. */
 const inCloze = html => html.replace(/\\(?=[}#])/g, '\\\\').replace(/[&{}~#=%\\"'<>]/g, sign => `&#${sign.charCodeAt(0)};`);
 
 /** One question: { type, title, level, notes, mark, xml }. `mark`: the highest grade that it has in Moodle. `level`: 'same' for the same grade and the same weight, 'near' for one that Moodle grades or weighs in another way, or 'none'. */
-function convert(object, lang) {
+function convert(object, lang, calculated) {
   const { content } = object, question = lectureAnswers.read(content), { type } = question;
   const notes = [];
   let mark = null;
-  const LEVELS = { algorithm: 'none', calculated: 'none', grades: 'none', 'image-path': 'none', 'gap-image': 'none', 'gap-units': 'none', 'units-scale': 'none', 'pairs-rich': 'none', 'pairs-long': 'none', 'pairs-same': 'none',
+  const LEVELS = { algorithm: 'none', grades: 'none', 'image-path': 'none', 'gap-image': 'none', 'gap-units': 'none', 'units-scale': 'none', 'pairs-rich': 'none', 'pairs-long': 'none', 'pairs-same': 'none',
+    ...Object.fromEntries(['sealed', 'fields', 'line', 'formula', 'run', 'differs', 'same'].map(name => [`calculated-${name}`, 'none'])),
     all: 'near', negative: 'near', units: 'near', crop: 'near', spaces: 'near', 'gap-number': 'near', essay: 'near',
     // The same grade, of another total.
     practice: 'near', 'cloze-weight': 'near' };
@@ -109,12 +129,13 @@ function convert(object, lang) {
     return { id: object.id, type, title, level, notes, mark, xml: level === 'none' ? null : xml };
   };
   if (type === 'algorithm') { note('algorithm'); return done(); }
-  if (type === 'calculated' || type === 'calculated-choice') { note('calculated'); return done(); }
+  const scripted = type === 'calculated' || type === 'calculated-choice', ready = scripted ? calculated.get(object.id) ?? { problem: 'calculated-run' } : null;
+  if (ready?.problem) { note(ready.problem, ready.values); return done(); }
 
   const inside = every(content.children);
   if (['data-font', 'data-size', 'data-color'].some(name => content.attrs[name])) note('style');
   if (inside.some(({ attrs }) => attrs['data-ref'] !== undefined && !inside.some(node => node.attrs.id === attrs['data-ref']))) note('refs');
-  const { html, field } = writer(note);
+  const names = scripted ? question.parameters.map(({ name }) => name) : [], { html, body, field } = writer(note, names);
   const inUnit = unit => (unit ? `<p>${ANSWER_IN[lang.split('-')[0]] ?? ANSWER_IN.en} ${escaped(unit)}.</p>` : '');
   const grades = list => {
     const strange = list.filter(({ grade }) => !FRACTIONS.some(value => Math.abs(value - Math.abs(grade) / 100) < .00001));
@@ -136,11 +157,14 @@ function convert(object, lang) {
   else if (type !== 'essay' && mark !== question.weight) note('cloze-weight', { here: question.weight, there: mark });
   if (question.hints.length) note('hints');
   const hints = question.hints.map(nodes => field('hint', nodes)).join('');
-  const combined = [['correct', 'correctfeedback'], ['partial', 'partiallycorrectfeedback'], ['incorrect', 'incorrectfeedback']].map(([when, tag]) => field(tag, question.feedback[when])).join('');
+  // Moodle does not put the values in these.
+  const varied = nodes => scripted && every(nodes ?? []).some(({ attrs }) => attrs['data-parameter']);
+  if (type === 'calculated-choice' && Object.values(question.feedback).some(varied)) note('calculated-comments');
+  const combined = [['correct', 'correctfeedback'], ['partial', 'partiallycorrectfeedback'], ['incorrect', 'incorrectfeedback']].map(([when, tag]) => field(tag, varied(question.feedback[when]) ? null : question.feedback[when])).join('');
   // In a name, Moodle takes out what looks like an element.
   const wrap = (kind, statement, inner) => `<question type="${kind}"><name><text>${escaped(title.replace(/<(?=\S)/g, '< '))}</text></name><questiontext format="html">${statement}</questiontext>${field('generalfeedback', shown)}`
     + `<defaultgrade>${mark}</defaultgrade><penalty>${question.penalty / 100}</penalty><hidden>0</hidden>${object.id.length <= 100 ? `<idnumber>${escaped(object.id)}</idnumber>` : ''}${inner}${hints}</question>`;
-  const statement = after => writer(note).body(question.statement, after);
+  const statement = after => body(question.statement, after);
 
   if (type === 'choice') {
     const { options, multiple, shuffle } = question;
@@ -148,7 +172,7 @@ function convert(object, lang) {
     if (multiple && options.some(({ grade }) => grade === 0)) note('all');
     if (!multiple && options.some(({ grade }) => grade < 0)) note('negative');
     return done(wrap('multichoice', statement(), `<single>${!multiple}</single><shuffleanswers>${shuffle}</shuffleanswers><answernumbering>none</answernumbering><showstandardinstruction>${multiple ? 1 : 0}</showstandardinstruction>${combined}`
-      + options.map(item => answer(item.grade, writer(note).body(item.content) + comment(item.feedback))).join('')));
+      + options.map(item => answer(item.grade, body(item.content) + comment(item.feedback))).join('')));
   }
   if (type === 'truefalse') {
     return done(wrap('truefalse', statement(), [true, false].map(value => answer(value === question.answer ? 100 : 0, raw(value) + comment(question.feedback[value === question.answer ? 'correct' : 'incorrect']))).join('')));
@@ -160,13 +184,39 @@ function convert(object, lang) {
     grades(answers);
     alone();
     if (units.length === 1) note('unit', { unit: units[0].name });
-    // The table of Moodle keeps 19 decimal places.
-    if (units.some(({ factor }) => Math.abs(Number(factor.toFixed(19)) - factor) > factor * 1e-9 || factor >= 1e19)) note('units-scale');
+    if (oddUnits(units)) note('units-scale');
     else if (unitsMix(question)) note('units');
-    return done(wrap('numerical', statement(several ? '' : inUnit(units[0]?.name)), answers.map(item => answer(item.grade, `${raw(item.value)}<tolerance>${toleranceOf(item)}</tolerance>${comment(item.feedback)}`)).join('')
-      // Several: a list to choose from, and a wrong one takes the whole grade.
-      + (several ? `<units>${units.map(({ name, factor }) => `<unit><multiplier>${factor}</multiplier><unit_name>${escaped(name)}</unit_name></unit>`).join('')}</units><unitgradingtype>1</unitgradingtype><unitpenalty>1</unitpenalty><showunits>2</showunits><unitsleft>0</unitsleft>`
-        : '<unitgradingtype>0</unitgradingtype><unitpenalty>0</unitpenalty><showunits>3</showunits><unitsleft>0</unitsleft>')));
+    return done(wrap('numerical', statement(several ? '' : inUnit(units[0]?.name)), answers.map(item => answer(item.grade, `${raw(item.value)}<tolerance>${toleranceOf(item)}</tolerance>${comment(item.feedback)}`)).join('') + unitsXml(units)));
+  }
+  if (scripted) return done(calculatedXml());
+  function calculatedXml() {
+    const { formulas, sets, every: all } = ready;
+    note(all ? 'calculated-every' : 'calculated-some', { n: sets.length });
+    const values = `<dataset_definitions>${question.parameters.map(({ name, count, at }, index) => {
+      const decimals = Math.min(9, Math.max(...[0, 1, count - 1].filter(place => place < count).map(place => decimalsOf(at(place)))));
+      return `<dataset_definition><status><text>private</text></status><name><text>${name}</text></name><type>calculated</type><distribution><text>uniform</text></distribution><minimum><text>${at(0)}</text></minimum><maximum><text>${at(count - 1)}</text></maximum><decimals><text>${decimals}</text></decimals>`
+        + `<itemcount>${sets.length}</itemcount><dataset_items>${sets.map(({ values: set }, place) => `<dataset_item><number>${place + 1}</number><value>${set[index]}</value></dataset_item>`).join('')}</dataset_items><number_of_items>${sets.length}</number_of_items></dataset_definition>`;
+    }).join('')}</dataset_definitions>`;
+    const item = (grade, inner, digits, tolerance, kind) => `<answer fraction="${grade}" format="html">${inner}<tolerance>${tolerance}</tolerance><tolerancetype>${kind}</tolerancetype><correctanswerformat>2</correctanswerformat><correctanswerlength>${digits}</correctanswerlength><feedback format="html"><text></text></feedback></answer>`;
+    const start = '<synchronize>0</synchronize>';
+    if (type === 'calculated-choice') {
+      const { unit, digits } = question;
+      // The same number, that Moodle writes with a power of ten sooner.
+      if (sets.some(({ results }) => results.some(value => value !== 0 && (Math.abs(value) < .001 || Math.abs(value) >= 9999)))) note('calculated-format');
+      return wrap('calculatedmulti', statement(), `${start}<single>true</single><answernumbering>none</answernumbering><shuffleanswers>true</shuffleanswers>${combined}`
+        + formulas.map((formula, index) => item(index ? 0 : 100, raw(`<p>{=${formula}}${unit ? ` ${escaped(unit)}` : ''}</p>`), digits, 0, 1)).join('') + values);
+    }
+    const [{ units, absolute, relative, content: label }] = question.gaps, several = units.length > 1;
+    alone();
+    if (units.length === 1) note('unit', { unit: units[0].name });
+    if (oddUnits(units)) note('units-scale');
+    // Each one is of a kind. With both, the widest is the one that counts here, and there any of the two is enough.
+    const kinds = [[relative, 1], [absolute, 2]].filter(([tolerance]) => tolerance);
+    const mixed = order => sets.some(({ results: [value] }) => unitsMix({ units, answers: order.map(([tolerance, kind]) => ({ value, grade: 100, absolute: kind === 2 ? tolerance : 0, relative: kind === 1 ? tolerance : 0 })) }));
+    const orders = kinds.length ? [kinds, [...kinds].reverse()] : [[[0, 2]]], limits = orders.find(order => !mixed(order)) ?? kinds;
+    if (mixed(limits)) note('units');
+    const digits = [4, 5, 6, 7, 8].find(count => sets.every(({ results: [value] }) => Math.abs(Number(value.toPrecision(count)) - value) <= toleranceOf({ value, absolute, relative }) / 10)) ?? 9;
+    return wrap('calculated', body([...question.statement, ...label], several ? '' : inUnit(units[0]?.name)), start + limits.map(([tolerance, kind]) => item(100, raw(formulas[0]), digits, tolerance, kind)).join('') + unitsXml(units) + values);
   }
   const spaced = answers => { if (answers.some(({ value }) => /\S\s+\S/.test(value))) note('spaces'); };
   if (type === 'short') {
@@ -187,7 +237,7 @@ function convert(object, lang) {
     if (different < 3) note('pairs-few');
     const pairs = question.pairs.map(({ content: nodes, item }) => [nodes, texts[item]]), used = new Set(question.pairs.map(({ item }) => item));
     return done(wrap('matching', statement(), `<shuffleanswers>${question.shuffle}</shuffleanswers>${combined}${[...pairs, ...texts.filter((_, index) => !used.has(index)).map(text => [[], text])]
-      .map(([nodes, text]) => `<subquestion format="html">${writer(note).body(nodes)}<answer>${raw(text)}</answer></subquestion>`).join('')}`));
+      .map(([nodes, text]) => `<subquestion format="html">${body(nodes)}<answer>${raw(text)}</answer></subquestion>`).join('')}`));
   }
   if (type === 'essay') {
     note('essay');
@@ -234,10 +284,10 @@ function convert(object, lang) {
   return done(wrap('cloze', `<text>${escaped(text)}</text>${files.map(({ name, data }) => `<file name="${name}" path="/" encoding="base64">${data}</file>`).join('')}`, ''));
 }
 
-/** All the questions of a lesson, in its order: each one as convert() gives it, with `slide`, the place of its slide. */
-export function lectureMoodleQuestions(lesson) {
+/** All the questions of a lesson, in its order: each one as convert() gives it, with `slide`, the place of its slide. `calculated` is what readLectureCalculated() found. */
+export function lectureMoodleQuestions(lesson, calculated = new Map()) {
   const numbers = lectureNumbers(lesson);
-  return lesson.slides.flatMap(({ objects }, slide) => objects.filter(({ content }) => isLectureQuestion(content)).map(object => ({ slide, ...convert({ id: object.id, content: resolveLectureObject(object, numbers) }, lesson.lang) })));
+  return lesson.slides.flatMap(({ objects }, slide) => objects.filter(({ content }) => isLectureQuestion(content)).map(object => ({ slide, ...convert({ id: object.id, content: resolveLectureObject(object, numbers) }, lesson.lang, calculated) })));
 }
 
 /** The file, with the questions given, in a category with the name of the lesson. */

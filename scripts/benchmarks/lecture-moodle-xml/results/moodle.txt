@@ -1,4 +1,4 @@
-Moodle 4.5.17+ (Build: 20261215), en: 22 questões importadas em "Aula 1/2: R & C".
+Moodle 4.5.17+ (Build: 20261215), en: 35 questões importadas em "Aula 1/2: R & C".
 uma: 3 respostas, 0 com outra nota (same)
 varias: 15 respostas, 0 com outra nota (same)
 todas: 7 respostas, 1 com outra nota (near)
@@ -21,8 +21,21 @@ indivisa: 6 respostas, 2 com outra nota (near)
 treino: 4 respostas, 0 com outra nota (near)
 treino-uma: 2 respostas, 0 com outra nota (near)
 numero: 3 respostas, 0 com outra nota (same)
-OK: 815 respostas corrigidas pelo Moodle e pela aula.
-Moodle 4.5.17+ (Build: 20261215), pt_br: 22 questões importadas em "Aula 1/2: R & C".
+filtro: 4500 respostas, 0 com outra nota (same)
+funcoes: 729 respostas, 0 com outra nota (same)
+sinais: 2259 respostas, 0 com outra nota (same)
+meios: 891 respostas, 0 com outra nota (same)
+inteira: 100 respostas, 0 com outra nota (same)
+pequena: 2700 respostas, 0 com outra nota (same)
+unica: 9 respostas, 0 com outra nota (near)
+parecidas: 1078 respostas, 8 com outra nota (near)
+larga: 511 respostas, 0 com outra nota (same)
+potencia: 400 respostas, 0 com outra nota (same)
+iguais: 22 respostas, 0 com outra nota (same)
+vizinhas: 4 respostas, 0 com outra nota (same)
+lista: 75 respostas, 0 com outra nota (same)
+OK: 14093 respostas corrigidas pelo Moodle e pela aula.
+Moodle 4.5.17+ (Build: 20261215), pt_br: 35 questões importadas em "Aula 1/2: R & C".
 uma: 3 respostas, 0 com outra nota (same)
 varias: 15 respostas, 0 com outra nota (same)
 todas: 7 respostas, 1 com outra nota (near)
@@ -45,4 +58,17 @@ indivisa: 6 respostas, 2 com outra nota (near)
 treino: 4 respostas, 0 com outra nota (near)
 treino-uma: 2 respostas, 0 com outra nota (near)
 numero: 3 respostas, 0 com outra nota (same)
-OK: 815 respostas corrigidas pelo Moodle e pela aula.
+filtro: 4500 respostas, 0 com outra nota (same)
+funcoes: 729 respostas, 0 com outra nota (same)
+sinais: 2259 respostas, 0 com outra nota (same)
+meios: 891 respostas, 0 com outra nota (same)
+inteira: 100 respostas, 0 com outra nota (same)
+pequena: 2700 respostas, 0 com outra nota (same)
+unica: 9 respostas, 0 com outra nota (near)
+parecidas: 1078 respostas, 8 com outra nota (near)
+larga: 511 respostas, 0 com outra nota (same)
+potencia: 400 respostas, 0 com outra nota (same)
+iguais: 22 respostas, 0 com outra nota (same)
+vizinhas: 4 respostas, 0 com outra nota (same)
+lista: 75 respostas, 0 com outra nota (same)
+OK: 14093 respostas corrigidas pelo Moodle e pela aula.

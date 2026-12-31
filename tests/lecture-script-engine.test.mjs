@@ -1,37 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import vm from 'node:vm';
 import { gunzipSync } from 'node:zlib';
 import { blankLecture } from '../assets/js/lecture/editor-state.js';
 import { buildLecturePage } from '../assets/js/lecture/page.js';
 import { createLectureScripts } from '../assets/js/lecture/script-run.js';
+import { LECTURE_ENGINE as packed, PackageWorker, withWorker } from '../scripts/lib/lecture-script-worker.mjs';
 
-const packed = JSON.parse(readFileSync(new URL('../data/lecture-script-engine.json', import.meta.url), 'utf8')).engine;
 const plain = value => (value?.re ? { re: [...value.re], im: [...value.im] } : typeof value === 'object' && Symbol.iterator in value ? [...value] : value);
 
-/** A Worker of the package in a context of its own, with what script-run.js uses. A loop without end cannot be stopped here: see the browser check. */
-class PackageWorker {
-  static texts = new Map();
-  constructor(address) { this.text = PackageWorker.texts.get(address); PackageWorker.last = this; }
-  terminate() { this.ended = true; }
-  async postMessage(message) {
-    const scope = { console, performance, URL, TextEncoder, TextDecoder, Blob, setTimeout, clearTimeout,
-      fetch: () => 'network', postMessage: data => setTimeout(() => this.ended || this.onmessage({ data: structuredClone(data) })) };
-    scope.self = vm.createContext(scope);
-    vm.runInContext(await this.text, scope);
-    this.scope = scope;
-    scope.onmessage({ data: message });
-  }
-}
-async function withWorker(use, Worker = PackageWorker) {
-  const before = [globalThis.Worker, URL.createObjectURL, URL.revokeObjectURL];
-  let count = 0;
-  globalThis.Worker = Worker;
-  URL.createObjectURL = blob => { PackageWorker.texts.set(`blob:${count += 1}`, blob.text()); return `blob:${count}`; };
-  URL.revokeObjectURL = address => PackageWorker.texts.delete(address);
-  try { await use(); assert.equal(PackageWorker.texts.size, 0); } finally { [globalThis.Worker, URL.createObjectURL, URL.revokeObjectURL] = before; }
-}
 const scripts = limits => createLectureScripts(async () => packed, limits);
 const fails = (promise, expected) => assert.rejects(promise, error => { for (const [key, value] of Object.entries(expected)) assert.deepEqual(error[key], value, key); return true; });
 

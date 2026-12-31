@@ -1,6 +1,6 @@
 # EEVL Lecture: as questões no banco do Moodle, em XML (L11i)
 
-**Estado: funciona no editor, para os sete tipos sem script.** Em **Mais → Exportar questões para o Moodle (XML)**, o professor escolhe as questões e baixa um arquivo para o banco de questões. **[Verificado por execução]** num Moodle 4.5.17+ instalado só para isto. **[Pendente]** num Moodle institucional, em outras versões do Moodle, e as questões calculadas.
+**Estado: funciona no editor, para os sete tipos sem script e para as calculadas em que o script é uma fórmula.** Em **Mais → Exportar questões para o Moodle (XML)**, o professor escolhe as questões e baixa um arquivo para o banco de questões. **[Verificado por execução]** num Moodle 4.5.17+ instalado só para isto. **[Pendente]** num Moodle institucional, e em outras versões do Moodle.
 
 É diferente da [exportação SCORM](EEVL-LECTURE-SCORM.md), que leva a aula inteira. Aqui vão só as questões, que passam a ser do Moodle: ele cuida das tentativas e das notas, no servidor.
 
@@ -48,7 +48,7 @@ O peso da questão com lacunas é repartido entre elas quando a divisão dá nú
 | Caso | Por quê |
 | --- | --- |
 | Exercício com algoritmo | Não há equivalente |
-| Calculada e múltipla escolha calculada | Ficam para outra etapa |
+| Calculada em que o script não é [uma fórmula](#calculadas), tem senha ou dá mais de uma resposta | O Moodle só aceita uma fórmula, com uma resposta, e a mostra a quem edita a questão |
 | Porcentagem fora da lista do Moodle, como 37% | A importação recusa. Dentro de uma lacuna, ele aceita |
 | Imagem em arquivo separado | A aula não tem os bytes dela |
 | Imagem numa lacuna, ou lacuna com mais de uma unidade | O Cloze não tem |
@@ -61,13 +61,40 @@ O peso da questão com lacunas é repartido entre elas quando a divisão dá nú
 
 **Tentativas, desconto e revisão** são do questionário. O desconto da questão vai, mas só conta nos comportamentos que o usam.
 
+## Calculadas
+
+O Moodle não roda o script. Ele tem uma fórmula e uma lista de até 100 conjuntos de valores já prontos, e sorteia um deles. Por isso a questão só vai quando o script pode ser escrito como fórmula. O texto do script nunca vai.
+
+**O que é uma fórmula.** Uma só função `resposta`, em que cada linha dá um valor a uma variável, a partir das anteriores:
+
+- contas com `+ - * / ^`, com ou sem ponto, e `pi`;
+- `abs`, `sqrt`, `hypot`, `power`, `exp`, `log`, `log2`, `log10`, `min` e `max` de dois valores, `floor`, `ceil`, `round`, `rem`;
+- `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2` e as hiperbólicas;
+- na múltipla escolha, um vetor com as alternativas erradas.
+
+`if`, laços, comparações, índices, matrizes, números complexos, funções fora desta lista e um script com mais de uma função não vão. A janela diz a linha.
+
+Exemplo: `w = 1/(R*C*1e-9);` e `fc = w/(2*pi);` viram `1/({R}*{C}*1e-9)/(2*pi())`.
+
+**A tradução é conferida.** Ao abrir a janela, o script roda com cada conjunto de valores que vai no arquivo, no mesmo motor do aluno. Se a fórmula der outro número em algum deles, a questão não vai. O que se compara é a conta como ela vai escrita, e não uma equivalente, e a diferença aceita é muito menor que a tolerância da questão, ou que o último algarismo das alternativas.
+
+Dois exemplos: `hypot(x, y)` vai como `sqrt(pow({x},2)+pow({y},2))`, que dá zero ou infinito com valores extremos, como 1e-170, e aí a questão não vai. `round(x)` vai como `floor({x}+0.5)`, porque o `round` do PHP arredonda antes de arredondar: para `0.285*100`, que é 28,499999999999996, ele dá 29, e o script, 28. Num meio negativo, como −2,5, as duas contas diferem, e a questão não vai.
+
+**Valores.** Vão todos, quando são até 100. Quando são mais, vão 100, e a janela avisa. Ficam de fora os que dariam duas alternativas iguais, que aqui também são descartados, e os que poderiam dar no Moodle. Cada valor é um curinga `{R}` do Moodle, no enunciado, nas pistas e na solução. Numa equação, a letra continua letra: `\frac{R}{2}` vai com um espaço, `\frac{R }{2}`, porque o Moodle trocaria `{R}` pelo número. No comentário geral ele não põe os valores, e o comentário que tem um fica de fora.
+
+**Tolerância.** A relativa e a absoluta vão como estão. Com as duas, vão duas respostas com a mesma fórmula, uma para cada, porque aqui vale a maior.
+
+**Alternativas.** São o mesmo número, com os mesmos algarismos significativos. Bem no meio entre dois números, o último algarismo pode ser outro: 2,405 com três algarismos é `2.40` aqui e `2.41` lá. Por isso um conjunto em que esse algarismo deixaria duas alternativas iguais não vai. O Moodle passa para potência de dez antes: `1.59e4` em vez de `15900`. A janela avisa.
+
+**Criar outros valores no Moodle** usa a mesma fórmula, mas sorteia na faixa inteira, só com o número de casas decimais, e não com o passo da aula. Isso não foi testado.
+
 ## O arquivo
 
-[`moodle-xml.js`](../assets/js/lecture/moodle-xml.js) lê o modelo validado, sem DOM. `lectureMoodleQuestions(lesson)` devolve cada questão com `level` (`same`, `near` ou `none`), `notes` e `xml`; `lectureMoodleXml(lesson, questions)` monta o arquivo, e recusa uma lista sem nenhuma exportável.
+[`moodle-xml.js`](../assets/js/lecture/moodle-xml.js) lê o modelo validado, sem DOM. `lectureMoodleQuestions(lesson, calculated)` devolve cada questão com `level` (`same`, `near` ou `none`), `notes` e `xml`; `lectureMoodleXml(lesson, questions)` monta o arquivo, e recusa uma lista sem nenhuma exportável. [`moodle-calculated.js`](../assets/js/lecture/moodle-calculated.js) roda os scripts e dá o `calculated`, e [`moodle-formula.js`](../assets/js/lecture/moodle-formula.js) escreve a fórmula, a partir da árvore do [analisador do EEVL Scripts](../assets/js/script/parser.js).
 
 - Equação: `\( … \)` e `\[ … \]`, com o número da aula em `\tag{}`. O Moodle a desenha com o filtro MathJax.
 - Imagem: dentro do arquivo, em `<file>`.
-- Tolerância relativa: vira o número absoluto daquela resposta.
+- Tolerância relativa: vira o número absoluto daquela resposta, menos nas calculadas.
 - Apóstrofo e aspas: vão as formas reta e curva, porque o Moodle as distingue.
 - O ID da questão vai em `idnumber`.
 
@@ -79,6 +106,8 @@ node scripts/check-lecture-moodle-xml-browser.mjs
 node scripts/benchmarks/lecture-moodle-xml/moodle.mjs <pasta do Moodle de testes>
 ```
 
-O terceiro importa 22 questões, dos sete tipos, pelo importador do próprio Moodle, responde a cada uma numa tentativa inteira e compara a nota com a da aula. São 815 respostas, certas, parciais, erradas, com partes em branco, com número ilegível, com espaço duplo e tabulação, nos limites da tolerância e com cada unidade, em inglês e com o separador do português. **As notas foram iguais em todas as questões do primeiro grupo.** Nas do segundo, a nota diferiu só nos casos avisados, e o peso, só nas questões com aviso de peso, sempre com o valor que a janela mostra. Ele também confere textos, equações, imagens, comentários e categoria no banco de dados. [Saída completa](../scripts/benchmarks/lecture-moodle-xml/results/moodle.txt).
+O terceiro importa 35 questões, dos nove tipos, pelo importador do próprio Moodle, responde a cada uma numa tentativa inteira e compara a nota com a da aula. São 14.093 respostas, certas, parciais, erradas, com partes em branco, com número ilegível, com espaço duplo e tabulação, nos limites da tolerância e com cada unidade, em inglês e com o separador do português. **As notas foram iguais em todas as questões do primeiro grupo.** Nas do segundo, a nota diferiu só nos casos avisados, e o peso, só nas questões com aviso de peso, sempre com o valor que a janela mostra. Ele também confere textos, equações, imagens, comentários e categoria no banco de dados. [Saída completa](../scripts/benchmarks/lecture-moodle-xml/results/moodle.txt).
+
+Das calculadas são 13 questões, respondidas em cada conjunto de valores do arquivo. Além da nota, ele confere em cada um o enunciado com os valores, o resultado da fórmula, as alternativas e a resposta certa que o Moodle mostra.
 
 **Não foi conferido:** Moodle institucional, outras versões, outro LMS, o desenho das equações na tela do Moodle, a edição da questão depois de importada e o comportamento com várias tentativas. Do pacote de idioma português, foi usado só o separador, e não o pacote oficial.

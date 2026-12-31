@@ -8,6 +8,7 @@ import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
 import { guardReload, reloadConfirmed } from '../../assets/js/ui/reload-guard.js?v=1.1.183';
 import { createLectureMath, lectureEquations } from '../../assets/js/lecture/math.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
+import { readLectureCalculated } from '../../assets/js/lecture/moodle-calculated.js';
 import { lectureMoodleXml } from '../../assets/js/lecture/moodle-xml.js';
 import { lectureScormZip } from '../../assets/js/lecture/scorm.js';
 import {
@@ -1398,7 +1399,11 @@ async function exportMoodleXml() {
   busy = true;
   status();
   try {
-    const chosen = await moodleXmlDialog.choose(model);
+    // The scripts of the calculated questions run before the window opens: only then is it known which ones can go.
+    say('moodle-xml-testing');
+    const calculated = await readLectureCalculated(model, lectureScripts, { lang: language });
+    say('moodle-xml-summary');
+    const chosen = await moodleXmlDialog.choose(model, calculated);
     if (chosen?.length) {
       const name = `${filename.replace(/\.[^.]*$/, '')}-questoes.xml`;
       downloadBlob(new Blob([lectureMoodleXml(model, chosen)], { type: 'application/xml' }), name);

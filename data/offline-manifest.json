@@ -5168,6 +5168,8 @@
         "assets/js/lecture/layouts.js",
         "assets/js/lecture/lesson-lock.js",
         "assets/js/lecture/math.js",
+        "assets/js/lecture/moodle-calculated.js",
+        "assets/js/lecture/moodle-formula.js",
         "assets/js/lecture/moodle-xml.js",
         "assets/js/lecture/narration.js",
         "assets/js/lecture/notes.js",

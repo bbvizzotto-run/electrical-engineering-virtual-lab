@@ -49,6 +49,44 @@ export const QUESTIONS = [
 function math2() { return p(math('V = RI', true, { id: 'eq-1', 'data-number': '' })); }
 export function gap(name, type, attrs, list) { return el('div', { 'data-part': 'gap', 'data-gap-type': type, 'data-name': name, ...attrs }, list); }
 
+const drawn = name => el('span', { 'data-parameter': name });
+export const parameters = (...list) => el('ul', { 'data-part': 'parameters' }, ...list.map(([name, min, max, step]) => item({ 'data-name': name, 'data-min': min, 'data-max': max, 'data-step': step })));
+export const script = text => el('pre', { 'data-part': 'script' }, el('code', {}, text));
+/** `list` has the parameters, as [name, min, max, step], and the statement shows all of them. */
+export const calculated = (id, list, code, field, attrs = {}, ...more) => question(id, 'calculated', attrs, statement(p('Com ', ...list.flatMap(([name]) => [`${name} = `, drawn(name), '; ']), 'calcule.')), parameters(...list), script(code), answers(item({ 'data-name': 'y', ...field })), ...more);
+export const calculatedChoice = (id, list, code, attrs = {}, ...more) => question(id, 'calculated-choice', attrs, statement(p('Com ', ...list.flatMap(([name]) => [`${name} = `, drawn(name), '; ']), 'escolha.')), parameters(...list), script(code), ...more);
+
+/** Scripts that are a formula, and what is hard to write in one there. */
+export const CALCULATED = [
+  question('filtro', 'calculated', { 'data-weight': '2' }, statement(p('Corte com R = ', drawn('R'), ' Ω e C = ', drawn('C'), ' nF, em ', math('f_c = \\frac{1}{2\\pi {R}{C}} = \\sqrt{R} {=2}'), ', {R} e {=1+1}?')),
+    parameters(['R', '100', '1000', '100'], ['C', '10', '220', '10']), script('% Corte\nfunction fc = resposta(R, C)\n  w = 1/(R*C*1e-9);\n  fc = w/(2*pi);\nend\n'),
+    answers(item({ 'data-name': 'fc', 'data-relative-tolerance': '0.02', 'data-units': 'Hz=1 kHz=0.001 rad/s=6.283185307' }, p('Frequência de corte'))), part('hint', p('São ', drawn('R'), ' Ω.')), part('solution', p('Com ', drawn('C'), ' nF e ', math('\\frac{R}{2}'), '.'))),
+  calculated('funcoes', [['a', '0.5', '4.5', '0.5'], ['b', '1', '9', '1']], `function y = resposta(R1, x_2)
+    m = sqrt(R1)*exp(-x_2/3) + log(R1) + log10(x_2) + log2(x_2) - abs(-R1);
+    t = sin(R1).*cos(x_2) + tan(R1/10) + asin(1/x_2) - acos(1/x_2) + atan(R1) + atan2(R1, x_2) + sinh(R1/5)/cosh(R1) - tanh(x_2);
+    n = floor(R1) + ceil(R1) - round(R1) + round(-R1/3.5) + rem(x_2, 4) + hypot(R1, x_2) + power(R1, 2) + min(R1, x_2)*max(R1, 3);
+    m = m + asinh(R1) + acosh(x_2) + atanh(R1/10);
+    y = m - (t - n) - (R1 - (x_2 - 1))/(R1/(x_2/2));
+  end`, { 'data-tolerance': '0.001', 'data-units': 'V' }),
+  calculated('sinais', [['x', '-5', '5', '0.5'], ['n', '0', '3', '1']], 'function y = resposta(x, n)\n  y = -x^2 - -x - (-x)^n*-2;\nend', { 'data-tolerance': '0.05', 'data-relative-tolerance': '0.1', 'data-units': 'V=1 mV=1000' }),
+  // 0.285*100 is 28.499999999999996: the round of PHP gives 29.
+  calculated('meios', [['x', '0.005', '0.495', '0.005']], 'function y = resposta(x)\n  y = round(x*100) + hypot(x, 2);\nend', { 'data-tolerance': '0.1' }),
+  calculated('inteira', [['x', '1', '3000000', '7']], 'function y = resposta(x)\n  y = 2*x*x + 1;\nend', {}),
+  calculated('pequena', [['C', '1e-7', '1e-6', '1e-7'], ['V', '1.5', '9', '0.75']], 'function q = resposta(C, V)\n  q = C*V;\nend', { 'data-relative-tolerance': '0.01', 'data-units': 'C=1 µC=1000000' }),
+  calculated('unica', [['x', '7', '7', '1']], 'function y = resposta(x)\n  y = [x/2];\nend', { 'data-tolerance': '0.1' }, { 'data-weight': '0' }),
+  calculated('parecidas', [['x', '1', '40', '1']], 'function y = resposta(x)\n  y = x;\nend', { 'data-tolerance': '1', 'data-relative-tolerance': '0.1', 'data-units': 'a=1 b=1.1' }),
+  // The absolute one is always the widest, and has to come first: a unit would be taken for the other.
+  calculated('larga', [['x', '1', '10', '0.5']], 'function y = resposta(x)\n  y = x;\nend', { 'data-tolerance': '5', 'data-relative-tolerance': '0.01', 'data-units': 'a=1 b=1.2' }),
+  calculatedChoice('potencia', [['R', '10', '50000', '10'], ['I', '0.001', '0.5', '0.001']], 'function [certa, erradas] = resposta(R, I)\n  certa = R*I^2;\n  erradas = [R*I, R/I, R^2*I];\nend', { 'data-units': 'W' },
+    el('div', { 'data-part': 'feedback', 'data-when': 'correct' }, p('Isso.')), el('div', { 'data-part': 'feedback', 'data-when': 'incorrect' }, p('Eram ', drawn('R'), ' Ω.'))),
+  // With 0 and 2 the options are the same.
+  calculatedChoice('iguais', [['x', '0', '12', '1']], 'function [certa, errada] = resposta(x)\n  certa = 2*x;\n  errada = x^2;\nend', { 'data-digits': '1' }),
+  // With 0.155 the second one is 2.4050000000000002 in the script and 2.405 in a formula: here 2.41 and 2.40, there the same.
+  calculatedChoice('vizinhas', [['a', '0.15', '0.16', '0.005'], ['b', '2.4', '2.4', '1']], 'function [certa, errada] = resposta(a, b)\n  certa = hypot(a, b);\n  errada = 2.405 + 100*(a - 0.155);\nend'),
+  calculatedChoice('lista', [['x', '-3', '3', '0.25']], 'function [certa, erradas] = resposta(x)\n  certa = x/3;\n  erradas = 2*[x - 1; x + 1]/3 + 10;\nend', { 'data-digits': '10' }),
+];
+export const CALCULATED_NEAR = { unica: ['practice'], parecidas: ['units'] };
+
 /** What Moodle grades or weighs in another way, and why. */
 export const NEAR = { todas: ['all'], negativa: ['negative'], misturadas: ['units'], espacos: ['spaces'], pratica: ['practice'], texto: ['essay'], lacunas: ['cloze-weight', 'gap-number'], indivisa: ['cloze-weight', 'spaces'], treino: ['practice'], 'treino-uma': ['practice'] };
 /** The reasons that change only the total of the question, and not the part of it that an answer gets. The teacher grades an essay. */
