@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { textZones } from '../assets/js/editor/late-labels.js';
 import { fromJSON, computeNets, componentPorts, transformPoint } from '../assets/js/editor/document.js';
 import { boxOf, layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty, hierarchyStatChecks, hierarchyAnchorShift, hierarchySignature, hierarchyNameChecks, HIERARCHY_SIGNAL_LABELS, HIERARCHY_INTERFACE_LABELS } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
@@ -743,21 +744,32 @@ test('hierarchy widgets: time stays bounded as the panel grows (linear arrangeme
   assert.ok(big.ms < 15000, `crowded panel in ${Math.round(big.ms)} ms (small: ${Math.round(small.ms)} ms)`);
 });
 
-test('hierarchy widgets, long NET names: the net labels of the widgets (both XY inputs included) are placed clear of every widget body and of each other', () => {
+test('hierarchy widgets, long NET names: the label texts of the XY input net are clear of every widget body, of each other and of the text of the other components', () => {
   const {d, state, registry} = widgetState(widgetPanel(6, 4));
   assert.equal(d.stats.hierarchyTrial.selected, true, JSON.stringify(d.stats.hierarchyTrial.rejected));
-  const labels = state.components.filter((c) => c.type === 'label' || /^net_?label/.test(c.type));
-  const names = new Set(labels.map((c) => c.params?.name));
-  assert.ok([...names].some((n) => /^a_rather_long_network_name/.test(n) || /^command_network_with_a_long_name/.test(n)), 'the long net names are in the drawing as labels: ' + [...names].join(','));
-  const widgets = state.components.filter((c) => isWidgetType(c.type));
-  const wboxes = widgets.map((c) => [c.id, realBox(c)]);
-  // the TEXT of a label is wider than its body: the estimated zone of the name (labelSize), to the side the body points to
-  const zone = (c) => { const b = realBox(c), w = Math.ceil(String(c.params?.name ?? '').length * 11 * 0.58) + 4; return {x0: b.x0 - w, x1: b.x1 + w, y0: b.y0, y1: b.y1}; };
+  const nets = computeNets(state, registry), xy = state.components.find((c) => c.type === 'xyscope');
+  const netOf = (port) => nets.find((n) => n.ports.some((p) => p.componentId === xy.id && p.portId === port));
+  const labelsOn = (net) => (net ? state.components.filter((c) => c.type === 'label' && net.ports.some((p) => p.componentId === c.id)) : []);
+  // the XY's y input reads the first extra command: its net is named, and EVERY label of it carries that exact name
+  const yLabels = labelsOn(netOf('y'));
+  assert.ok(netOf('y').ports.some((p) => p.componentId.startsWith('XC0_')), 'the y input is on the net of the first extra command');
+  assert.ok(yLabels.length >= 1 && yLabels.every((l) => l.params?.name === 'command_network_with_a_long_name_0'), 'y labels: ' + yLabels.map((l) => l.params?.name));
+  // the x input is a net with ONE pin: it has no wire and nothing to name, so no label may carry its name (documented: it cannot be tested for text collision)
+  assert.ok(!labelsOn(netOf('x')).length && !state.components.some((c) => c.type === 'label' && /^a_rather_long_network_name/.test(c.params?.name ?? '')), 'the one-pin x net has no label');
+  // the flag of a net label writes its name INSIDE its body, cut to 9 characters (labelSymbol in fastsim-view.js), however long the net name is: its text is its body
+  const labels = state.components.filter((c) => c.type === 'label');
+  const textOf = (c) => realBox(c);
   const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
-  for (const l of labels) for (const [id, wb] of wboxes) assert.ok(!hit(realBox(l), wb), `label ${l.id} (${l.params?.name}) body is on the widget ${id}`);
-  for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) assert.ok(!hit(realBox(labels[i]), realBox(labels[j])), `labels ${labels[i].id} / ${labels[j].id} overlap`);
-  // and the estimated text of the labels of the XY inputs is clear of the widgets' bodies on the side the label faces away from the wire: counted, reported when it is not
-  const crowded = labels.flatMap((l) => wboxes.filter(([, wb]) => hit(zone(l), wb)).map(([id]) => `${l.id}>${id}`));
-  assert.ok(crowded.length <= labels.length, 'estimated text zones on widget bodies: ' + crowded.join(' '));
-  void registry;
+  const widgets = state.components.filter((c) => isWidgetType(c.type)), wboxes = widgets.map((c) => [c.id, realBox(c)]);
+  const bad = [];
+  for (const l of labels) for (const [id, wb] of wboxes) { if (hit(textOf(l), wb)) bad.push(`label ${l.id}>${id}`); }
+  for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) if (hit(textOf(labels[i]), textOf(labels[j]))) bad.push(`labels ${labels[i].id}/${labels[j].id}`);
+  // and the text zones of the other components (name; the value is not known here)
+  const zones = textZones(state, registry, {bodyOf: (c) => { const b = realBox(c); return {x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0}; }, textItems: (c) => (c.type === 'label' || isWidgetType(c.type) || /ground/.test(c.type) ? [] : [c.id])});
+  const asBox = (q) => ({x0: q.x, y0: q.y, x1: q.x + q.w, y1: q.y + q.h});
+  for (const l of labels) for (const z of zones) if (z.zones.some((q) => hit(textOf(l), asBox(q.box)))) bad.push(`text ${l.id} on the text of ${z.id}`);
+  assert.deepEqual(bad, [], 'estimated collisions');
+  // the check is able to fail: a label moved on top of a widget is reported by the same measure
+  const [id0, wb0] = wboxes[0], moved = {...yLabels[0], position: {x: (wb0.x0 + wb0.x1) / 2, y: (wb0.y0 + wb0.y1) / 2}};
+  assert.ok(hit(textOf(moved), wb0), `a label on ${id0} is detected`);
 });
