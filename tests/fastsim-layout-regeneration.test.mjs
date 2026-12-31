@@ -233,3 +233,41 @@ test('a model with a submodel keeps its instances and nets', () => {
   assert.ok(r.ok, JSON.stringify(r.refused));
   for (const name of ['conventional', 'hierarchical']) assert.ok(r.profiles[name].ok, `${name}: ${JSON.stringify(r.profiles[name].differences ?? r.profiles[name].error)}`);
 });
+
+import {withParams} from '../assets/js/fastsim/layout-regeneration.js';
+
+test('nested parameters compare by structure at any depth, and really different ones differ', () => {
+  const reg = createFastSimRegistry({});
+  const of = (params) => withParams({components: [{id: 'X1', type: 'unknown-type', params, ports: {p: 'a', n: 'b'}}]}, reg).components[0].params;
+  const a = of({R: 1, table: {y: [1, 2], x: {b: 1, a: 2}}}), b = of({table: {x: {a: 2, b: 1}, y: [1, 2]}, R: 1}), c = of({R: 1, table: {y: [2, 1], x: {b: 1, a: 2}}});
+  assert.equal(stable(a), stable(b));
+  assert.notEqual(stable(a), stable(c));
+});
+
+test('a name that only the netlist says is kept in the result and shown in the report; one that only the drawing chose is refused', () => {
+  const drawn = regenerateLayout(textual(RC())).profiles.conventional.diagram;
+  const ok = regenerateLayout({...textual(RC()), diagram: drawn});
+  assert.ok(ok.ok && ok.valid && ok.nameNotes.length, JSON.stringify(ok.refused));
+  for (const p of Object.values(ok.profiles)) assert.deepEqual(p.differences.names, [], 'the name is kept in what is exported');
+  assert.ok(regenerationReport(ok, tr).some((l) => l.includes('layout.devRegenNameNotes')), 'and it is told');
+  // the other way: a name chosen in the drawing that the netlist does not have is a conflict
+  const chosen = structuredClone(drawn);
+  const net = chosen.components.find((c) => c.type === 'label') ?? null;
+  const conflicting = {...textual(RC().map((c) => ({...c, ports: Object.fromEntries(Object.entries(c.ports).map(([p, n]) => [p, n === 'out' ? 'saida' : n]))}))), diagram: regenerateLayout(textual(RC().map((c) => ({...c, ports: Object.fromEntries(Object.entries(c.ports).map(([p, n]) => [p, n === 'out' ? 'escolhido' : n]))})))).profiles.conventional.diagram};
+  const r = regenerateLayout(conflicting);
+  assert.equal(r.ok, false);
+  assert.ok(r.refused[0].differences.names.length);
+  assert.ok(net === null || net);
+});
+
+test('every click takes its turn in the guard, a refused one too: an earlier result never overtakes a later request', () => {
+  let state = 'A';
+  const s = regenerationSession(() => state);
+  const first = s.begin();
+  const refusedClick = s.begin('');   // a click in a context that is refused still invalidates the earlier one
+  assert.equal(s.isCurrent(first), false);
+  assert.equal(s.isCurrent(refusedClick), false, 'its own snapshot is not the state');
+  const third = s.begin();
+  assert.equal(s.isCurrent(refusedClick), false);
+  assert.equal(s.isCurrent(third), true);
+});
