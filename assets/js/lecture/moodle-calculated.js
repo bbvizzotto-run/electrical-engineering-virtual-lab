@@ -6,7 +6,8 @@ import { lectureVariants } from './question-test.js';
 
 /** What the window of values of Moodle takes (qtype_calculated::MAX_DATASET_ITEMS). */
 const MOST = 100;
-const close = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
+/** How far the formula can be from the script: nothing that a grade or an option could show, `step`, and never less than the noise of the last digits. */
+const close = (a, b, step) => Math.abs(a - b) <= Math.abs(b) * 1e-14 + Math.min(Math.abs(b) * 1e-9, step / 1000);
 const flat = outputs => outputs.flatMap(value => (typeof value === 'object' && value !== null && value.re === undefined ? [...value] : [value]));
 
 /** All the sets of values when Moodle can have them all, or null. */
@@ -35,7 +36,8 @@ async function read(content, scripts, options) {
   const states = results.map(values => lectureAnswers.solve(data, values));
   if (states.includes('invalid')) return { problem: 'calculated-run' };
   // The translation is not trusted: the script says what is right, for each set of the file.
-  if (results.some((values, index) => { const right = flat(values); return right.length !== formulas.length || !formulas.every(({ of }, place) => close(of(sets[index]), right[place])); })) return { problem: 'calculated-differs' };
+  const step = value => (choice ? Math.abs(value) * 10 ** -data.digits : Math.max(data.gaps[0].absolute, data.gaps[0].relative * Math.abs(value)));
+  if (results.some((values, index) => { const right = flat(values); return right.length !== formulas.length || !formulas.every(({ of }, place) => close(of(sets[index]), right[place], step(right[place]))); })) return { problem: 'calculated-differs' };
   // Two equal options would be a question that has no answer. Here another set is taken.
   const ready = sets.map((values, index) => ({ values, results: flat(results[index]) })).filter((_, index) => states[index] === 'ready').slice(0, MOST);
   return ready.length ? { formulas: formulas.map(({ text }) => text), sets: ready, every: !!all } : { problem: 'calculated-run' };

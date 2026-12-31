@@ -2,16 +2,20 @@
 // A formula of Moodle 4.5 (qtype_calculated_find_formula_errors) is one expression, with + - * / and some functions: `^` is another thing there.
 import { parse } from '../script/parser.js';
 
-/** Each function has its text there and what it does here. A name that is not here is not a formula. */
+/**
+ * Each function has its text there and what it does here. A name that is not here is not a formula.
+ * `fn` is the operation as it is written, step by step, and not a better one: moodle-calculated.js compares it with the script to know what Moodle will find.
+ */
 const same = (name, fn = Math[name]) => ({ text: a => `${name}(${a})`, fn });
 const FUNCTIONS = {
   ...Object.fromEntries(['abs', 'sqrt', 'exp', 'log10', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh', 'floor', 'ceil'].map(name => [name, same(name)])),
   log: same('log'), log2: { text: a => `log(${a},2)`, fn: Math.log2 },
-  round: same('round', a => Math.sign(a) * Math.round(Math.abs(a))),
+  // The one of PHP takes 28.499999999999996 as 28.5 and gives 29. This one only differs in a negative half, that the comparison finds.
+  round: { text: a => `floor(${a}+0.5)`, fn: a => Math.floor(a + .5) },
 };
 const PAIRS = {
   atan2: { text: (a, b) => `atan2(${a},${b})`, fn: Math.atan2 }, power: { text: (a, b) => `pow(${a},${b})`, fn: Math.pow },
-  rem: { text: (a, b) => `fmod(${a},${b})`, fn: (a, b) => a % b }, hypot: { text: (a, b) => `sqrt(pow(${a},2)+pow(${b},2))`, fn: Math.hypot },
+  rem: { text: (a, b) => `fmod(${a},${b})`, fn: (a, b) => a % b }, hypot: { text: (a, b) => `sqrt(pow(${a},2)+pow(${b},2))`, fn: (a, b) => Math.sqrt(a ** 2 + b ** 2) },
   min: { text: (a, b) => `min(${a},${b})`, fn: Math.min }, max: { text: (a, b) => `max(${a},${b})`, fn: Math.max },
 };
 /** `rank` says when it needs parentheses inside another one. */

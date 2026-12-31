@@ -160,11 +160,34 @@ test('a script is a formula only when each step is one value from the others', (
   assert.deepEqual(value('y = 2^3^a;'), ['pow(pow(2,3),{R})', 512]);
   assert.deepEqual(value('a = a + 1; y = a*a;'), ['({R}+1)*({R}+1)', 16]);
   assert.deepEqual(value('pi = 3; y = pi*b;'), ['3*{C}', 12]);
-  assert.deepEqual([-2.5, -2.4, 2.5].map(number => read('y = round(a);').outputs[0].of([number])), [-3, -2, 3]);
   for (const [body, line] of [['y = a;\nif b > 1\n y = b;\nend', 3], ['y = a > b;', 2], ['y = [a b; b a];', 2], ['y = 1:a;', 2], ['y = 2i*a;', 2], ['y = a(1);', 2], ['int y = a;', 2], ['[y, k] = max(a);', 2], ['y = [a b]*[a b];', 2], ['y = [a b]^2;', 2], ['y = 1/[a b];', 2], ['y = c;', 2], ['y = @(x) x;', 2], ["y = 'a';", 2], ['z = a;', 1], ['disp(a)\ny = a;', 2]]) assert.deepEqual(read(body), { line }, body);
   for (const source of ['function y = resposta(a, b)\n y = dobro(a);\nend\nfunction z = dobro(x)\n z = 2*x;\nend', 'function y = outra(a, b)\n y = a;\nend', 'function y = resposta(a)\n y = a;\nend', 'x = 1;', '']) assert.equal(lectureMoodleFormula(source, ['R', 'C']).outputs, undefined, source);
   // A step that repeats the one before it twice would grow without end.
   assert.deepEqual(read(`y = a;\n${Array.from({ length: 40 }, () => 'y = y*y + y;').join('\n')}`).outputs, undefined);
+});
+
+test('the formula is compared as it is written, and not as a better one', async () => {
+  // The functions of PHP, by their names: the text that goes in the file gives, bit by bit, the number that is compared.
+  const php = { ...Object.fromEntries(['abs', 'sqrt', 'exp', 'log10', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh', 'floor', 'ceil', 'atan2', 'pow', 'min', 'max'].map(name => [name, Math[name]])),
+    log: (value, base) => (base === 2 ? Math.log2(value) : Math.log(value)), fmod: (a, b) => a % b, pi: () => Math.PI };
+  const calls = ['abs', 'sqrt', 'exp', 'log', 'log2', 'log10', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh', 'floor', 'ceil', 'round'].map(name => `${name}(a)`)
+    .concat(['atan2', 'power', 'rem', 'hypot', 'min', 'max'].map(name => `${name}(a, b)`), 'a^b - -a/pi*(b - a)/b', '-(a - (b - a))^2');
+  for (const call of calls) {
+    const { outputs: [{ text, of }] } = lectureMoodleFormula(`function y = resposta(a, b)\n y = ${call};\nend`, ['a', 'b']);
+    const written = new Function(...Object.keys(php), 'a', 'b', `return ${text.replace(/\{(\w+)\}/g, '($1)')};`);
+    for (const pair of [[.285 * 100, 3], [-2.5, 2], [.3, -7], [1e-170, 1e-170], [1e200, 1e200], [0, 0], [1.7, 1e-9]]) assert.ok(Object.is(of(pair), written(...Object.values(php), ...pair)), `${call} ${pair}: ${of(pair)}, ${written(...Object.values(php), ...pair)}`);
+  }
+  const pair = (id, from, to, step, code, field) => calculated(id, [['x', from, to, step], ['y', from, to, step]], `function z = resposta(x, y)\n  z = ${code};\nend`, { 'data-name': 'z', ...field });
+  const close = { 'data-relative-tolerance': '0.01' };
+  const found = await scripted([pair('perto', '1', '5', '1', 'hypot(x, y)', close), pair('minima', '1e-170', '5e-170', '1e-170', 'hypot(x, y)', close), pair('enorme', '1e200', '5e200', '1e200', 'hypot(x, y)', close),
+    pair('meios', '0.285', '0.285', '1', 'round(x*100)', close), pair('negativo', '-2.5', '-2.5', '1', 'round(x)', close)]);
+  assert.deepEqual(Object.values(found).map(entry => [entry.id, entry.level, codes(entry, 'none')]), [['perto', 'same', []], ['minima', 'none', ['calculated-differs']], ['enorme', 'none', ['calculated-differs']], ['meios', 'same', []], ['negativo', 'none', ['calculated-differs']]]);
+  // A difference that is small for the number, and not for the tolerance of the question or the digits of the options.
+  const off = { compile: async () => ({}), run: async (_compiled, sets) => sets.map(([x]) => [x * (1 + 1e-10), [x * 3]]) };
+  const fine = field => calculated('q', [['x', '1', '9', '1']], 'function y = resposta(x)\n  y = x;\nend', field), options = digits => calculatedChoice('q', [['x', '1', '9', '1']], 'function [certa, errada] = resposta(x)\n  certa = x;\n  errada = 3*x;\nend', { 'data-digits': digits });
+  const single = { ...off, run: async (...args) => (await off.run(...args)).map(([value]) => [value]) };
+  assert.deepEqual([codes((await scripted([fine({ 'data-tolerance': '0.01' })], single)).q, 'none'), codes((await scripted([fine({ 'data-tolerance': '1e-10' })], single)).q, 'none'), codes((await scripted([options('3')], off)).q, 'none'), codes((await scripted([options('10')], off)).q, 'none')],
+    [[], ['calculated-differs'], [], ['calculated-differs']]);
 });
 
 test('each reason has its text in the three languages', () => {

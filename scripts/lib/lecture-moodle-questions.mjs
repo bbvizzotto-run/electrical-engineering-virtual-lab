@@ -64,11 +64,13 @@ export const CALCULATED = [
   calculated('funcoes', [['a', '0.5', '4.5', '0.5'], ['b', '1', '9', '1']], `function y = resposta(R1, x_2)
     m = sqrt(R1)*exp(-x_2/3) + log(R1) + log10(x_2) + log2(x_2) - abs(-R1);
     t = sin(R1).*cos(x_2) + tan(R1/10) + asin(1/x_2) - acos(1/x_2) + atan(R1) + atan2(R1, x_2) + sinh(R1/5)/cosh(R1) - tanh(x_2);
-    n = floor(R1) + ceil(R1) - round(R1) + round(-R1) + rem(x_2, 4) + hypot(R1, x_2) + power(R1, 2) + min(R1, x_2)*max(R1, 3);
+    n = floor(R1) + ceil(R1) - round(R1) + round(-R1/3.5) + rem(x_2, 4) + hypot(R1, x_2) + power(R1, 2) + min(R1, x_2)*max(R1, 3);
     m = m + asinh(R1) + acosh(x_2) + atanh(R1/10);
     y = m - (t - n) - (R1 - (x_2 - 1))/(R1/(x_2/2));
   end`, { 'data-tolerance': '0.001', 'data-units': 'V' }),
   calculated('sinais', [['x', '-5', '5', '0.5'], ['n', '0', '3', '1']], 'function y = resposta(x, n)\n  y = -x^2 - -x - (-x)^n*-2;\nend', { 'data-tolerance': '0.05', 'data-relative-tolerance': '0.1', 'data-units': 'V=1 mV=1000' }),
+  // 0.285*100 is 28.499999999999996: the round of PHP gives 29.
+  calculated('meios', [['x', '0.005', '0.495', '0.005']], 'function y = resposta(x)\n  y = round(x*100) + hypot(x, 2);\nend', { 'data-tolerance': '0.1' }),
   calculated('inteira', [['x', '1', '3000000', '7']], 'function y = resposta(x)\n  y = 2*x*x + 1;\nend', {}),
   calculated('pequena', [['C', '1e-7', '1e-6', '1e-7'], ['V', '1.5', '9', '0.75']], 'function q = resposta(C, V)\n  q = C*V;\nend', { 'data-relative-tolerance': '0.01', 'data-units': 'C=1 µC=1000000' }),
   calculated('unica', [['x', '7', '7', '1']], 'function y = resposta(x)\n  y = [x/2];\nend', { 'data-tolerance': '0.1' }, { 'data-weight': '0' }),
