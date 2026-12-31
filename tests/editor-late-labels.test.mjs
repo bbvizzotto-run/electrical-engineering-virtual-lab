@@ -55,7 +55,7 @@ test('buck-live: the signal pin of the last column of the ladder faces the free 
 // ---- the pass itself: one budget, an immutable baseline, pairs by id ----
 import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';
 import {fromJSON, computeNets} from '../assets/js/editor/document.js';
-import {repairLabelsOnText, defectIds, boxOf} from '../assets/js/editor/auto-layout.js';
+import {repairLabelsOnText, defectIds, defectsWithin, boxOf} from '../assets/js/editor/auto-layout.js';
 import {getSpec} from '../assets/js/editor/domains/fastsim.js';
 import {analyzeWires} from '../assets/js/editor/wire-quality.js';
 
@@ -82,10 +82,9 @@ test('many targets: one budget for the whole pass, the result never has a pair t
     assert.equal(partitionOf(o.state), original, 'same pin partition');
     const after = pairs(o.state, ctx);
     assert.ok([...after].every((p) => before.has(p)), 'no new label/text pair');
-    assert.equal(after.size, o.after);
-    assert.ok(o.after <= o.before);
-    if (budget === 0) assert.equal(o.moved, 0, 'no budget, no change (and no regression)');
-    if (last) assert.ok(o.after >= last.after, 'a smaller budget never does better than a larger one');
+    if (budget === 0) { assert.equal(o.moved, 0, 'no budget, no change'); assert.equal(o.skipped, true, 'and no analysis at all'); assert.equal(o.state, ctx.state); }
+    else { assert.equal(after.size, o.after); assert.ok(o.after <= o.before); }
+    if (last && !o.skipped) assert.ok(o.after >= last.after, 'a smaller budget never does better than a larger one');
     last = o;
   }
 });
@@ -151,4 +150,20 @@ test('one budget for the whole call: the second candidate gets what the first le
   assert.equal(b.tried, 10 - a.tried);
   const none = repairLabelsOnText(ctx.state, registry, {...ctx, bodyOf: bodyOfC, grid: 10, partition: partitionOf, budget: {left: 0}});
   assert.equal(none.tried, 0); assert.equal(none.moved, 0); assert.equal(none.state, ctx.state);
+});
+
+test('defects by identity AND multiplicity: a new defect, a swapped defect and a multiplied one are all outside the entry drawing', () => {
+  const {state} = fromJSON(buck().diagram, registry);
+  const put = (id, onto) => { const s = JSON.parse(JSON.stringify(state)); const c = s.components.find((x) => x.id === id), t = s.components.find((x) => x.id === onto); c.position = {...t.position}; return s; };
+  const base = defectIds(state, registry, bodyOfC);
+  // a real component dropped on another one makes a body overlap
+  const a = defectIds(put('L1', 'C1'), registry, bodyOfC), b = defectIds(put('D1', 'C1'), registry, bodyOfC);
+  const total = (m) => [...m.values()].reduce((n, v) => n + v, 0);
+  assert.ok(total(a) > total(base) && total(b) > total(base), 'the fixture really creates defects');
+  assert.equal(defectsWithin(base, base), true);
+  assert.equal(defectsWithin(a, base), false, 'a new defect');
+  assert.equal(defectsWithin(b, a) && defectsWithin(a, b), false, 'two different defects of the same count are not interchangeable');
+  const doubled = new Map([...a].map(([k, n]) => [k, n * 2]));
+  assert.equal(defectsWithin(doubled, a), false, 'the same defect twice is a new defect');
+  assert.equal(defectsWithin(a, doubled), true);
 });
