@@ -936,3 +936,33 @@ O script é o mesmo EEVL Scripts da infraestrutura (`assets/js/script/exec`). Fa
 ### Colocação tardia de rótulos (perfil hierárquico experimental)
 
 Com o circuito desenhado, `late-labels.js` calcula as **zonas de texto** de cada componente (os dois lados em que a vista escreve nome e valor, com o mesmo `layoutLabelLines` da vista; o texto de cada componente vem do adaptador por `options.textItems`) e `textRepair` (em `auto-layout.js`) move ou gira os rótulos de rede **gerados nesta chamada** que estão sobre a zona de outro componente. Só vale para desenho novo no candidato hierárquico; `repairLabelsOnText` tem **um orçamento só para a chamada inteira do layout** (`TEXT_REPAIR_EVALS` = 40 propostas, compartilhado por todos os candidatos: escada, genérico e alinhado; a proposta é contada **antes** de ser construída e validada), no máximo 2 rodadas, 16 alvos e 12 propostas por alvo, e uma **linha de base imutável** (o desenho que entrou na etapa): curvas/comprimento crescem no máximo +2 / +8 células **no total**, não por alvo. Os pares rótulo/texto são identificados por id e um passo só é aceito se seus pares forem um subconjunto **estrito** dos anteriores; cada defeito também tem identidade (ids de fios, pinos e componentes, sem coordenadas: `defectIds`) a **guarda de contagens** continua (nenhuma contagem de defeito cresce) **e** o conjunto de defeitos do candidato, como **multiconjunto** (identidade × multiplicidade), tem de estar contido no do desenho de entrada: um defeito não é trocado por outro de mesma contagem nem multiplicado; os que não envolvem o fio em reparo carregam também o lugar (ponto do cruzamento, comprimento da sobreposição); a partição dos pinos não muda. O resultado vem em `hierarchyTrial.lateText` (`before`, `after`, `moved`, `tried`, `refused`, `why` — recusas por tipo, inclusive as propostas descartadas pelo gerador antes de construí-las —, `exhausted`, `budgetLeft`, e os totais da chamada `totalTried`/`totalRefused`). Sem orçamento, a etapa sai antes de qualquer varredura (`skipped`). As medidas de texto (`labelSize`, `layoutLabelLines`) ficam em `label-text.js`, puro, reexportado pela vista. Na escada CC-CC, os pinos de sinal da última coluna olham para o lado livre (à direita). Não há medição do texto real da vista (só um navegador a conhece): as zonas são conservadoras. Testes: `tests/editor-late-labels.test.mjs`. Captura: `docs/img/canvas-late/pr3-buck-live-hierarquico-depois.png` (compare com `pr2-buck-live-4-…`: o rótulo `extra` saiu de cima do texto de R1).
+
+### Por que alguns exemplos continuam no perfil convencional (diagnóstico do perfil hierárquico experimental)
+
+O ensaio de perfis (`hierarchyTrial`) diz sempre por que recusou o candidato (`rejected`); para a recusa por **solidez** ele agora traz `soundnessDetail`: `partition` (a conectividade é a mesma?), `names` (quais comparações de nomes falharam: `names` = nome visível, `logicalNames`, `primaryNames`), `lost`/`lostCount` (nomes perdidos) e `unshown` (os primeiros pares `[pino, nome]` cujo nome deixou de aparecer). Nenhuma decisão muda; só o relatório.
+
+| Exemplo | Motivo da recusa | Detalhe |
+|---|---|---|
+| `widgets-xy` | `metrics`, `quality`, `labels:signal` | modelo só de sinais: o candidato acrescentaria 29 rótulos de sinal contra 6 (teto de 4 acrescidos) |
+| `pv-generator`, `pv-generator-live` | `soundness` (`names`) | conectividade e identidade preservadas; a rede de potência `a` (PV → amperímetro, voltímetro) fica num fio contínuo sem rótulo, e o nome visível some |
+| `buck-submodel`, `synchronous-generators` | `soundness` | o mesmo tipo de nome visível de redes de potência desenhadas em fio contínuo |
+| `inverter-motor`, `inverter-motor-live` | `soundness` + falha `domain-geometry` | além do nome visível (`Vbus`, `Va`…), `logicalNames` e `primaryNames` falham e o candidato quebra a geometria de domínio: é problema de verdade, não só de rótulo |
+| `rl-pi` | `defects`, `metrics`, `quality` | o candidato é pior |
+| `dab-battery`, `rectifier-12-pulse-scr` | `skipped:ordered` | o desenho convencional já é ordenado: o candidato nem é gerado |
+
+**Decisão do mantenedor (não tomada aqui):** a escada CC-CC dispensa o nome *visível* das redes de potência que um fio contínuo carrega (a identidade lógica continua estrita). Estender essa dispensa a toda rede de potência desenhada contínua em desenhos hierárquicos aprovaria `pv-generator*` e talvez `buck-submodel`, mas é uma mudança de política de legibilidade, não um ajuste técnico; por isso não foi feita. Os exemplos do inversor precisam antes de correção de geometria de domínio.
+
+**Tempos por fase** (`regenerateLayout`, 7 execuções, ms, formato mediana / pior caso, máquina de CI em nuvem; `extract` = leitura canônica, depois cada perfil e o total). As fases **internas** do ensaio hierárquico (escada, rodadas de reparo, rótulos) ainda não são cronometradas: só o perfil inteiro.
+
+| Exemplo | extract | convencional | hierárquico | total | perfil efetivo |
+|---|---|---|---|---|---|
+| buck-live | 8 / 23 | 357 / 726 | 418 / 472 | 778 / 1252 | hierárquico |
+| pv-generator | 7 / 8 | 258 / 305 | 254 / 273 | 535 / 599 | convencional |
+| pv-generator-live | 7 / 9 | 320 / 345 | 328 / 339 | 661 / 696 | convencional |
+| widgets-xy | 7 / 8 | 470 / 592 | 598 / 646 | 1101 / 1277 | convencional |
+| buck-submodel | 12 / 24 | 578 / 687 | 614 / 662 | 1217 / 1384 | convencional |
+| synchronous-generators | 16 / 23 | 1422 / 1555 | 2124 / 2200 | 3578 / 3826 | convencional |
+| rl-pi | 7 / 9 | 130 / 142 | 174 / 179 | 330 / 344 | convencional |
+| inverter-motor-live | 11 / 13 | 2517 / 2785 | 3199 / 3501 | 5774 / 6346 | convencional |
+
+**Medidores (estado medido, e o que não está).** Nos exemplos rápidos do catálogo com medidores ou sondas (8 testados: `*meter`, `*sensor`, `probe`), o desenho **final** (medido por `analyzeWires` sobre o diagrama que sai, não por estatística intermediária como `lateBodyHits`, que é calculada antes do reparo de rótulos) tem zero fio atravessando medidor, zero pino sobre fio e zero sobreposição de corpos, nos dois modos; o teste imprime, por exemplo, se o hierárquico foi selecionado ou o convencional mantido (e por quê). **Limites do dado:** quando o hierárquico é recusado o desenho medido é o convencional, então a geometria do *candidato* recusado não está medida; e os exemplos pesados (inversor, geradores síncronos) não entram no teste. Zero defeitos nos desenhos selecionados **não** elimina a etapa de reserva generalizada de espaço para amperímetros em série e de colocação tardia dos voltímetros em derivação do #1035: legibilidade e convenção técnica também são objetivos. A pendência continua aberta, não implementada nesta PR.
