@@ -233,8 +233,11 @@ test('non-inverting buck-boost: four switches, two switches + two diodes; a reve
   assert.deepEqual(find(FIX.twoStages()), [], 'two stages with different inductors are not merged into one converter');
 });
 
-test('non-inverting buck-boost: each cell of the core needs ITS OWN shunt column between ITS two parts (one cell cannot stand for the other)', () => {
-  const conv = findDcDcConverters(FIX.buckBoostNI2D(), {references: ['0']})[0];
+// an auxiliary branch (a snubber capacitor) on the switched node is allowed by the classifier, but it must never credit the cell: only the branch that characterized it counts
+const withSnubbers = () => [...FIX.buckBoostNI2D(), {id: 'Cs1', type: 'capacitor', ports: {p: 'sa', n: '0'}, params: {C: 1e-9}}, {id: 'Cs2', type: 'capacitor', ports: {p: 'sb', n: '0'}, params: {C: 1e-9}}];
+for (const [label, netlist] of [['plain', FIX.buckBoostNI2D], ['with auxiliary snubbers on both switched nodes', withSnubbers]]) test(`non-inverting buck-boost: each cell of the core needs ITS OWN shunt column between ITS two parts (one cell cannot stand for the other), ${label}`, () => {
+  const conv = findDcDcConverters(netlist(), {references: ['0']})[0];
+  assert.equal(conv?.kind, 'buck-boost-noninverting', 'the auxiliary branches do not stop the recognition');
   // an ideal ladder by coordinates: chain parts side by side on the rail, shunt columns under their nets
   const colOfNet = new Map(); conv.nets.forEach((n, i) => colOfNet.set(n, i * 300));
   const chainX = (e, port) => (conv.chain.find((x) => x.id === e.id).fromPort === port ? colOfNet.get(e.from) : colOfNet.get(e.to));

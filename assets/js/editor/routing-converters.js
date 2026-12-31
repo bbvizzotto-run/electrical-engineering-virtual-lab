@@ -136,12 +136,14 @@ export function converterRelations(conv, pinAt, boxOf, others = []) {
   rel('return-below', bottoms.length > 0 && bottoms.every(y => y > rail));
   // each GROUP of the core (one for buck, boost and inverting buck-boost; two for the non-inverting one: the freewheel cell between the input switch and L, and the active
   // cell between L and the output element) needs its OWN shunt branch whose column is between ITS two parts: one cell cannot stand for the other
-  const groups = conv.core.groups ?? [{first: conv.core.first, second: conv.core.second, nodes: conv.core.nodes}];
+  const groups = conv.core.groups ?? [{first: conv.core.first, second: conv.core.second, nodes: conv.core.nodes}];   // groups come with `functional` from findDcDcConverters
   const groupOk = (g) => {
     const first = conv.chain.find(e => e.id === g.first), second = conv.chain.find(e => e.id === g.second);
     if (!first || !second) return false;
     const xs = [first, second].flatMap(e => [pinAt(e.id, e.fromPort).x, pinAt(e.id, e.toPort).x]), xa = Math.min(...xs), xb = Math.max(...xs);
-    const shunts = g.nodes.flatMap(n => conv.shunts[n] ?? []).filter(b => b[0].role !== 'source');
+    // only the branches that gave the cell its function count (the ones the classification found); an auxiliary branch on the node, well placed, does not credit it
+    const functional = new Set(g.functional ?? []);
+    const shunts = g.nodes.flatMap(n => conv.shunts[n] ?? []).filter(b => b[0].role !== 'source' && (!g.functional || functional.has(b[0].id)));
     return shunts.length > 0 && shunts.some(b => { const x = pinAt(b[0].id, b[0].topPort).x; return x > xa && x < xb; });
   };
   rel('switched-node-between-core', groups.every(groupOk));
