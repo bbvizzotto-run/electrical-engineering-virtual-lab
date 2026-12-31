@@ -10,10 +10,11 @@ import {planBusbarAlign} from '../assets/js/editor/busbar-align.js';
 import {barAxes} from '../assets/js/editor/bar-clearance.js';
 import {wirePaths} from '../assets/js/editor/wire-quality.js';
 import {bodyOf} from '../tests/helpers/editor-finish-fixtures.mjs';
+import {domainViolations} from '../assets/js/editor/auto-layout.js';
 
 const [file, out, ...win] = process.argv.slice(2);
 const model = evlmView(exampleText(file), {lang: 'en'}).model, reg = createFastSimRegistry(model.submodels ?? {}), {state} = fromJSON(model.diagram, reg);
-const plan = planBusbarAlign(state, reg, {bodyOf});
+const plan = planBusbarAlign(state, reg, {bodyOf, domainViolations});
 const moved = new Set(plan.moves.map((m) => m.id));
 const axesBefore = barAxes(state, reg);
 const target = axesBefore.filter((a) => moved.has(a.id));
