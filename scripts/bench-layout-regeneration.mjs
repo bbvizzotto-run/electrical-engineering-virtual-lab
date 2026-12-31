@@ -15,23 +15,26 @@ const files = readdirSync(new URL('../experiments/fast-sim/examples/', import.me
 const at = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)];
 const stat = (xs) => { const s = [...xs].sort((a, b) => a - b); return { median: Math.round(at(s, 0.5)), p95: Math.round(at(s, 0.95)), worst: Math.round(s.at(-1)) }; };
 
-const total = [], phases = {}, rows = [];
-let selected = 0, considered = 0;
+// Three kinds of regeneration, never mixed in one figure: `accepted` (the hierarchical drawing was selected), `trial refused` (the trial ran and the
+// conventional drawing stands: the "hierarchical" drawing of that example IS the conventional one) and `no trial` (the profile was not even tried:
+// no interface to build, too large, or the whole regeneration refused). Each has its own median / p95 / worst, by phase too.
+const KINDS = ['accepted', 'trial refused', 'no trial'];
+const groups = Object.fromEntries(KINDS.map((k) => [k, { examples: 0, times: [], phases: {} }])), rows = [];
 for (const f of files) {
   const model = evlmView(exampleText(f), { lang: 'en' }).model;
-  const times = [];
-  let last = null;
+  const times = [], phaseRuns = [];
+  let last = null, kind = 'no trial';
   for (let k = 0; k < runs; k++) {
     const t0 = performance.now();
     last = regenerateLayout(model, { phaseTimes: true });
     times.push(performance.now() - t0);
-    const ph = last.profiles?.hierarchical?.trial?.phaseMs;
-    for (const [name, ms] of Object.entries(ph ?? {})) (phases[name] ??= []).push(ms);
+    phaseRuns.push(last.profiles?.hierarchical?.trial?.phaseMs ?? {});
   }
-  total.push(...times);
   const trial = last.profiles?.hierarchical?.trial;
-  considered++; if (trial?.selected) selected++;
-  rows.push({ example: f, ...stat(times), hierarchical: trial ? (trial.selected ? 'selected' : `refused: ${(trial.rejected ?? [trial.failure ?? trial.genericFailure]).join(',')}`) : 'not tried' });
+  if (trial) kind = trial.selected ? 'accepted' : 'trial refused';
+  const g = groups[kind]; g.examples++; g.times.push(...times);
+  rows.push({ example: f, kind, ...stat(times), hierarchical: trial ? (trial.selected ? 'selected' : `refused: ${(trial.rejected ?? [trial.failure ?? trial.genericFailure]).join(',')}`) : (last.ok === false ? 'regeneration refused' : 'not tried'), drawn: kind === 'accepted' ? 'hierarchical' : 'conventional' });
+  for (const ph of phaseRuns) for (const [name, ms] of Object.entries(ph)) (g.phases[name] ??= []).push(ms);
 }
-const summary = { examples: files.length, runs, total: stat(total), phases: Object.fromEntries(Object.entries(phases).map(([k, v]) => [k, stat(v)])), hierarchicalSelected: `${selected}/${considered}` };
+const summary = { examples: files.length, runs, byKind: Object.fromEntries(KINDS.map((k) => [k, { examples: groups[k].examples, ...(groups[k].times.length ? { total: stat(groups[k].times), phases: Object.fromEntries(Object.entries(groups[k].phases).map(([n, v]) => [n, stat(v)])) } : {}) }])) };
 if (process.argv.includes('--json')) console.log(JSON.stringify({ summary, rows })); else { console.table(rows); console.log(JSON.stringify(summary, null, 1)); }
