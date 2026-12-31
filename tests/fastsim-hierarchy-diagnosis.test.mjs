@@ -6,6 +6,7 @@ import {buildDiagram} from '../assets/js/fastsim/netlist-diagram.js';
 import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';
 import {fromJSON} from '../assets/js/editor/document.js';
 import {analyzeWires, isLateRoutingSymbol} from '../assets/js/editor/wire-quality.js';
+import {autoLayout} from '../assets/js/editor/auto-layout.js';
 import {boxOf, powerPinsOf} from '../assets/js/editor/auto-layout.js';
 import {getSpec} from '../assets/js/editor/domains/fastsim.js';
 import {FIX, withMeters, modelOf, renamed} from './helpers/dcdc-fixtures.mjs';
@@ -50,16 +51,16 @@ test('the cause is kept PER ATTEMPT: the ladder refused by the metrics and the g
   assert.equal(t.attempts, 2);
 });
 
-test('the policy relieves ONLY the names of power nets: the report counts them apart (`relievedNames`) and what stays required (`unshown`) are signals', () => {
-  const t = trial('synchronous-generators.evlm');
-  assert.equal(t.selected, false);
-  assert.deepEqual(t.rejected, ['soundness']);
-  const d = t.soundnessDetail;
-  assert.ok(d.relievedNames > 0, 'power names that the policy does not require: ' + d.relievedNames);
-  assert.ok(d.unshown.length > 0 && d.names.includes('logicalNames'), 'what refuses it are names of signals and the identity of the names: ' + JSON.stringify(d));
-  assert.equal(d.partition, true, 'the connectivity is the same');
-  const u = trial('inverter-motor-live.json').soundnessDetail;
-  assert.ok(u.relievedNames > 0 && u.unshown.length > 0);
+test('names of signals and generated names stay: the candidate draws again the visible names of the baseline and keeps the identity, so these examples are no longer refused by soundness', () => {
+  // before: refused by `soundness` (signal names without a label on a direct wire, generated names n5/n11 without identity). Now the soundness guard passes and what refuses them is the
+  // drawing itself (defects, metrics, labels), which no change relaxes.
+  for (const f of ['buck-submodel.json', 'synchronous-generators.evlm', 'inverter-motor-live.json']) {
+    const t = trial(f);
+    assert.equal(t.selected, false, f);
+    assert.ok(t.rejected && !t.rejected.includes('soundness'), `${f}: ${JSON.stringify(t.rejected)}`);
+    assert.equal(t.soundnessDetail, undefined, f);
+    assert.ok(t.rejected.some(r => r === 'quality' || r === 'metrics' || r.startsWith('labels')), `${f}: ${JSON.stringify(t.rejected)}`);
+  }
 });
 
 // ---- the exemption of the power names is by TERMINAL, not by the text of the name ----
@@ -127,4 +128,12 @@ test('per-phase clock of the hierarchy trial: off by default (no phaseMs, same d
   for (const [k, v] of Object.entries(ph)) assert.ok(Number.isFinite(v) && v >= 0, `${k}: ${v}`);
   assert.deepEqual(on.stats.hierarchyTrial.selected, off.stats.hierarchyTrial.selected);
   assert.equal(JSON.stringify(on.diagram), JSON.stringify(off.diagram), 'measuring does not change the drawing');
+});
+
+test('anchorNames: a generated name (n1) is kept in the document without a label only when asked; a user name always is', () => {
+  const registry = createFastSimRegistry({});
+  const netlist = {components: [{id: 'V1', type: 'vdc', params: {V: '5'}, ports: {p: 'vin', n: '0'}}, {id: 'R1', type: 'resistor', params: {R: '1k'}, ports: {p: 'vin', n: 'n1'}}, {id: 'C1', type: 'capacitor', params: {C: '1u'}, ports: {p: 'n1', n: '0'}}]};
+  const names = (anchorNames) => autoLayout({registry, netlist, options: {anchorNames, groundTypes: {electrical: 'ground'}}}).document.netNames.map(x => x.name).sort();
+  assert.deepEqual(names([]), ['vin'], 'a generated name is not anchored by default');
+  assert.deepEqual(names(['n1']), ['n1', 'vin'], 'asked: anchored at its pin, with no label');
 });
