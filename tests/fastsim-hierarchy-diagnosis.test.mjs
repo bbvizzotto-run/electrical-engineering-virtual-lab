@@ -33,3 +33,18 @@ test('buck-live keeps being selected (the instrumentation does not change decisi
   assert.equal(t.selected, true);
   assert.equal(t.soundnessDetail, undefined);
 });
+
+// ---- meters: what the catalog says about the late placement of meters ----
+const FAST_WITH_METERS = ['filtros-medicao.evlm', 'motor-afundamento-emt.evlm', 'nlss-dc-motor-coulomb.evlm', 'nlss-pendulum.evlm', 'pendulum-observer.evlm', 'pv-generator.evlm', 'rl-pi.evlm', 'distribution-feeder.evlm'];
+test('meters: in both profiles every catalog example with meters or probes (fast ones) has no wire through a meter, no pin on a wire and no body overlap', () => {
+  for (const file of FAST_WITH_METERS) {
+    const {model} = parseExample(file), m = JSON.parse(JSON.stringify(model));
+    delete m.layout; delete m.wiring; delete m.drawings;
+    assert.ok((m.netlist?.components ?? []).some((c) => /(meter|sensor)$/.test(c.type) || c.type === 'probe'), `${file} has meters or probes`);
+    for (const hierarchy of [false, true]) {
+      const s = buildDiagram({model: m, subs: m.submodels ?? {}, hierarchy}).stats;
+      assert.equal(s.lateBodyHits, 0, `${file} (hierarchy ${hierarchy}): wires through meter bodies`);
+      assert.deepEqual(s.quality.slice(0, 5), [0, 0, 0, 0, 0], `${file} (hierarchy ${hierarchy}): defects [shafts open, pins on wire, body overlaps, ambiguous, warnings]`);
+    }
+  }
+});
