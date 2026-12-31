@@ -11,6 +11,39 @@
 const slack = (a, b) => 8 * Number.EPSILON * Math.max(Math.abs(a), Math.abs(b));
 const logical = v => Number(v) !== 0 && v === v ? 1 : 0; // mesma política de logic/datatype
 
+// Razão exata dos dois Number binários, somente na configuração. A divisão
+// Float64 pode arredondar para um inteiro/meio inteiro quando N é grande,
+// perdendo justamente a fração que decide N. BigInt não entra no laço de ticks.
+function quantize(T, Ts) {
+  const view = new DataView(new ArrayBuffer(8));
+  const parts = value => {
+    view.setFloat64(0, value);
+    const bits = view.getBigUint64(0), e = Number((bits >> 52n) & 0x7ffn);
+    const m = (bits & 0xfffffffffffffn) | (e ? 0x10000000000000n : 0n);
+    return [m, e ? e - 1075 : -1074];
+  };
+  const [a, ea] = parts(T), [b, eb] = parts(Ts);
+  const shift = ea - eb;
+  const num = shift >= 0 ? a << BigInt(shift) : a;
+  const den = shift >= 0 ? b : b << BigInt(-shift);
+  const whole = num / den, rem = num % den;
+  // Tolera ruído de representação comum em razões pequenas, sem permitir
+  // que a tolerância relativa do relógio cresça para frações de um tick.
+  // O teto absoluto é em intervalos, não em segundos.
+  const tol = Math.min(1e-12, slack(T / Ts, T / Ts));
+  const [mt, et] = parts(tol);
+  const within = (delta, d) => (delta << BigInt(-et)) <= d * mt;
+  const up = 2n * rem >= den || within(den - 2n * rem, 2n * den);
+  const n = whole + (up ? 1n : 0n);
+  const N = Number(n);
+  const effectiveT = N * Ts;
+  const delta = up ? den - rem : rem;
+  // Se o produto arredondado representa exatamente T, não há diferença
+  // observável nos parâmetros. T positivo que vira zero sempre avisa.
+  const rounded = (T > 0 && N === 0) || (T !== effectiveT && !within(delta, den));
+  return {N, effectiveT, rounded};
+}
+
 /** Resolve T e Ts (já avaliados pelo workspace/herança); nunca modifica o modelo. */
 export function timerConfig({mode = 'ton', domain = 'continuous', T, Ts, y0 = 0}, id = 'timer') {
   const fail = message => { throw new Error(`fastsim: ${id}: ${message}`); };
@@ -22,22 +55,15 @@ export function timerConfig({mode = 'ton', domain = 'continuous', T, Ts, y0 = 0}
   if (mode === 'tp' && y0) fail('TP não admite y0=1 sem estado inicial de pulso');
   if (domain === 'continuous') return {id, mode, domain, T, y0};
   if (!Number.isFinite(Ts) || Ts <= 0) fail('Ts efetivo deve ser finito e > 0');
-  const ratio = T / Ts;
-  // Empate em meio período para cima; tolerância de relógio, limitada para
-  // não confundir razões genuinamente fracionárias em contagens muito grandes.
-  const tol = Math.min(0.125, slack(ratio, ratio));
-  const half = Math.floor(ratio) + 0.5;
-  const N = Math.abs(ratio - half) <= tol ? Math.ceil(ratio) : Math.round(ratio);
-  const effectiveT = N * Ts;
+  const {N, effectiveT, rounded} = quantize(T, Ts);
   if (!Number.isSafeInteger(N) || !Number.isFinite(effectiveT)) fail('N = round(T/Ts) fora da faixa representável');
-  const rounded = (T > 0 && N === 0) || Math.abs(ratio - N) > tol;
   const warning = rounded ? `${id}: arredondamento de T=${T} s, Ts=${Ts} s, N=${N}, T efetivo=${effectiveT} s${N === 0 ? ' (sem temporização/pulso de duração positiva)' : ''}` : null;
   return {id, mode, domain, T, Ts, N, effectiveT, rounded, warning, y0};
 }
 
 /** Uma instância nova, inclusive em reinício. y0 vale até a primeira observação. */
 export function timerState(config) {
-  return {config, started: false, u: 0, y: config.y0, due: Infinity, remaining: 0, last: -Infinity};
+  return {config, started: false, u: 0, y: config.y0, due: Infinity, remaining: 0, last: -Infinity, lastTick: null};
 }
 
 function setY(s, value, t, emit) {
@@ -88,24 +114,35 @@ function initialize(s, u, t, emit) {
  * Aceita um instante contínuo ou um tick discreto. No contínuo, também pode
  * consumir o vencimento anterior a t (emite sua data exata); empate com uma
  * mudança de comando cancela TON/TOF, e TP ativo ignora a subida no vencimento.
- * No discreto, chamadas repetidas no mesmo tick não fazem nova amostragem.
+ * No discreto, tick é o índice inteiro fornecido pelo relógio do motor, não
+ * derivado de t. Repetições do mesmo índice não amostram novamente; novos
+ * índices precisam ser consecutivos e seus timestamps distinguíveis.
+ * O núcleo não cria relógio nem calcula índices a partir de timestamps.
  * emit(t, y) recebe mudanças de saída em ordem cronológica, se solicitado.
  * Para fallback de grade basta usar o valor de retorno, sem emitir mudanças.
  * O chamador deve fornecer um único nível final por instante (sem chamadas
  * provisórias); para uma passada seca, use timerPreview.
  */
-export function timerAdvance(s, t, command, emit) {
-  if (!Number.isFinite(t) || t < 0 || t < s.last) throw new Error(`fastsim: ${s.config.id}: instante do Timer inválido ou fora de ordem`);
+export function timerAdvance(s, t, command, emit, tick) {
+  if (!Number.isFinite(t) || t < 0) throw new Error(`fastsim: ${s.config.id}: instante do Timer inválido ou fora de ordem`);
   if (typeof command !== 'number' && typeof command !== 'boolean') throw new Error(`fastsim: ${s.config.id}: comando do Timer deve ser escalar real ou booleano`);
   const u = logical(command);
   const discrete = s.config.domain === 'discrete';
-  if (s.started && (t === s.last || (discrete && Math.abs(t - s.last) <= slack(t, s.last)))) {
-    if (u !== s.u) throw new Error(`fastsim: ${s.config.id}: agrupe comandos simultâneos antes de avançar o Timer`);
-    return s.y;
+  if (discrete && (!Number.isSafeInteger(tick) || tick < 0)) {
+    throw new Error(`fastsim: ${s.config.id}: Timer discreto exige índice inteiro do tick fornecido pelo relógio`);
+  }
+  if (s.started) {
+    if (discrete ? tick === s.lastTick : t === s.last) {
+      if (u !== s.u) throw new Error(`fastsim: ${s.config.id}: agrupe comandos simultâneos antes de avançar o Timer`);
+      return s.y;
+    }
+    if (discrete && tick !== s.lastTick + 1) throw new Error(`fastsim: ${s.config.id}: índices de tick devem ser consecutivos`);
+    if (t <= s.last) throw new Error(`fastsim: ${s.config.id}: instante fora de ordem ou resolução insuficiente do relógio`);
   }
   if (!s.started) {
     initialize(s, u, t, emit);
     s.last = t;
+    if (discrete) s.lastTick = tick;
     return s.y;
   }
 
@@ -135,10 +172,11 @@ export function timerAdvance(s, t, command, emit) {
   }
   s.u = u;
   s.last = t;
+  if (discrete) s.lastTick = tick;
   return s.y;
 }
 
 /** Avaliação provisória: não altera a instância, não consome ticks nem emite. */
-export function timerPreview(s, t, command) {
-  return timerAdvance({...s}, t, command);
+export function timerPreview(s, t, command, tick) {
+  return timerAdvance({...s}, t, command, undefined, tick);
 }

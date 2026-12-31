@@ -4,7 +4,7 @@ import {timerConfig, timerState, timerAdvance, timerPreview} from '../assets/js/
 
 const create = (mode, domain = 'continuous', T = 3, extra = {}) =>
   timerState(timerConfig({mode, domain, T, Ts: 1, ...extra}, 'TM1'));
-const sequence = (s, commands) => commands.map((u, t) => timerAdvance(s, t, u));
+const sequence = (s, commands) => commands.map((u, t) => timerAdvance(s, t, u, undefined, t));
 
 for (const domain of ['continuous', 'discrete']) {
   test(`${domain}: TON counts intervals, rejects pulses and cancels on expiry`, () => {
@@ -30,10 +30,10 @@ for (const domain of ['continuous', 'discrete']) {
     for (const mode of ['ton','tof','tp']) {
       const s = create(mode, domain);
       const before = {...s};
-      timerPreview(s, 0, 1);
+      timerPreview(s, 0, 1, 0);
       assert.deepEqual(s, before);
     }
-    assert.throws(() => timerAdvance(create('ton', domain, 3, {y0:1}), 0, 0), /y0/);
+    assert.throws(() => timerAdvance(create('ton', domain, 3, {y0:1}), 0, 0, undefined, 0), /y0/);
     assert.deepEqual(sequence(create('ton', domain, 3, {y0:1}), [1,1,0]), [1,1,0]);
     assert.deepEqual(sequence(create('tof', domain, 3, {y0:1}), [0,0,0,0]), [1,1,1,0]);
     assert.throws(() => create('tp', domain, 3, {y0:1}), /y0/);
@@ -60,15 +60,15 @@ test('continuous: deadlines and short pulses are observable inside a grid interv
 
 test('discrete: nonzero offset, duplicate tick and unrelated preview do not consume intervals', () => {
   const s = create('ton','discrete',3);
-  assert.equal(timerAdvance(s,0.25,1),0);
-  assert.equal(timerAdvance(s,0.25,1),0);
+  assert.equal(timerAdvance(s,0.25,1,undefined,0),0);
+  assert.equal(timerAdvance(s,0.25,1,undefined,0),0);
   assert.equal(s.remaining,3);
-  assert.equal(timerPreview(s,1.25,1),0);
+  assert.equal(timerPreview(s,1.25,1,1),0);
   assert.equal(s.remaining,3);
-  assert.equal(timerAdvance(s,1.25,1),0);
-  assert.equal(timerAdvance(s,2.25,1),0);
-  assert.equal(timerAdvance(s,3.25,1),1);
-  assert.throws(()=>timerAdvance(s,3.25,0),/simultâneos/);
+  assert.equal(timerAdvance(s,1.25,1,undefined,1),0);
+  assert.equal(timerAdvance(s,2.25,1,undefined,2),0);
+  assert.equal(timerAdvance(s,3.25,1,undefined,3),1);
+  assert.throws(()=>timerAdvance(s,3.25,0,undefined,3),/simultâneos/);
 });
 
 test('quantization: up, down, half up, exact, positive T rounded to zero', () => {
@@ -91,9 +91,9 @@ test('duration validation, safe count, constant state size and restart', () => {
   const short = create('ton','discrete',1);
   const long = create('ton','discrete',1e12);
   assert.deepEqual(Object.keys(short),Object.keys(long));
-  timerAdvance(long,0,1);
+  timerAdvance(long,0,1,undefined,0);
   assert.equal(long.remaining,1e12);
-  timerAdvance(long,1,0);
+  timerAdvance(long,1,0,undefined,1);
   assert.equal(long.remaining,0);
   assert.equal(timerState(long.config).started,false);
 });
@@ -142,4 +142,45 @@ test('discrete: reference by last edge and pulse start, across many deterministi
       assert.deepEqual(sequence(create(mode,'discrete',N),cmds),expected,`${mode} N=${N}`);
     }
   }
+});
+
+test('review P2: distinct integer ticks are not coalesced at large absolute times', () => {
+  const s=create('ton','discrete',0.003,{Ts:0.001});
+  const start=1e12, t=k=>start+k*0.001;
+  assert.deepEqual(Array.from({length:7},(_,k)=>timerAdvance(s,t(k),1,undefined,k)),[0,0,0,1,1,1,1]);
+  const alt=create('ton','discrete',0.003,{Ts:0.001});
+  assert.deepEqual(Array.from({length:7},(_,k)=>timerAdvance(alt,t(k),k%2,undefined,k)),[0,0,0,0,0,0,0]);
+  const d=create('ton','discrete',0.003,{Ts:0.001});
+  timerAdvance(d,t(0),1,undefined,100);
+  timerAdvance(d,t(0),1,undefined,100); // mesmo índice, sem decrementar
+  assert.equal(d.remaining,3);
+  assert.throws(()=>timerAdvance(d,t(0),0,undefined,100),/simultâneos/);
+  assert.throws(()=>timerAdvance(d,t(0),1,undefined,101),/resolução insuficiente/);
+  assert.throws(()=>timerAdvance(d,t(2),1,undefined,102),/consecutivos/);
+  assert.throws(()=>timerAdvance(d,t(1),1),/índice inteiro/);
+  timerPreview(d,t(1),1,101);
+  assert.equal(d.remaining,3);
+  timerAdvance(d,t(1),1,undefined,101);
+  assert.equal(d.remaining,2);
+});
+
+test('review P3: large representable fractions retain nearest-integer rounding and warnings', () => {
+  const base=1e14;
+  for (const fraction of [0,0.015625,0.125,0.375,0.484375,0.5,0.515625,0.625,0.875,0.984375]) {
+    const T=base+fraction, c=timerConfig({domain:'discrete',T,Ts:1});
+    assert.equal(c.N,Math.round(T),String(T));
+    assert.equal(c.rounded,fraction!==0,String(T));
+    assert.equal(Boolean(c.warning),fraction!==0,String(T));
+  }
+  const c=timerConfig({domain:'discrete',T:Number.MAX_SAFE_INTEGER,Ts:1});
+  assert.equal(c.N,Number.MAX_SAFE_INTEGER);
+  assert.equal(c.rounded,false);
+  // Float64 division rounds this fraction to exactly half; the exact quotient
+  // of the two binary inputs lies just below half, so rounding must go down.
+  const n=1e14, Ts=4.0625, T=406250000000002;
+  // Exact fractional part is 2 / 4.0625 = 32/65 < 1/2.
+  assert.equal(T/Ts,n+0.5);
+  const belowHalf=timerConfig({domain:'discrete',T,Ts});
+  assert.equal(belowHalf.N,n);
+  assert.equal(belowHalf.rounded,true);
 });
