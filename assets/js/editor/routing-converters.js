@@ -134,14 +134,17 @@ export function converterRelations(conv, pinAt, boxOf, others = []) {
   const bottoms = branches.map(({b}) => pinAt(b.at(-1).id, b.at(-1).bottomPort).y);
   const returnY = Math.max(...bottoms);
   rel('return-below', bottoms.length > 0 && bottoms.every(y => y > rail));
-  const first = conv.chain.find(e => e.id === conv.core.first), second = conv.chain.find(e => e.id === conv.core.second);
-  const shuntOfNode = conv.core.nodes.flatMap(n => conv.shunts[n] ?? []).filter(b => b[0].role !== 'source');
-  const between = (x) => {
-    const xa = Math.min(pinAt(first.id, first.fromPort).x, pinAt(first.id, first.toPort).x, pinAt(second.id, second.fromPort).x, pinAt(second.id, second.toPort).x);
-    const xb = Math.max(pinAt(first.id, first.fromPort).x, pinAt(first.id, first.toPort).x, pinAt(second.id, second.fromPort).x, pinAt(second.id, second.toPort).x);
-    return x > xa && x < xb;
+  // each GROUP of the core (one for buck, boost and inverting buck-boost; two for the non-inverting one: the freewheel cell between the input switch and L, and the active
+  // cell between L and the output element) needs its OWN shunt branch whose column is between ITS two parts: one cell cannot stand for the other
+  const groups = conv.core.groups ?? [{first: conv.core.first, second: conv.core.second, nodes: conv.core.nodes}];
+  const groupOk = (g) => {
+    const first = conv.chain.find(e => e.id === g.first), second = conv.chain.find(e => e.id === g.second);
+    if (!first || !second) return false;
+    const xs = [first, second].flatMap(e => [pinAt(e.id, e.fromPort).x, pinAt(e.id, e.toPort).x]), xa = Math.min(...xs), xb = Math.max(...xs);
+    const shunts = g.nodes.flatMap(n => conv.shunts[n] ?? []).filter(b => b[0].role !== 'source');
+    return shunts.length > 0 && shunts.some(b => { const x = pinAt(b[0].id, b[0].topPort).x; return x > xa && x < xb; });
   };
-  rel('switched-node-between-core', shuntOfNode.length > 0 && shuntOfNode.some(b => between(pinAt(b[0].id, b[0].topPort).x)));
+  rel('switched-node-between-core', groups.every(groupOk));
   const lowest = Math.max(returnY, ...conv.chain.map(e => boxOf(e.id).y1), ...branches.flatMap(({b}) => b.map(p => boxOf(p.id).y1)));
   rel('control-below', others.every(id => { const b = boxOf(id); return (b.y0 + b.y1) / 2 > rail && b.y0 >= lowest - 1; }));
   const ok = results.filter(r => r.ok).length;

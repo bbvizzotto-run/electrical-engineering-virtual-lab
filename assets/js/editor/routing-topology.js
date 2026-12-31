@@ -270,9 +270,10 @@ export function findDcDcConverters(components, {references = [], roles = CONVERT
   // the non-inverting buck-boost (four switches, or two plus two diodes): a buck half and a boost half that share THE SAME inductor, in that order, form one converter
   if (found.length === 2 && found[0].kind === 'buck' && found[1].kind === 'boost' && found[0].second.id === found[1].first.id) {
     const [h, t] = found;
-    found.splice(0, 2, {kind: 'buck-boost-noninverting', synchronous: h.synchronous || t.synchronous, first: h.first, second: t.second, node: [...new Set([...h.node, ...t.node])], inductor: h.second.id});
+    found.splice(0, 2, {kind: 'buck-boost-noninverting', synchronous: h.synchronous || t.synchronous, first: h.first, second: t.second, node: [...new Set([...h.node, ...t.node])], inductor: h.second.id,
+      groups: [{first: h.first.id, second: h.second.id, nodes: h.node}, {first: t.first.id, second: t.second.id, nodes: t.node}]});
   }
   if (found.length !== 1) return [];
   const f = found[0];
-  return [{kind: f.kind, synchronous: f.synchronous, source: source.id, reference: [...refs], nets, chain, shunts: Object.fromEntries(shunts), taps: tapsOn, core: {first: f.first.id, second: f.second.id, nodes: f.node, ...(f.inductor ? {inductor: f.inductor} : {})}}];
+  return [{kind: f.kind, synchronous: f.synchronous, source: source.id, reference: [...refs], nets, chain, shunts: Object.fromEntries(shunts), taps: tapsOn, core: {first: f.first.id, second: f.second.id, nodes: f.node, groups: f.groups ?? [{first: f.first.id, second: f.second.id, nodes: f.node}], ...(f.inductor ? {inductor: f.inductor} : {})}}];
 }
