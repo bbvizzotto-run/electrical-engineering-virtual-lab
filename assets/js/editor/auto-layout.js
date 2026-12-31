@@ -2449,9 +2449,16 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       }
       return best;
     };
+    // Use the same outward direction as placeStub. Only a connected control input
+    // needs label room; a disconnected or inactive port cannot consume it.
+    const controlExits = (id, b, axis, sign) => ports(id).some(p => {
+      if (p.kind !== 'signal-in' || (pinInfo.get(refOf(id, p.id))?.pins.length ?? 0) < 2) return false;
+      const c = {...comps.get(id), position: {x: 0, y: 0}, rotation: b.rotation, mirror: b.mirror};
+      return portExit(registry, c, p, b.box).dir[axis] === sign;
+    });
     const shapes = {
-      h: (id, l, r) => { const b = pick(id, [l, r], ([a, c]) => a.y === c.y && a.x < c.x, ([a], ctl) => ctl.reduce((n, p) => n + (p.y > a.y ? 0 : 4), 0)); return b && {rotation: b.rotation, mirror: b.mirror, left: b.at[0], right: b.at[1], box: b.box}; },
-      v: (id, t, u, outward = false) => { const b = pick(id, [t, u], ([a, c]) => a.x === c.x && a.y < c.y, ([a], ctl) => ctl.reduce((n, p) => n + ((outward ? p.x > a.x : p.x < a.x) ? 0 : 4), 0)); return b && {rotation: b.rotation, mirror: b.mirror, top: b.at[0], bottom: b.at[1], box: b.box}; },
+      h: (id, l, r) => { const b = pick(id, [l, r], ([a, c]) => a.y === c.y && a.x < c.x, ([a], ctl) => ctl.reduce((n, p) => n + (p.y > a.y ? 0 : 4), 0)); return b && {rotation: b.rotation, mirror: b.mirror, left: b.at[0], right: b.at[1], box: b.box, downControl: controlExits(id, b, 1, 1)}; },
+      v: (id, t, u, outward = false) => { const b = pick(id, [t, u], ([a, c]) => a.x === c.x && a.y < c.y, ([a], ctl) => ctl.reduce((n, p) => n + ((outward ? p.x > a.x : p.x < a.x) ? 0 : 4), 0)); return b && {rotation: b.rotation, mirror: b.mirror, top: b.at[0], bottom: b.at[1], box: b.box, leftControl: controlExits(id, b, 0, -1)}; },
       tap: (id, p) => {
         const c = comps.get(id), port = ports(id).find(q => q.id === p);
         let best = null;
@@ -2674,7 +2681,16 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     const cols = [];
     for (const id of idsList) { const l = layer.get(id); (cols[l] ??= []).push(id); }
     const size = new Map(list.map((c) => [c.id, sizeOf(c)]));
-    const [GAPX, GAPY] = profile.gap ?? [150, 80];
+    const [baseGapX, baseGapY] = profile.gap ?? [150, 80];
+    // Electrothermal bands can enclose a thermal terminal between power wires.
+    // Give the layered placement six extra grid cells for a label and its lead
+    // before either domain is routed. This is a bounded placement heuristic, not
+    // permission to cross domains; the completed candidate still faces every guard.
+    const thermalRoom = profile.hierarchy && labels.phys.has('thermal') && list.some(c => {
+      const ps = portList(c);
+      return ps.some(p => portClass(p) === 'power') && ps.some(p => portClass(p) === 'thermal' && (pinInfo.get(refOf(c.id, p.id))?.pins.length ?? 0) > 1);
+    }) ? 6 * G : 0;
+    const GAPX = baseGapX + thermalRoom, GAPY = baseGapY + thermalRoom;
     // pin offsets used to align neighbours: first pin of the connecting net
     const pinY = (c, ref) => { const pid = ref.split('.')[1]; const p = portList(c).find((q) => q.id === pid); return p ? p.offset.y : 0; };
     const y = new Map();

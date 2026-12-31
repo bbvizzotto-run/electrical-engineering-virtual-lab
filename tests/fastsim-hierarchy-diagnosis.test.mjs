@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseExample} from './helpers/fastsim-examples.mjs';
 import {buildDiagram} from '../assets/js/fastsim/netlist-diagram.js';
+import {regenerateLayout} from '../assets/js/fastsim/layout-regeneration.js';
 import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';
 import {fromJSON} from '../assets/js/editor/document.js';
 import {analyzeWires, isLateRoutingSymbol} from '../assets/js/editor/wire-quality.js';
@@ -60,6 +61,23 @@ test('names of signals and generated names stay: the candidate draws again the v
     assert.ok(t.rejected && !t.rejected.includes('soundness'), `${f}: ${JSON.stringify(t.rejected)}`);
     assert.equal(t.soundnessDetail, undefined, f);
     assert.ok(t.rejected.some(r => r === 'quality' || r === 'metrics' || r.startsWith('labels')), `${f}: ${JSON.stringify(t.rejected)}`);
+  }
+});
+
+test('electrothermal inverters: both hierarchical attempts reach the quality guards without domain-geometry failure; conventional fallback stays intact', () => {
+  for (const f of ['inverter-motor.json', 'inverter-motor-live.json']) {
+    const g = regenerateLayout(parseExample(f).model);
+    assert.ok(g.ok && g.valid, f);
+    const {conventional, hierarchical} = g.profiles, t = hierarchical.trial;
+    assert.equal(t.selected, false, f);
+    for (const [kind, attempt] of [['generic', t], ['interface', t.interfaceTrial]]) {
+      assert.ok(attempt, f + ' ' + kind);
+      assert.equal(attempt.failure, null, f + ' ' + kind);
+      assert.ok(attempt.rejected.includes('metrics'), f + ' ' + kind);
+      assert.ok(!attempt.rejected.includes('soundness'), f + ' ' + kind);
+    }
+    assert.deepEqual(hierarchical.diagram, conventional.diagram, f);
+    for (const p of Object.values(g.profiles)) assert.equal(p.differences.equal, true, f);
   }
 });
 
