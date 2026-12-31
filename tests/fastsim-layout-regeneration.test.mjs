@@ -291,3 +291,26 @@ test('aliases: every name chosen for a net survives the regeneration, with the n
     }
   }
 });
+
+test('aliases: each restored name is anchored once, on its own net, with helper labels recreated; nets with several pins and two aliased nets', async () => {
+  const {buildDiagram} = await import('../assets/js/fastsim/netlist-diagram.js');
+  const {createFastSimRegistry} = await import('../assets/js/fastsim/submodel.js');
+  const {fromJSON, computeNets} = await import('../assets/js/editor/document.js');
+  const comp = (id, type, ports, params = {}) => ({id, type, params, ports});
+  const nl = [comp('V1', 'vdc', {p: 'vin', n: 'ret'}, {V: 5}), comp('R1', 'resistor', {p: 'vin', n: 'mid'}, {R: 10}), comp('R2', 'resistor', {p: 'mid', n: 'ret'}, {R: 10}),
+    comp('R3', 'resistor', {p: 'vin', n: 'ret'}, {R: 10}), comp('G1', 'ground', {p: 'ret'})];
+  const d = buildDiagram({model: {netlist: {components: nl}}}).diagram;
+  const withAlias = {...d, netNames: [...(d.netNames ?? []), {name: 'only_vin', pin: 'R3.p'}, {name: 'only_mid', pin: 'R2.p'}]};
+  const registry = createFastSimRegistry({});
+  const g = regenerateLayout({diagram: withAlias}, {});
+  assert.ok(g.ok && g.valid);
+  for (const p of Object.values(g.profiles)) {
+    assert.ok(p.ok, JSON.stringify(p.differences));
+    const {state} = fromJSON(p.diagram, registry), nets = computeNets(state, registry);
+    const holding = (name) => nets.filter((n) => (n.names ?? []).includes(name)), pinsOf = (n) => n.ports.map((q) => `${q.componentId}.${q.portId}`);
+    assert.equal(holding('only_vin').length, 1); assert.ok(pinsOf(holding('only_vin')[0]).includes('R3.p') && pinsOf(holding('only_vin')[0]).includes('V1.p'));
+    assert.equal(holding('only_mid').length, 1); assert.ok(pinsOf(holding('only_mid')[0]).includes('R1.n'));
+    assert.equal((p.diagram.netNames ?? []).filter((x) => x.name === 'only_vin').length, 1, 'anchored once');
+    assert.equal((p.diagram.netNames ?? []).filter((x) => x.name === 'only_mid').length, 1, 'anchored once');
+  }
+});

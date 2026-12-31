@@ -93,20 +93,43 @@ function nameDifferences(nlNetlist, diagram, registry) {
 }
 
 /**
- * Every name the person chose is kept pin by pin: the text netlist gives one name per net, so the other names of the same net (aliases, `netNames`, labels, ports) are
- * written back to the regenerated diagram as `netNames` anchored at the same pins. What cannot be kept (or would join two nets) is reported as a names difference,
- * never dropped in silence. Returns the diagram to publish and the lost names.
+ * The names of a drawing by PARTITION OF STABLE TERMINALS: a net is identified by the pins of the real components that it joins (never by the labels, grounds and ports that a
+ * layout creates and renumbers), and carries every name chosen for it (labels, `netNames`, ports). Returns Map(key -> {pins, names}).
+ */
+function namedPartitions(diagram, registry) {
+  const {state} = fromJSON(diagram, registry), byId = new Map(state.components.map((c) => [c.id, c])), out = new Map();
+  const helper = (c) => !c || c.type === 'port' || !!REFERENCE_NAMES[c.type] || !!(registry.hasType?.(c.type) && registry.getType(c.type).netLabel);
+  for (const n of computeNets(state, registry)) {
+    const pins = n.ports.filter((p) => !helper(byId.get(p.componentId))).map((p) => `${p.componentId}.${p.portId}`).sort();
+    if (!pins.length) continue;
+    const names = new Set([...(n.labels ?? []).map((l) => l.name), ...(n.names ?? [])]);
+    for (const p of n.ports) { const c = byId.get(p.componentId); if (c?.type === 'port' && c.params?.name) names.add(String(c.params.name)); }
+    out.set(pins.join('|'), {pins, names});
+  }
+  return out;
+}
+/**
+ * Every name the person chose is kept: the regenerated drawing must have the same partitions of stable terminals (otherwise the profile is refused), each missing name is
+ * anchored ONCE, at the first stable pin of its partition, and the result is checked in both directions: every wanted name is on its partition, and no name that was
+ * restored shows up on another partition. Returns the diagram to publish and the problems (empty when the names are kept).
  */
 function restoreChosenNames(wanted, diagram, registry) {
   if (!wanted || !wanted.size) return {diagram, lost: []};
-  const have = chosenNamesOfDiagram(diagram, registry), add = [], seen = new Set((diagram.netNames ?? []).map((x) => `${x.pin}|${x.name}`));
-  for (const [pin, names] of wanted) {
-    if (!have.has(pin)) continue;
-    for (const name of names) if (!REFERENCES[name] && !have.get(pin).has(name) && !seen.has(`${pin}|${name}`)) { add.push({name, pin}); seen.add(`${pin}|${name}`); }
+  const have = namedPartitions(diagram, registry), add = [], lost = [], taken = new Set((diagram.netNames ?? []).map((x) => x.name));
+  for (const [key, w] of wanted) {
+    const g = have.get(key);
+    if (!g) { if ([...w.names].some((x) => !REFERENCES[x])) lost.push(`partition ${key}: not found in the regenerated drawing`); continue; }
+    for (const name of w.names) if (!REFERENCES[name] && !g.names.has(name)) add.push({name, pin: g.pins[0]});
   }
   const next = add.length ? {...diagram, netNames: [...(diagram.netNames ?? []), ...add]} : diagram;
-  const after = chosenNamesOfDiagram(next, registry), lost = [];
-  for (const [pin, names] of wanted) if (have.has(pin)) for (const name of names) if (!REFERENCES[name] && !(after.get(pin)?.has(name))) lost.push(`${pin}: ${name}`);
+  const after = namedPartitions(next, registry);
+  for (const [key, w] of wanted) {
+    const g = after.get(key);
+    if (!g) continue;
+    for (const name of w.names) if (!REFERENCES[name] && !g.names.has(name)) lost.push(`${g.pins[0]}: ${name}`);
+  }
+  for (const {name} of add) for (const [key, g] of after) if (g.names.has(name) && !wanted.get(key)?.names.has(name)) lost.push(`${key}: ${name} (a restored name on a net that did not have it)`);
+  void taken;
   return {diagram: next, lost};
 }
 
@@ -156,7 +179,9 @@ export function regenerateLayout(model, opts = {}) {
   delete canonical.diagram; delete canonical.layout; delete canonical.wiring; delete canonical.drawings;
   const published = copy.diagram ? {metrics: measure(copy.diagram, registry), diagram: copy.diagram} : null;
   let wantedNames = null;
-  try { wantedNames = copy.diagram?.components?.length ? chosenNamesOfDiagram(copy.diagram, registry) : null; } catch { wantedNames = null; }
+  if (copy.diagram?.components?.length) {
+    try { wantedNames = namedPartitions(copy.diagram, registry); } catch (e) { return {ok: false, refused: [{code: 'names-unreadable', detail: String(e.message)}], timings}; }
+  }
   const profiles = {};
   for (const name of opts.profiles ?? ['conventional', 'hierarchical']) {
     const t = Date.now();
