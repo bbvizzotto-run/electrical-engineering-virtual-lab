@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fromJSON, computeNets, componentPorts, transformPoint } from '../assets/js/editor/document.js';
-import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty, hierarchyStatChecks, hierarchyAnchorShift, hierarchySignature, hierarchyNameChecks, HIERARCHY_SIGNAL_LABELS, HIERARCHY_INTERFACE_LABELS } from '../assets/js/editor/auto-layout.js';
+import { boxOf, layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty, hierarchyStatChecks, hierarchyAnchorShift, hierarchySignature, hierarchyNameChecks, HIERARCHY_SIGNAL_LABELS, HIERARCHY_INTERFACE_LABELS } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { createFastSimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
@@ -674,11 +674,11 @@ const widgetPanel = (nc, nr) => {
   const {model} = parseExample('buck-live.evlm');
   const m = JSON.parse(JSON.stringify(model));
   delete m.layout; delete m.wiring; delete m.drawings;
-  const comps = m.netlist.components, T = ['display', 'gauge', 'bar', 'scope', 'led', 'xyscope'], C = ['cmd_slider', 'cmd_numeric', 'cmd_knob', 'cmd_selector'];
-  for (let i = 0; i < nr; i++) comps.push(T[i % T.length] === 'xyscope'
-    ? {id: `XR${i}_a_rather_long_result_name`, type: 'xyscope', params: {caption: 'xy ' + i}, ports: {x: 'lonely_x', y: nc ? 'xc0' : 'vout'}}
-    : {id: `XR${i}_a_rather_long_result_name`, type: T[i % T.length], params: {caption: 'extra result ' + i}, ports: {u: nc && i % 2 ? 'xc' + (i % nc) : ['il', 'vout'][i % 2]}});
+  const comps = m.netlist.components, T = ['display', 'gauge', 'bar', 'scope', 'led'], C = ['cmd_slider', 'cmd_numeric', 'cmd_knob', 'cmd_selector'];
+  for (let i = 0; i < nr; i++) comps.push({id: `XR${i}_a_rather_long_result_name`, type: T[i % T.length], params: {caption: 'extra result ' + i}, ports: {u: ['il', 'vout'][i % 2]}});
   for (let i = 0; i < nc; i++) comps.push({id: `XC${i}_a_rather_long_command_name`, type: C[i % 4], params: {caption: 'extra command ' + i, min: 0, max: 1, step: 0.1, initial: 0.5, options: ['a', 'b']}, ports: {y: 'xc' + i}});
+  // a two-input XY: its FIRST port (x) is on a net with no other pin, the second (y) reads the first extra command
+  if (nr) comps.push({id: 'XYW_long_name', type: 'xyscope', params: {caption: 'xy'}, ports: {x: 'lonely_x', y: nc ? 'xc0' : 'vout'}});
   return m;
 };
 const widgetState = (m) => {
@@ -690,11 +690,11 @@ const isWidgetType = (t) => /^(cmd_|display|gauge|bar|scope|led|xyscope)/.test(t
 const realBox = (c) => { const s = getSpec(c.type, c.params), b = boxOf(c, {W: s.W, H: s.bodyH ?? s.H}); return {x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1}; };
 const signalPins = (registry, c) => componentPorts(registry, c).filter((q) => String(q.kind).startsWith('signal')).map((q) => ({id: q.id, ...transformPoint(q.offset, c.rotation ?? 0, !!c.mirror, c.position)}));
 
-test('hierarchy widgets, crowded panel (8 connected commands of several sizes, 9 results with long names and a two-input XY): columns, rows by pin, upright, below the bodies of the control band, commands left of results, no body on another', () => {
+test('hierarchy widgets, crowded panel (8 connected commands of several sizes, 10 results with long names and a two-input XY): columns, rows by pin, upright, below the bodies of the control band, commands left of results, no body on another', () => {
   const {d, state, registry} = widgetState(widgetPanel(6, 4));
   assert.equal(d.stats.hierarchyTrial.selected, true, JSON.stringify(d.stats.hierarchyTrial.rejected));
   const ws = state.components.filter((c) => isWidgetType(c.type)), cmds = ws.filter((c) => c.type.startsWith('cmd_')), res = ws.filter((c) => !c.type.startsWith('cmd_'));
-  assert.equal(cmds.length, 8); assert.equal(res.length, 9);
+  assert.equal(cmds.length, 8); assert.equal(res.length, 10); assert.ok(res.some((c) => c.type === 'xyscope'), 'a two-input XY is in the panel');
   for (const c of ws) { assert.equal(c.rotation ?? 0, 0, c.id); assert.equal(!!c.mirror, false, c.id); }
   // the real bodies (boxOf with the real size): nothing above the bottom of the control band, no body on another
   const others = state.components.filter((c) => !isWidgetType(c.type) && !/label|ground/.test(c.type) && ['PW1', 'P1', 'P2'].includes(c.id));
@@ -727,7 +727,6 @@ test('hierarchy widgets, several inputs: the anchor is the first CONNECTED port,
   const mates = state.components.filter((c) => c.id !== xy.id && !c.type.startsWith('cmd_') && isWidgetType(c.type));
   const mateYs = new Set(mates.map((c) => componentSignalAnchorY(registry, c, state)));
   assert.ok(mateYs.has(py.y), 'the connected port (y) lines up with its row');
-  if (px.y !== py.y) assert.ok(!mateYs.has(px.y) || true);
 });
 
 test('hierarchy widgets: deterministic; the conventional drawing does not depend on the widgets code path', () => {
