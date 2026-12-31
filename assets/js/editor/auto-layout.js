@@ -1199,6 +1199,9 @@ function searchLayout(args) {
         // also written on a signal, thermal or mechanical net (or on a net of another domain) does not exempt those pins.
         const powerPins = powerPinsOf(base.document, args.registry, args.netlist, conv);
         const isPowerEntry = n => { try { return powerPins.has(JSON.parse(n)[0]); } catch { return false; } };
+        // Names the drawn baseline carries (on a label) stay in the candidate: generated ones (n5) are anchored without a label so that the identity (logical and primary names) is kept,
+        // and a name that is not shown again is asked once more with a label (`namedNets`, see evaluateHierarchy): a visible name is never dropped for the sake of a shorter wire.
+        const allNames = [...new Set([...baseSignature.names].map(n => { try { return JSON.parse(n)[1]; } catch { return null; } }).filter(Boolean))];
         const nameChecks = (sg, ladder) => {
           const c = hierarchyNameChecks(baseSignature, sg);
           // the entries are [pin, net name]: the ones of the power nets are not compared, every other one must be shown again
@@ -1214,7 +1217,8 @@ function searchLayout(args) {
           const isPower = isPowerEntry;
           const missing = [...baseSignature.names].filter(n => !sg.names.has(n));
           return {stage, ladder, partition: partitionOk, names: Object.keys(checks).filter(k => !checks[k]), lost: newlyLost.slice(0, 8), lostCount: newlyLost.length,
-            unshown: missing.filter(n => !isPower(n)).slice(0, 6), relievedNames: missing.filter(isPower).length};
+            unshown: missing.filter(n => !isPower(n)).slice(0, 6), relievedNames: missing.filter(isPower).length,
+            identity: Object.fromEntries(['logicalNames', 'primaryNames'].map(k => [k, [...baseSignature[k]].filter(n => !sg[k].has(n)).slice(0, 4)]).filter(([, v]) => v.length))};
         };
         // ONE place decides the fallback: evaluateHierarchy evaluates a single candidate (the ladder or the generic bands, never both). If the ladder is not selected for any
         // reason (not drawn, relations failed, soundness, metrics, guards) the generic hierarchical drawing competes ONCE on its own merits, only while the profile budget of the
@@ -1236,8 +1240,17 @@ function searchLayout(args) {
         const timed = (k, fn) => { if (!phaseMs) return fn(); const t0 = performance.now(); try { return fn(); } finally { phaseMs[k] = (phaseMs[k] ?? 0) + performance.now() - t0; } };
         const evaluateHierarchy = (alignInterfaces = false, withLadder = !!conv) => {
           const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
-          const raw = timed('route', () => attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces, ...(withLadder ? {converter: conv} : {})}));
-          const rawDetail = raw ? timed('soundness', () => soundDetail(raw, 'raw')) : null;
+          const route = (named) => timed('route', () => attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces, namedNets: [...new Set([...(args.options?.namedNets ?? []), ...named])], anchorNames: allNames, ...(withLadder ? {converter: conv} : {})}));
+          let raw = route([]);
+          let rawDetail = raw ? timed('soundness', () => soundDetail(raw, 'raw')) : null;
+          if (rawDetail && rawDetail.partition && rawDetail.names.length === 1 && rawDetail.names[0] === 'names' && !rawDetail.lostCount && work.expansions <= ROUTING_BUDGET) {
+            // Only visible names are missing: the nets that lost theirs are drawn again with a label, those alone (a label per cluster of the net).
+            const sg = hierarchySignature(raw, args, groups);
+            const missing = [...new Set([...baseSignature.names].filter(n => !sg.names.has(n) && !isPowerEntry(n)).map(n => JSON.parse(n)[1]))];
+            const again = route(missing);
+            const againDetail = again ? timed('soundness', () => soundDetail(again, 'raw')) : null;
+            if (again && !againDetail) { raw = again; rawDetail = null; }
+          }
           const refined = raw && !rawDetail ? timed('refine', () => refine(raw)) : null;
           const repaired = refined ? timed('lateRepair', () => lateRepair(refined)) : null;
           const found = repaired ? timed('textRepair', () => textRepair(repaired)) : null;
@@ -1417,6 +1430,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     : {bend: ROUTING_COST[kind].bend * 10, near: ROUTING_COST[kind].near * 10, forward}),
     protectLeads: !!profile.leads, pinClear: profile.pinClear ?? 0});
   const namedNets = new Set(options.namedNets ?? []);
+  const anchorNames = new Set(options.anchorNames ?? []);   // generated names (n5, 12) that the drawing keeps anchored without a label: the hierarchical profile asks for the ones that the baseline carried on a label
   const warnings = [], diagnostics = [];
   /** Structured notice for the interface (texts by `code` in the locales of each application); a warning is also kept as text in `warnings`. */
   const diagnose = (code, params, severity = 'warning') => { diagnostics.push({code, severity, params}); if (severity !== 'info') warnings.push(diagnosticText(code, params)); };
@@ -1935,7 +1949,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   if (!options.pieces) {
     const seen = new Set();
     for (const n of netList) {
-      if (n.reference || n.pins.length < 2 || isNamed(n) || AUTO_NET_NAME.test(n.name) || seen.has(n.name)) continue;
+      if (n.reference || n.pins.length < 2 || isNamed(n) || (AUTO_NET_NAME.test(n.name) && !anchorNames.has(n.name)) || seen.has(n.name)) continue;
       if (n.pins.some((p) => isLabelType(p.comp.type) || p.comp.type === 'port')) continue;   // a label or a port block carries the name
       if (labelledNames.has(n.name)) continue;
       const pin = n.pins.find((p) => !String(p.comp.type).startsWith('sub.')) ?? n.pins[0];   // a port of a submodel instance may be switched off (`when`)

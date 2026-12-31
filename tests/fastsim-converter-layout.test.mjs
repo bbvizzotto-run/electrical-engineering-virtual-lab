@@ -206,8 +206,8 @@ test('non-inverting buck-boost (three switches and a diode): recognized by conne
   const r = draw(nl), t = r.stats.hierarchyTrial;
   assert.equal(t.converter.kind, 'buck-boost-noninverting');
   assert.ok(t.selected, JSON.stringify(t.rejected));
-  // today the ladder of this variant is refused by the soundness guard: the visible name of the gate net (`ga`) is not shown on a direct wire; the generic bands are selected
-  if (!t.converter.ladder) assert.deepEqual(t.converter.ladderRejected, ['soundness']);
+  // the ladder of this variant no longer stops at the soundness guard (the visible names of the baseline are drawn again); when it is refused it is by the drawing metrics, and the generic bands are selected
+  if (!t.converter.ladder) { assert.ok(!t.converter.ladderRejected.includes('soundness'), JSON.stringify(t.converter.ladderRejected)); assert.deepEqual(t.converter.ladderRejected, ['metrics']); }
   const g = regenerateLayout(modelOf(nl));
   assert.ok(g.ok && g.valid);
   for (const p of Object.values(g.profiles)) assert.equal(p.differences.equal, true, JSON.stringify(p.differences));
