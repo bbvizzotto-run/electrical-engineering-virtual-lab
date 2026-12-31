@@ -8,6 +8,8 @@ import { pathToFileURL } from 'node:url';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { portSpecs } from '../assets/js/fastsim/model.js';
 import { fastsimDomain } from '../assets/js/editor/domains/fastsim.js';
+import { fastsimSymbolRenderer } from '../assets/js/editor/domains/fastsim-view.js';
+import { openArrow } from '../assets/js/editor/arrow-symbols.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-ext-'));
 let seq = 0;
@@ -25,6 +27,50 @@ test('portas do layout ext-limits: u, lo, hi, y (editor e motor)', () => {
   assert.deepEqual(ps.map((p) => p.id).sort(), ['hi', 'lo', 'u', 'y']);
   const at = (id) => ps.find((p) => p.id === id);
   assert.ok(at('hi').offset.y < at('u').offset.y && at('lo').offset.y > at('u').offset.y, 'hi em cima, lo embaixo');
+});
+
+test('símbolo ext-limits: entradas verticais independentes, setas na borda e rótulos dentro do corpo', () => {
+  const fake = { createElementNS: (_ns, tag) => ({
+    tag, attrs: {}, children: [], style: {},
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    append(...c) { this.children.push(...c); },
+    appendChild(c) { this.children.push(c); return c; },
+    set textContent(v) { this.text = v; }
+  }) };
+  const render = (params) => fastsimSymbolRenderer({
+    id: 'INT1', type: 'integrator', position: { x: 0, y: 0 }, rotation: 0, mirror: false, params
+  }, { document: fake }).node.children;
+  for (const extra of [{ domain: 'continuous' }, { domain: 'discretized', dmethod: 'tustin' },
+    ...['forward', 'backward', 'trapezoidal'].map(imethod => ({ domain: 'discrete', imethod }))]) {
+    const nodes = render({ layout: 'ext-limits', ...extra });
+    const body = nodes.find(n => n.tag === 'rect').attrs;
+    assert.equal(body.y, '10');
+    assert.equal(body.height, '40');
+    const leads = nodes.find(n => n.tag === 'path' && !n.attrs.class).attrs.d;
+    assert.equal(leads, 'M0 20H10M40 0V10M40 60V50M70 20H80');
+    const arrows = nodes.filter(n => n.attrs.class === 'fs-arrow').map(n => n.attrs.d);
+    assert.deepEqual(arrows, [openArrow(10, 20), openArrow(40, 10, 0, 1), openArrow(40, 50, 0, -1)]);
+    const pins = nodes.filter(n => n.attrs['data-pin']).map(n => [n.attrs['data-pin'], n.attrs.cx, n.attrs.cy]);
+    assert.deepEqual(pins, [['u', '0', '20'], ['hi', '40', '0'], ['lo', '40', '60'], ['y', '80', '20']]);
+    const label = name => nodes.find(n => n.tag === 'g' && n.children.some(c => c.text === name));
+    assert.match(label('hi').attrs.transform, /^translate\(53 16\)/);
+    assert.match(label('lo').attrs.transform, /^translate\(53 44\)/);
+    const fraction = nodes.find(n => n.attrs['data-tex']?.startsWith('\\frac'));
+    assert.match(fraction.attrs.transform, /^translate\(40 30\)/);
+  }
+  // Reset/pause layouts retain their previous body and bottom leads.
+  for (const [layout, expected, height] of [
+    ['normal', 'M0 20H10M70 20H80', '30'],
+    ['reset', 'M0 20H10M40 60V50M70 20H80', '45'],
+    ['reset-pause', 'M0 20H10M30 60V50M50 60V50M70 20H80', '45'],
+    ['wrap-pause', 'M0 20H10M40 60V50M70 20H80', '45']
+  ]) {
+    const nodes = render({ layout });
+    assert.equal(nodes.find(n => n.tag === 'path' && !n.attrs.class).attrs.d, expected);
+    const body = nodes.find(n => n.tag === 'rect').attrs;
+    assert.equal(body.y, '5');
+    assert.equal(body.height, height);
+  }
 });
 
 for (const integration of ['euler', 'tustin', 'rk4']) {
