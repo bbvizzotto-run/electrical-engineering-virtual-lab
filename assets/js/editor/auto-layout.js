@@ -20,11 +20,13 @@ const componentPorts = (registry, c) => allPorts(registry, c).filter((p) => !p.m
 import {splitSharedRuns, branchReport} from './wire-junctions.js?v=1.1.183';
 import {routeOrthogonal} from './view/wire-route.js?v=1.1.183';
 import {ROUTING_RANK as CLASS_RANK, ROUTING_COST, crossingCost, labelCost, preferLabels, routingClass} from './routing-policy.js?v=1.1.183';
-import {findPowerBridges, findPassiveBranches, passiveBranchSlots} from './routing-topology.js?v=1.1.183';
+import {findPowerBridges, findPassiveBranches, passiveBranchSlots, findDcDcConverters} from './routing-topology.js?v=1.1.183';
+import {planConverterLadder, ladderWires, converterRelations, converterWireRelations} from './routing-converters.js?v=1.1.183';
 import {analyzeWires, hasUTurn, isLateRoutingSymbol} from './wire-quality.js?v=1.1.183';
 import {clearPinsFromWires, reorientRepair} from './wire-clearance.js?v=1.1.183';
 
 const G_DEFAULT = 10;
+const RETURN_MARGIN = 8; // grid steps that the return rail of a ladder may sit below its lowest pin before the extra drops stop counting as frame
 /**
  * Routing profiles of the bounded candidates (docs/VISUAL-EDITOR.md "Auto-layout"). All of them obey the domain policy (routing order, forbidden
  * crossings, straight shafts); they differ in how the soft costs are balanced:
@@ -690,6 +692,67 @@ export function hierarchyPenalty(components, groups, sizeOf) {
   }
   return violations;
 }
+/** The single DC-DC converter that the netlist holds, recognized by connectivity and function (never by names), or null. */
+function hierarchyConverter({registry, netlist, options = {}}) {
+  // only the ELECTRICAL reference: a mechanical or thermal ground is not the return of a converter
+  const electrical = options.groundTypes?.electrical, references = new Set(Array.from(options.referenceNames ?? [], String));
+  const other = new Set(Object.entries(options.groundTypes ?? {}).filter(([d]) => d !== 'electrical').map(([, t]) => t));
+  for (const c of netlist.components) if (electrical && c.type === electrical) for (const n of Object.values(c.ports ?? {})) references.add(String(n));
+  const found = findDcDcConverters(netlist.components.filter(c => c.type !== electrical && !other.has(c.type)), {references: [...references]});
+  void registry;
+  return found.length === 1 ? found[0] : null;
+}
+/** The wire of a drawing as a polyline of world points, or null. */
+function wirePolyline(state, registry, w) {
+  const a = endpointPosition(state, registry, w.from), b = endpointPosition(state, registry, w.to);
+  return a && b ? [a, ...(w.vertices ?? []), b] : null;
+}
+/**
+ * Relations of the conventions of the ladder that a finished drawing satisfies, measured on the real pins, bodies AND wires (routing-converters.js): the positions
+ * (eight relations) and what only the wires tell (a common return net with a continuous rail, one reference symbol, continuous trunks, no label on a power net).
+ * `frame` is what the power nets of the converter cost in this drawing (bends and length of their wires), measured, never assumed.
+ */
+export function converterScore(result, {registry, netlist, options = {}}, conv) {
+  const size = options.sizeOf ?? defaultSize(registry), state = fromJSON(result.document, registry).state, byId = new Map(state.components.map(c => [c.id, c]));
+  const pinAt = (id, port) => { const c = byId.get(id), p = componentPorts(registry, c).find(q => q.id === port); return transformPoint(p.offset, c.rotation ?? 0, !!c.mirror, c.position); };
+  const inLadder = new Set([...conv.chain.map(e => e.id), ...Object.values(conv.shunts).flat(2).map(p => p.id), ...conv.taps.map(t => t.id)]);
+  const real = new Set(netlist.components.map(c => c.id));
+  const others = state.components.filter(c => real.has(c.id) && !inLadder.has(c.id)).map(c => c.id);
+  const grounds = new Set(Object.values(options.groundTypes ?? {}));
+  try {
+    const pos = converterRelations(conv, pinAt, id => boxOf(byId.get(id), size(byId.get(id))), others);
+    const nets = computeNets(state, registry), wires = new Map(state.wires.map(w => [w.id, w]));
+    const wire = converterWireRelations(conv, {pinAt, nets, pathOf: id => wirePolyline(state, registry, wires.get(id)), isGround: id => grounds.has(byId.get(id)?.type), boxOf: id => boxOf(byId.get(id), size(byId.get(id)))});
+    // the controls and instruments are below the REAL return rail, not only below the pins
+    const belowRail = wire.railY !== null && others.every(id => boxOf(byId.get(id), size(byId.get(id))).y0 >= wire.railY - 1);
+    wire.results.push({name: 'control-below-return', ok: belowRail}); wire.total++; if (belowRail) wire.score++; else wire.failed.push('control-below-return');
+    // The frame that the conventions ask for, and nothing else: the wires of the RETURN net (the rail and the drops to it) are measured, and only as much as an ideal rail
+    // needs is discounted (two corners; the span of the bottoms plus the drops to the rail). A detour in the return, or any wire of another net, is never discounted.
+    const bottoms = Object.values(conv.shunts).flat().map(b => b.at(-1)).map(p => pinAt(p.id, p.bottomPort));
+    const refNet = nets.find(n => bottoms.length && n.ports.some(q => q.componentId === Object.values(conv.shunts).flat()[0].at(-1).id && q.portId === Object.values(conv.shunts).flat()[0].at(-1).bottomPort));
+    const measured = {bends: 0, length: 0};
+    for (const id of refNet?.wires ?? []) {
+      const pts = wirePolyline(state, registry, wires.get(id)) ?? [];
+      for (let i = 1; i < pts.length; i++) {
+        measured.length += Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y);
+        if (i > 1 && (pts[i].x - pts[i - 1].x === 0) !== (pts[i - 1].x - pts[i - 2].x === 0)) measured.bends++;
+      }
+    }
+    // the ideal rail is a DESIGN margin below the lowest ladder pin, not the height the candidate happened to choose: a return drawn farther away is not discounted for the extra drops
+    const lowest = Math.max(...bottoms.map(q => q.y)), gridStep = options.grid ?? G_DEFAULT;
+    const railLine = Math.min(wire.railY ?? lowest, lowest + RETURN_MARGIN * gridStep);
+    const ideal = {bends: 2, length: bottoms.length ? Math.max(...bottoms.map(q => q.x)) - Math.min(...bottoms.map(q => q.x)) + bottoms.reduce((n, q) => n + Math.max(0, railLine - q.y), 0) : 0};
+    const frame = {bends: Math.min(measured.bends, ideal.bends), length: Math.min(measured.length, ideal.length), measured, ideal};
+    // bends of the stubs of the net labels: measured, so that the labels the policy lets the ladder add are charged what their wires really cost
+    let labelBends = 0;
+    for (const w of state.wires) {
+      if (![w.from, w.to].some(e => { const t = byId.get(e.componentId)?.type; return t && registry.hasType(t) && registry.getType(t).netLabel; })) continue;
+      const pts = wirePolyline(state, registry, w) ?? [];
+      for (let i = 2; i < pts.length; i++) if ((pts[i].x - pts[i - 1].x === 0) !== (pts[i - 1].x - pts[i - 2].x === 0)) labelBends++;
+    }
+    return {labelBends, score: pos.score + wire.score, total: pos.total + wire.total, failed: [...pos.failed, ...wire.failed], results: [...pos.results, ...wire.results], frame};
+  } catch { return {labelBends: 0, score: 0, total: 15, failed: ['unreadable'], results: [], frame: {bends: 0, length: 0}}; }
+}
 function hierarchyGroups({registry, netlist, options = {}}) {
   const grounds = new Set(Object.values(options.groundTypes ?? {})), groups = new Map();
   for (const nc of netlist.components) {
@@ -972,10 +1035,14 @@ function searchLayout(args) {
     if (groups) {
       const size = args.options.sizeOf ?? defaultSize(args.registry);
       const penalty = r => hierarchyPenalty(r.document.components, groups, size);
+      // A DC-DC converter recognized by its connectivity (routing-topology.js) gets the ladder of the conventions of power electronics inside the power band.
+      const conv = hierarchyConverter(args);
+      const convScore = r => converterScore(r, args, conv);
       // Both sides go through the same final repairs (meters, labels) before they are compared,
       // because those repairs can change the metrics and the centres of the bodies.
       const base = lateRepair(winner), baselinePenalty = penalty(base);
-      if (baselinePenalty === 0) {
+      const baseScore = conv ? convScore(base) : null;
+      if (baselinePenalty === 0 && (!conv || baseScore.score === baseScore.total)) {
         // Nothing to gain: the comparison needs a strict reduction, so do not route the candidate at all.
         winner = base; finalized = true;
         winner.stats.hierarchyTrial = {selected: false, baselinePenalty, candidatePenalty: null, skipped: 'ordered'};
@@ -984,28 +1051,84 @@ function searchLayout(args) {
         const lost = r => new Set(r.diagnostics.filter(d => d.code === 'net-names-lost').flatMap(d => d.params.names.split(', ')));
         const oldLost = lost(base);
         // Neither the local repair nor the late one can give a name back or change the pin partition.
+        // A ladder draws the power nets with continuous wires, so a name that the baseline showed on a label may stay on the net without one: the identity of every
+        // name (logical, primary, never moved to another pin) and the partition are still compared as before; only the visible-label comparison is left out.
+        // The visible-label comparison is left out ONLY for the names of the power nets of the converter (which a continuous wire carries); every other name, the signals above all, must still be shown.
+        const powerNets = conv ? new Set([...conv.nets, ...conv.reference, ...Object.values(conv.shunts).flat(2).flatMap(p => [p.top, p.bottom]), ...conv.chain.flatMap(e => [e.from, e.to])].map(String)) : new Set();
+        const nameChecks = (sg, ladder) => {
+          const c = hierarchyNameChecks(baseSignature, sg);
+          // the entries are [pin, net name]: the ones of the power nets are not compared, every other one must be shown again
+          if (ladder) c.names = [...baseSignature.names].filter(n => { try { return !powerNets.has(String(JSON.parse(n)[1])); } catch { return true; } }).every(n => sg.names.has(n));
+          return c;
+        };
         const sound = r => { const sg = hierarchySignature(r,args,groups);
-          return sg.partition === baseSignature.partition && Object.values(hierarchyNameChecks(baseSignature,sg)).every(Boolean) && [...lost(r)].every(n => oldLost.has(n)); };
-        const tryHierarchy = (alignInterfaces = false) => {
+          return sg.partition === baseSignature.partition && Object.values(nameChecks(sg, !!r.stats.converterKind)).every(Boolean) && [...lost(r)].every(n => oldLost.has(n)); };
+        // ONE place decides the fallback: evaluateHierarchy evaluates a single candidate (the ladder or the generic bands, never both). If the ladder is not selected for any
+        // reason (not drawn, relations failed, soundness, metrics, guards) the generic hierarchical drawing competes ONCE on its own merits, only while the profile budget of the
+        // call has not been spent; the reason the ladder lost, the generic one's too and the number of attempts stay in the report.
+        const tryHierarchy = (alignInterfaces = false, withLadder = !!conv) => {
+          const first = evaluateHierarchy(alignInterfaces, withLadder);
+          first.report.attempts = 1;
+          if (!withLadder || !conv || first.report.selected) return first;
+          if (work.expansions > ROUTING_BUDGET) { first.report.genericSkipped = 'budget'; return first; }
+          const generic = evaluateHierarchy(alignInterfaces, false);
+          const why = {ladder: false, ladderRejected: first.report.rejected, ladderFailure: first.report.failure, ladderRefused: first.report.converter?.refused ?? null};
+          generic.report.attempts = 2;
+          if (generic.report.selected) { generic.report.converter = {...(generic.report.converter ?? {kind: conv.kind, synchronous: conv.synchronous}), ...why}; return generic; }
+          first.report.genericRejected = generic.report.rejected; first.report.genericFailure = generic.report.failure; first.report.attempts = 2;
+          return first;
+        };
+        const evaluateHierarchy = (alignInterfaces = false, withLadder = !!conv) => {
           const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
-          const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces});
+          const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces, ...(withLadder ? {converter: conv} : {})});
           const found = raw && sound(raw) ? lateRepair(refine(raw)) : null;
           const signature = found && hierarchySignature(found,args,groups);
           const hopeless = !!raw && !found;
           const candidatePenalty = found ? penalty(found) : null;
           // Every measure is protected on its own: a new defect is never hidden in a sum of costs.
+          const candidateScore = found && conv && withLadder ? convScore(found) : null;
+          // The treatment of a ladder is only for a drawing that satisfies every relation, positions and wires: otherwise it is the generic hierarchical drawing, with no allowance
+          if (candidateScore && candidateScore.failed.length) {
+            return {found: null, report: {selected: false, baselinePenalty, candidatePenalty, droppedEarly: false, baselineLabels: base.stats.labelsAddedByClass ?? {}, candidateLabels: null,
+              candidateQuality: null, candidateCrossings: null, candidateBends: null, failure: null, rejected: ['ladder-relations'],
+              converter: {kind: conv.kind, synchronous: conv.synchronous, ladder: false, refused: candidateScore.failed, total: baseScore.total, baseline: baseScore.score, baselineFailed: baseScore.failed, candidate: candidateScore.score, candidateFailed: candidateScore.failed}}};
+          }
+          const ladderBetter = !!candidateScore && candidateScore.score > baseScore.score && candidatePenalty <= baselinePenalty;
           const checks = found ? {
-            order: candidatePenalty < baselinePenalty,
+            order: candidatePenalty < baselinePenalty || ladderBetter,
+            ...(candidateScore ? {converter: candidateScore.score >= baseScore.score} : {}),
             partition: signature.partition === baseSignature.partition,
-            ...hierarchyNameChecks(baseSignature,signature),
+            ...nameChecks(signature, !!found.stats.converterKind),
             lostNames: [...lost(found)].every(n => oldLost.has(n)),
             ...hierarchyStatChecks(base.stats, found.stats),
           } : null;
+          // What the ladder costs by construction is accounted for, never forgiven: the labels that the band policy already allows (`labels:signal` and
+          // `labels:interface`, each bounded on its own) and the frame of the drawing, whose four corners and return rail the conventions ask for
+          // (`stats.converterFrame`). Both are taken out of the weighted sum and of the bends; every other term is compared as it is.
+          if (checks && ladderBetter) {
+            const G0 = args.options?.grid ?? G_DEFAULT, cf = candidateScore.frame, bf = baseScore.frame;
+            // a name left on a continuous wire is not a lost name: `namesLost` stays strict, `namesUnshown` (a visual measure) is not required of the ladder
+            // the frame is measured on both drawings, on the wires that the power nets really have there; what is not frame is compared as it is
+            // the labels that the band policy lets the ladder add (bounded on its own) are charged the bends their stubs REALLY have, at most one per added label
+            const addedLabels = Math.min(Math.max(0, candidateScore.labelBends - baseScore.labelBends), ['signal','interface'].reduce((n, k) => n + Math.max(0, (found.stats.labelsAddedByClass?.[k] ?? 0) - (base.stats.labelsAddedByClass?.[k] ?? 0)), 0));
+            checks.metrics = ['crossings','bends','uTurns','namesLost'].every(k => (found.stats[k] ?? 0) - (k === 'bends' ? cf.bends + addedLabels : 0) <= (base.stats[k] ?? 0) - (k === 'bends' ? bf.bends : 0));
+            if (!checks.quality) {
+              const grew = k => Math.max(0, (found.stats.labelsAddedByClass?.[k] ?? 0) - (base.stats.labelsAddedByClass?.[k] ?? 0)) * LEGIBILITY.label[k];
+              const frameCost = f => LEGIBILITY.bend * f.bends + LEGIBILITY.length * f.length / G0;
+              const adjusted = [...found.stats.quality], baseAdjusted = [...base.stats.quality];
+              adjusted[adjusted.length - 1] -= grew('signal') + grew('interface') + frameCost(cf) + LEGIBILITY.bend * addedLabels;
+              baseAdjusted[baseAdjusted.length - 1] -= frameCost(bf);
+              checks.quality = compareLayoutQuality(adjusted, baseAdjusted) <= 0;
+            }
+          }
           const chosen = !!checks && Object.values(checks).every(Boolean);
           return {found, report: {selected: chosen, baselinePenalty, candidatePenalty, droppedEarly: hopeless,
             baselineLabels: base.stats.labelsAddedByClass ?? {}, candidateLabels: found?.stats.labelsAddedByClass ?? null,
             candidateQuality: found?.stats.quality ?? null, candidateCrossings: found?.stats.crossings ?? null,
-            candidateBends: found?.stats.bends ?? null, failure: raw ? null : (error !== errorBefore ? error?.code : null) ?? 'layout',
+            candidateBends: found?.stats.bends ?? null,
+            ...(conv ? {converter: {kind: conv.kind, synchronous: conv.synchronous, ladder: withLadder && !!found?.stats.converterKind, total: baseScore.total, baseline: baseScore.score, baselineFailed: baseScore.failed,
+              candidate: candidateScore?.score ?? null, candidateFailed: candidateScore?.failed ?? null,
+                ...(candidateScore ? {frame: {candidate: candidateScore.frame, baseline: baseScore.frame}} : {})}} : {}), failure: raw ? null : (error !== errorBefore ? error?.code : null) ?? 'layout',
             rejected: checks ? Object.keys(checks).filter(k => !checks[k]) : hopeless ? ['soundness'] : null}};
         };
         let {found, report} = tryHierarchy();
@@ -1204,6 +1327,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const todo = [...comps.values()].filter((c) => !placement.has(c.id));
   let bridgeGroups=0, branchParts=0;
   const topologyLocked=new Set(), topologyWires=new Map();   // net name -> polylines that the bridge template draws
+  let converterPlan = null;                    // the DC-DC ladder that the hierarchical placement made ({conv, returnY}); its wires come from the final positions
   if (todo.length) {
     if (!placement.size) {
       if(profile.topology)bridgeGroups=placePowerTopology(todo,topologyLocked,topologyWires);
@@ -1269,7 +1393,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   };
   let wireSeq = 0, tagSeq = 0;
   const newWires = [], stubWires = [];
-  const stats = {bridgeGroups, branchParts, components: comps.size, placed: todo.length, kept: keptReal.size, nets: 0, netsKept: keptNets.length, netsRouted: 0, labelsAdded: 0, wiresKept: outWires.length};
+  const stats = {bridgeGroups, branchParts, ...(converterPlan ? {converterKind: converterPlan.conv.kind, ...(converterPlan.frame ? {converterFrame: converterPlan.frame} : {})} : {}), components: comps.size, placed: todo.length, kept: keptReal.size, nets: 0, netsKept: keptNets.length, netsRouted: 0, labelsAdded: 0, wiresKept: outWires.length};
 
   const addHelper = (type, name, preferredId) => {
     const d = d_of(type), params = Object.fromEntries(Object.entries(d.params ?? {}).map(([k, s]) => [k, s.default]));
@@ -1424,11 +1548,48 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     }
   }
 
+  // The ladder of a DC-DC converter: trunks of the chain nets and the return rail with one ground symbol, from the pins where the parts ended up
+  if (converterPlan) {
+    const pinAtFinal = (id, port) => { const p = placement.get(id), c = comps.get(id); return transformPoint(portList(c).find(q => q.id === port).offset, p.rotation, p.mirror, {x: p.x, y: p.y}); };
+    const lw = ladderWires(converterPlan.conv, pinAtFinal);
+    if (lw) {
+      for (const [name, lines] of lw.nets) topologyWires.set(name, lines);
+      converterPlan.wires = lw;
+      const rail = lw.ret.lines[0];
+      converterPlan.frame = {bends: 4, railLength: Math.abs(rail[rail.length - 1].x - rail[0].x)};
+      stats.converterFrame = converterPlan.frame;
+    }
+  }
   // The wires of a bridge drawing are part of its template (phase lanes, rails); a net whose template is not free is routed as any other.
   for (const [name, seed] of topologyWires) {
     const n = nets.get(name);
     if (!n || n.reference || keptNetNames.has(name) || namedNets.has(name)) continue;
     if (router.routeNet(++tagSeq, n.pins.map((p) => p.ref), classWeights('power'), seed).ok) { routedFirst.add(name); stats.netsRouted++; }
+  }
+  // The return rail of a DC-DC ladder: its branches joined by one rail with a single ground symbol, as a power electronics drawing has it.
+  // The ladder is a template, not a guess: if the rail cannot be drawn, the candidate fails and the others compete.
+  if (converterPlan?.wires?.ret) {
+    const ret = converterPlan.wires.ret, refs = ret.pins.map(p => refOf(p.id, p.port)), net = pinInfo.get(refs[0]);
+    if (!net?.reference || !refs.every(r => pinInfo.get(r) === net)) throw new LayoutError('placement', 'retorno do conversor não é uma referência única');
+    const pin = net.pins.find(p => p.ref === refs[0]), type = groundTypes[domainOf(pin)];
+    if (!type) throw new LayoutError('placement', 'sem símbolo de terra para o retorno do conversor');
+    const h = addHelper(type, '', net.grounds.find(g => g.type === type && !usedIds.has(g.id))?.id), hp = d_of(type).ports[0], size = sizeOf(h);
+    let fit = null;
+    for (const rotation of [0, 90, 180, 270]) {
+      const probe = {...h, position: {x: 0, y: 0}, rotation, mirror: false}, q = portExit(registry, probe, hp, boxOf(probe, size));
+      if (q.dir[0] !== 0 || q.dir[1] !== -1) continue;
+      const off = transformPoint(hp.offset, rotation, false, {x: 0, y: 0});
+      fit = {rotation, position: {x: ret.ground.x - off.x, y: ret.ground.y - off.y}};
+      break;
+    }
+    if (!fit) throw new LayoutError('placement', 'símbolo de terra sem posição para o retorno do conversor');
+    Object.assign(h, fit);
+    if (collides(boxOf(h, size), 10)) throw new LayoutError('placement', 'sem espaço para o símbolo de terra do retorno');
+    registerHelper(h);
+    const lines = [...ret.lines, [{x: ret.ground.x, y: ret.railY}, {x: ret.ground.x, y: ret.ground.y}]];
+    if (!router.routeNet(++tagSeq, [...refs, pinRefOfHelper(h)], classWeights('power'), lines).ok) throw new LayoutError('routing', 'retorno do conversor sem traçado');
+    for (const r of refs) keptRefs.add(r);
+    stats.netsRouted++;
   }
   for (const n of refNets) {
     let touched = false;
@@ -2066,6 +2227,52 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   /** Place independent groups with the existing layered placer, then pack their
    * bounding boxes into compact bands. Shafts, orientation and fine routing still
    * use the ordinary passes below; the profile may lose the competition. */
+  /**
+   * Places the power section of a recognized DC-DC converter (routing-topology.js, findDcDcConverters) as a ladder (routing-converters.js): the series chain on one
+   * horizontal line, shunt branches hanging from it and a return rail below. Only when every member of the band is in the ladder; no partial placement.
+   * The wires of the template are made later, from the final positions of the pins (`converterWires`).
+   */
+  function placeConverterLadder(members) {
+    const conv = options.converter, ids = new Set([...conv.chain.map(e => e.id), ...Object.values(conv.shunts).flat(2).map(p => p.id), ...conv.taps.map(t => t.id)]);
+    if (members.length !== ids.size || members.some(c => !ids.has(c.id))) return null;
+    const ports = (id) => portList(comps.get(id));
+    const boxAt = (c, rotation, mirror) => { const b = boxOf({...c, position: {x: 0, y: 0}, rotation, mirror}, sizeOf(c)); return {x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1}; };
+    const spots = [];
+    for (const mirror of [false, true]) for (const rotation of [0, 90, 180, 270]) spots.push({rotation, mirror});
+    const pick = (id, ends, ok, penalty) => {
+      const c = comps.get(id), by = new Map(ports(id).map(p => [p.id, p]));
+      if (ends.some(e => !by.has(e))) return null;
+      let best = null;
+      for (const {rotation, mirror} of spots) {
+        const at = ends.map(e => transformPoint(by.get(e).offset, rotation, mirror, {x: 0, y: 0}));
+        if (!ok(at, rotation, mirror)) continue;
+        const control = ports(id).filter(p => p.kind === 'signal-in').map(p => transformPoint(p.offset, rotation, mirror, {x: 0, y: 0}));
+        const k = Number(mirror) * 2 + penalty(at, control) + (rotation ? 0.5 : 0);
+        if (!best || k < best.k) best = {k, rotation, mirror, at, box: boxAt(c, rotation, mirror)};
+      }
+      return best;
+    };
+    const shapes = {
+      h: (id, l, r) => { const b = pick(id, [l, r], ([a, c]) => a.y === c.y && a.x < c.x, ([a], ctl) => ctl.reduce((n, p) => n + (p.y > a.y ? 0 : 4), 0)); return b && {rotation: b.rotation, mirror: b.mirror, left: b.at[0], right: b.at[1], box: b.box}; },
+      v: (id, t, u) => { const b = pick(id, [t, u], ([a, c]) => a.x === c.x && a.y < c.y, ([a], ctl) => ctl.reduce((n, p) => n + (p.x < a.x ? 0 : 4), 0)); return b && {rotation: b.rotation, mirror: b.mirror, top: b.at[0], bottom: b.at[1], box: b.box}; },
+      tap: (id, p) => {
+        const c = comps.get(id), port = ports(id).find(q => q.id === p);
+        let best = null;
+        for (const {rotation, mirror} of spots) {
+          const probe = {...c, position: {x: 0, y: 0}, rotation, mirror}, box = boxOf(probe, sizeOf(c)), ex = portExit(registry, probe, port, box);
+          if (ex.dir[0] !== 0 || ex.dir[1] !== -1) continue;
+          const k = Number(mirror) * 2 + (rotation ? 0.5 : 0);
+          if (!best || k < best.k) best = {k, rotation, mirror, pin: ex.pos, box: {x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1}};
+        }
+        return best;
+      },
+    };
+    const plan = planConverterLadder(conv, shapes, {grid: G});
+    if (!plan) return null;
+    for (const [id, q] of plan.slots) { placement.set(id, q); topologyLocked.add(id); }
+    converterPlan = {conv, returnY: plan.returnY};
+    return {returnY: plan.returnY};
+  }
   function placeHierarchy(list) {
     const groups = options.hierarchyGroups, byGroup = new Map();
     for (const c of list) {
@@ -2075,10 +2282,11 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     }
     const bounds = new Map(), gap = snapTo(140,G);
     for (const [g, members] of byGroup) {
-      fullPlacement(members);
+      const ladder = g === 'power' && options.converter ? placeConverterLadder(members) : null;
+      if (!ladder) fullPlacement(members);
       const boxes = members.map(c => {const p=placement.get(c.id);return boxOf({...c,position:{x:p.x,y:p.y}},sizeOf(c));});
       bounds.set(g,{x0:Math.min(...boxes.map(b=>b.x0)),y0:Math.min(...boxes.map(b=>b.y0)),
-        x1:Math.max(...boxes.map(b=>b.x1)),y1:Math.max(...boxes.map(b=>b.y1))});
+        x1:Math.max(...boxes.map(b=>b.x1)),y1:Math.max(...boxes.map(b=>b.y1),...(ladder ? [ladder.returnY + 90] : []))});
     }
     const width = g => bounds.has(g) ? bounds.get(g).x1-bounds.get(g).x0 : 0;
     const height = g => bounds.has(g) ? bounds.get(g).y1-bounds.get(g).y0 : 0;

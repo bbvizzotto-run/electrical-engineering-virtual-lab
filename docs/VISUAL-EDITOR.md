@@ -795,6 +795,35 @@ Após a #1021, manter entregas separadas e revisáveis:
 `assets/js/fastsim/layout-regeneration.js` o adaptador do FastSim; o Spice pode reutilizar as primeiras com sua própria extração. O comportamento, as recusas e os limites
 estão em [docs/FAST-SIM-TEXT.md](FAST-SIM-TEXT.md) (“Regenerar layout / comparar perfis”). O planejamento das etapas seguintes está na PR #1035.
 
+### Escada de conversores CC-CC (perfil hierárquico experimental)
+
+`findDcDcConverters` (`assets/js/editor/routing-topology.js`) lê o circuito como uma **escada**: uma cadeia série da rede da fonte até a saída e ramos em derivação
+das redes da cadeia até a referência. O reconhecimento é pela conectividade e pela função (polaridade do diodo e da chave, posição do indutor), nunca por nomes, ids,
+ordem de declaração ou nome do exemplo:
+- **buck** (chave e depois indutor; diodo de roda livre ou chave síncrona em derivação no nó comutado), **boost** (indutor e depois diodo ou chave síncrona em série; a chave é a derivação),
+  **buck-boost inversor** (chave em série, indutor em derivação, diodo invertido para a saída). Filtros LC de entrada/saída, cargas adicionais (ramos de duas peças, como R + chave),
+  amperímetros em série (também dentro de um ramo) e voltímetros em derivação ficam na escada. Medidores em série não participam da classificação, mas mantêm seu lugar na cadeia.
+- Não reconhece (e a PR não declara suporte): conversores com transformador, dois estágios ambíguos, ramificações que não chegam à referência, fontes adicionais, peças desconhecidas nas
+  redes de potência, buck-boost não inversor de quatro chaves. Nesses casos nada muda.
+
+`planConverterLadder` e `ladderWires` (`assets/js/editor/routing-converters.js`) pedem a geometria aos símbolos por callbacks (compartilhável com o Spice): fonte à esquerda, cadeia
+horizontal em ordem de fluxo, derivações verticais (diodo com o catodo para cima, capacitor e cargas em colunas paralelas) e **um trilho de retorno** abaixo, com um único símbolo de terra.
+`converterRelations` mede, nos pinos e corpos do desenho pronto, oito relações (série horizontal, fluxo da esquerda para a direita, derivações verticais abaixo da linha, fonte à esquerda,
+saída à direita, retorno abaixo, nó comutado entre as peças do núcleo, controle e mostradores abaixo da potência) e `converterWireRelations` mede sete nos **fios** (uma só rede de
+retorno, trilho de retorno contínuo e não acima dos pinos da escada, um único símbolo de referência, troncos contínuos ao longo da cadeia, derivações ligadas aos troncos, nenhum rótulo em qualquer rede que toque um pino da escada ou uma derivação); o controle abaixo do retorno entra na pontuação: 15 relações no total. O retorno é a rede para onde
+volta a fonte; ramos que terminam em outra referência, sondas no retorno ou dentro de um ramo e referências de outro domínio não são reconhecidos.
+
+**Seleção.** Só no perfil hierárquico (`hierarchy: true`, `?devLayout`), dentro da banda de potência, e somente depois das guardas de conectividade, partição, identidade lógica dos nomes
+e domínio. O tratamento de escada só vale para um desenho que cumpre **todas** as 15 relações (posições e fios); se alguma falha, o candidato é o hierárquico genérico, sem franquia nenhuma
+(`converter.refused` diz quais). Uma única função decide o fallback: `evaluateHierarchy` avalia **um** candidato (escada ou genérico) e `tryHierarchy` chama o genérico **uma só vez** quando a escada não foi desenhada, falhou nas relações, na solidez, nas métricas ou nas guardas, e só se o orçamento de expansões da chamada (`ROUTING_BUDGET`) ainda não foi gasto (`genericSkipped: 'budget'` caso contrário). O motivo da escada fica em `converter.ladderRejected`/`ladderFailure`/`ladderRefused`, o do genérico em `genericRejected`, e `attempts` conta as tentativas (1 ou 2). O candidato é escolhido se melhora as relações da escada e cada medida continua protegida por si (defeitos, cruzamentos, retornos em U, nomes perdidos, rótulos por classe).
+O que a escada custa por construção é contabilizado, não perdoado: os rótulos de sinal e de interface que a política das bandas já permite (`labels:signal` +4, `labels:interface` +2)
+e o **quadro** do desenho (curvas e comprimento dos fios das redes de potência do conversor, **medidos** no desenho final e também no de base, só na rede de retorno, pelo menor entre o medido e o ideal de 2 cantos + vão + descidas até um trilho a no máximo `RETURN_MARGIN` = 8 células abaixo do pino mais baixo da escada — a altura que o candidato escolheu não aumenta o desconto —, `converter.frame`) e uma curva por rótulo de
+sinal/interface acrescentado saem da soma ponderada e das curvas; o que não é quadro é comparado como é; `namesLost` continua estrito e a comparação de rótulos visíveis
+(`namesUnshown`) deixa de ser exigida só para os nomes das redes de potência do conversor (um fio contínuo os carrega); todo nome de sinal continua tendo de aparecer. O perfil convencional, o Spice e desenhos com posições, fios ou
+desenho anterior não mudam. O relatório do ensaio de perfis (`hierarchyTrial.converter`) traz o tipo, as relações antes/depois e as que falharam.
+
+Capturas (buck-live publicado, hierárquico antes e depois, variantes): `docs/img/canvas-late/pr2-*.png`.
+
 ### Shared application shell and figures
 
 The editor shell, mobile controller and stylesheet live in `assets/js/ui/editor-shell.js`, `assets/js/ui/editor-mobile.js` and `assets/css/editor-shell.css`. EEVL Spice and FastSim use them directly (`initDockShell`); each app supplies its own storage key and panel dimensions. Both place the inputs on the left and the results (workspace over figures) on the right, and both side columns fold to a rail. The figure panel and its rendering dependencies live in `assets/js/ui/figures/`, with separate figure-window channels for the two editors. Legacy entry points re-export shared implementations for compatibility. The FastSim numerical engine is unchanged.
