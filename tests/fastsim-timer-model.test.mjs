@@ -226,3 +226,23 @@ test('cached continuous deadline survives idle grid and foreign clock steps befo
   assert.deepEqual(values(r),Array.from({length:33},(_,i)=>i>=20?1:0));
   assert.equal(r.stats.timerCuts,1); // first deadline is between ticks; second coincides
 });
+
+for (const thermalInput of ['ramp','speed']) test('independent TP cuts do not change explicit torque/heat sampling: '+thermalInput,async()=>{
+  const dt=0.125, sim={dt,tStop:1,switchingEvents:true,physicalCoupling:'explicit',mechDecimation:2,thermalDecimation:4};
+  const plant=[
+    C('U','ramp',{y:'ramp'},{slope:1}),
+    C('TQ','torque_source',{p:'0',n:'w',u:'ramp'},{gain:3}),
+    C('J','inertia',{p:'w'},{J:2}),
+    C('SP','speed_sensor',{p:'w',w:'speed'}),
+    C('HS','heat_source',{p:'a',n:'0',u:thermalInput},{gain:2}),
+    C('CT','thermal_capacitor',{p:'a'},{C:4,T0:0}),
+    C('TS','temp_sensor',{p:'a',T:'temp'}),
+  ];
+  const baseline=await run([...plant,C('K','constant',{y:'y'},{value:0})],sim);
+  // Both cuts are in the grid interval which closes the mechanical window.
+  const cuts=await run([...plant,C('S','step',{y:'u'},{t0:dt*1.25,before:0,after:1}),
+    C('TM','timer',{u:'u',y:'y'},{mode:'tp',T:dt/8})],sim);
+  assert.equal(cuts.stats.timerCuts,2);
+  assert.deepEqual(cuts.signals.SP,baseline.signals.SP);
+  assert.deepEqual(cuts.signals.TS,baseline.signals.TS);
+});

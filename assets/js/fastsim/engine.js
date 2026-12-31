@@ -493,30 +493,65 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
     }
   };
   const wmOf = (k, advance = false) => M ? (predictive && advance ? motors[k].speed.at(c.t + c.dt / 2) : ym[M.motors[k].wOut]) : 0;
-  // Preserve the original explicit endpoint sampling in windows without cuts.
-  // When an independent event subdivides a mechanical window, integrate its
-  // signal inputs over the whole window so an impulse cannot disappear.
-  const mechAcc = M && scheduler && !predictive ? new Float64Array(M.inputs.length) : null;
-  let mechWeight = 0, mechHadCut = false;
+  // Explicit coupling keeps the legacy sampling of unrelated inputs at the
+  // base-grid instant. Only signals downstream of a Timer or a genuinely
+  // off-grid clock use duration-weighted input on the slow physical clocks.
+  // A graph walk (including delayed feedback) avoids a global cut flag.
+  const eventSignals = new Set(), blockSignals = new Set(), downstream = new Map();
+  if (!predictive && sim.switchingEvents && (M || T)) {
+    const offGrid = (v) => !sameTime(v, Math.round(v / dt) * dt);
+    for (const b of plan.blocks) {
+      const rate = sampleRate(b.type, b.params);
+      for (const i of b.inSig) {
+        if (!downstream.has(i)) downstream.set(i, []);
+        downstream.get(i).push(b);
+      }
+      for (const i of b.outSig) {
+        blockSignals.add(i);
+        if (b.type === 'timer' || (rate && (offGrid(rate.Ts) || offGrid(rate.offset || 0)))) eventSignals.add(i);
+      }
+    }
+    const queue = [...eventSignals];
+    for (let k = 0; k < queue.length; k++) for (const b of downstream.get(queue[k]) ?? []) {
+      for (const i of b.outSig) if (!eventSignals.has(i)) { eventSignals.add(i); queue.push(i); }
+    }
+  }
+  const slowInputs = [...(M?.inputs ?? []), ...(T?.inputs ?? [])].filter(s => s.kind === 'sig');
+  const gridSamples = new Map();
+  if (!predictive && scheduler) for (const s of slowInputs) {
+    // A block output is evaluated at grid start; a directly wired sensor
+    // must still be read after its physical network has advanced.
+    if (!eventSignals.has(s.sig) && blockSignals.has(s.sig)) gridSamples.set(s.sig, 0);
+  }
+  const legacyValue = i => gridSamples.get(i) ?? sigs[i][0];
+  const mechAcc = M && !predictive && M.inputs.some(s => s.kind === 'sig' && eventSignals.has(s.sig)) ? new Float64Array(M.inputs.length) : null;
   const accumulateMech = (weight) => {
-    for (let i = 0; i < M.inputs.length; i++) if (M.inputs[i].kind === 'sig') mechAcc[i] += sigs[M.inputs[i].sig][0] * weight;
-    mechWeight += weight;
-    if (weight !== 1) mechHadCut = true;
+    for (let i = 0; i < M.inputs.length; i++) {
+      const s = M.inputs[i];
+      if (s.kind === 'sig' && eventSignals.has(s.sig)) mechAcc[i] += sigs[s.sig][0] * weight;
+    }
   };
   const fillMech = (advance = false) => {
     for (let i = 0; i < M.inputs.length; i++) {
       const s = M.inputs[i];
-      um[i] = s.kind === 'dc' ? s.value : s.kind === 'sig' ? (advance && predictive ? physical.take(s, mechDec) : advance && mechHadCut && mechWeight ? mechAcc[i] / mechWeight : sigs[s.sig][0]) : s.kind === 'motorTe' ? (teCount ? motors[s.m].teSum / teCount : 0) : 0;
+      um[i] = s.kind === 'dc' ? s.value : s.kind === 'sig'
+        ? (!advance ? sigs[s.sig][0] : predictive ? physical.take(s, mechDec) : eventSignals.has(s.sig) ? mechAcc[i] / mechDec : legacyValue(s.sig))
+        : s.kind === 'motorTe' ? (teCount ? motors[s.m].teSum / teCount : 0) : 0;
     }
   };
   for (const mo of motors) mo.teSum = 0;
-  // Explicit heat inputs use a duration-weighted mean over the thermal step;
-  // without cuts each base step has unit weight as before.
+  // The denominator counts complete base intervals. Accumulate event-driven
+  // inputs on every accepted subinterval, but all other heat inputs exactly
+  // once per base interval, after the mechanical sensor update as before.
   const thAcc = T ? new Float64Array(T.inputs.length) : null;
   let thCount = 0;
-  const accumulateTherm = (weight) => {
-    for (let i = 0; i < T.inputs.length; i++) if (T.inputs[i].kind === 'sig') thAcc[i] += sigs[T.inputs[i].sig][0] * weight;
-    thCount += weight;
+  const accumulateTherm = (weight, events) => {
+    for (let i = 0; i < T.inputs.length; i++) {
+      const s = T.inputs[i];
+      if (s.kind === 'sig' && eventSignals.has(s.sig) === events)
+        thAcc[i] += events ? sigs[s.sig][0] * weight : legacyValue(s.sig);
+    }
+    if (!events) thCount++;
   };
   const fillTherm = (advance = false) => {
     for (let i = 0; i < T.inputs.length; i++) {
@@ -913,6 +948,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
       for (const e of commands.take(tick, c.t)) { if (inputIds.has(e.id)) { c.inputs.set(e.id, e.value); if (!continuous) inputLog.push({ ...e, step: tick, t: c.t }); } else inputRefused++; }   // `tick` counts every effective step (also the ones cut by a clock or an event); `k` only the grid: two edges in one `k` must stay two steps
     }
     evalSignals();
+    if (grid) for (const i of gridSamples.keys()) gridSamples.set(i, sigs[i][0]);
     for (let i = 0; i < taps.length; i++) taps[i](c.t, sigs);   // the instruments look at every step, before any decimation; they only read
     if (onChunk && (tick & 255) === 0 && now() - lastChunk >= chunkMs) flushChunk(false);
     if (grid && k % dec === 0) {
@@ -1020,15 +1056,13 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
       }
     }
     if (mechAcc) accumulateMech(dt / baseDt);
-    // On a cut, there is no mechanical update yet. On a grid boundary,
-    // accumulate below after the mechanical sensor update as before.
-    if (T && !predictive && !closesGrid) accumulateTherm(dt / baseDt);
+    if (T && !predictive && eventSignals.size) accumulateTherm(dt / baseDt, true);
     grid = closesGrid;
     if (!grid) continue;
     k++;
     if (M && k % mechDec === 0) {
       fillMech(true);
-      if (mechAcc) { mechAcc.fill(0); mechWeight = 0; mechHadCut = false; }
+      if (mechAcc) mechAcc.fill(0);
       st.m.step(xm, um, null, ym);
       readSensors(M.sensors, ym);
       if (predictive) for (const s of M.sensors) trajectories.get(s.sig).update(sigs[s.sig][0], k * baseDt);
@@ -1036,7 +1070,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
       for (let m = 0; m < motors.length; m++) { motors[m].teSum = 0; sigs[motors[m].m.wmSig][0] = ym[M.motors[m].wOut]; }
       teCount = 0;
     } else if (!M && k % mechDec === 0) { teCount = 0; }
-    if (T && !predictive) accumulateTherm(dt / baseDt);
+    if (T && !predictive) accumulateTherm(1, false);
     if (k % thDec === 0) {
       for (let g = 0; g < igbts.length; g++) { igbts[g].P = igbts[g].e / dtt; igbts[g].e = 0; sigs[igbts[g].q.plossSig][0] = igbts[g].P; }
       if (T) {
