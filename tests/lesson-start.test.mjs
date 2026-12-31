@@ -1,7 +1,7 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { connectLesson, flowFromLesson, joinLessonGroup, lessonFigures, lessonFlow, LESSON_MESSAGES, lessonRun, lessonRunOf, LESSON_START, readLessonStart, validLessonStart } from '../assets/js/lesson-start.js';
+import { connectLesson, createLessonAsk, flowFromLesson, joinLessonGroup, lessonFigures, lessonFlow, LESSON_MESSAGES, lessonRun, lessonRunOf, LESSON_START, readLessonStart, validLessonStart } from '../assets/js/lesson-start.js';
 import { summarizeSignals } from '../assets/js/fastsim/workspace-summary.js';
 import { createLiveBuffer, liveSignals } from '../assets/js/fastsim/live-buffer.js';
 
@@ -64,6 +64,13 @@ test('the parts of one simulation talk in their group: run, edit and Back to the
   // A part opened later asks; the answer goes to the group like any state, with the part it is for.
   a.send({ type: 'ask', id: 'x1' });
   assert.deepEqual(got.b.at(-1), { type: 'ask', id: 'x1', at: clock });
+  // Nothing to send: said, and it leaves the order of the others as it was.
+  const before = clock;
+  clock += 5; b.send({ type: 'same', to: 'x1' });
+  assert.deepEqual([got.a.at(-1).type, got.a.at(-1).to], ['same', 'x1']);
+  const heard = got.a.length;
+  channels[0].onmessage({ data: { type: 'state', state: {}, to: 'x1', at: before } });
+  assert.equal(got.a.length, heard + 1, 'the state of another part, sent before that, still counts');
   b.close(); a.send({ type: 'restore' });
   assert.equal(got.b.length, 3);
 });
@@ -113,7 +120,8 @@ test('the lesson gives the start, the teacher saves one, and Back to the start g
   const { host, lesson, editor, posted, deliver } = frame();
   const opened = [];
   let screen = { app: 'fast-sim', model: 'evlm 1\nmodel a', figures: null };
-  const connection = connectLesson({ host, apply: state => opened.push(state), capture: () => screen });
+  let told = null;
+  const connection = connectLesson({ host, apply: (state, { others } = {}) => { opened.push(state); told = others; }, capture: () => screen });
   connection.ready({ parts: ['circuit', 'figure', 'Bad part'] });
   assert.deepEqual(posted[0], { message: { type: LESSON_MESSAGES.ready, parts: ['circuit', 'figure'] }, origin: '*' }, 'the parts that the application offers, as words');
   assert.equal(connection.restore(), false, 'no start yet');
@@ -130,6 +138,11 @@ test('the lesson gives the start, the teacher saves one, and Back to the start g
   assert.deepEqual(opened.at(-1), start);
   // The editor around the lesson gives the start from its own window.
   const fromEditor = { version: 1, model: 'evlm 1\nmodel c', figures: null };
+  deliver(lesson, { type: LESSON_MESSAGES.start, state: start });
+  assert.equal(told, undefined, 'a lesson that does not say it');
+  for (const odd of [true, -1, 1.5, '2']) { deliver(lesson, { type: LESSON_MESSAGES.start, state: start, others: odd }); assert.equal(told, undefined); }
+  deliver(lesson, { type: LESSON_MESSAGES.start, state: start, others: 2 });
+  assert.equal(told, 2, 'two parts are open');
   deliver(editor, { type: LESSON_MESSAGES.start, state: fromEditor });
   assert.deepEqual(opened.at(-1), fromEditor);
   deliver(lesson, { type: LESSON_MESSAGES.start, state: start });
@@ -218,4 +231,82 @@ test('a live run that was stopped: the workspace counts the samples of each sign
   const long = createLiveBuffer({hardLimit: 10});
   long.append(t, {u: Float64Array.from(t)});
   assert.equal(rows(long)[0].at(-1), 39); assert.equal(rows(long)[0][1], long.length);
+});
+
+/** A part that asks: what it sent, and whether the page is marked for the picture. */
+function asker(options = {}) {
+  const part = { sent: [], marked: false, answered: [] };
+  part.ask = createLessonAsk({ send: message => part.sent.push(message), mark: waiting => { part.marked = waiting; }, ...options });
+  part.start = others => { part.ask.start(others); part.to = part.sent.find(({ type }) => type === 'ask')?.id; };
+  part.gets = message => part.ask.takes({ to: part.to, ...message });
+  return part;
+}
+
+test('a part opened later waits for all the parts that the lesson counted, and not for the first one that has nothing to send', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const part = asker();
+    part.start(3);
+    assert.deepEqual([part.sent.map(({ type }) => type), part.marked], [['ask'], true]);
+    // One has nothing, and says it twice; another one is busy. The state comes long after them.
+    assert.equal(part.gets({ type: 'same', from: 'a' }), false);
+    part.gets({ type: 'same', from: 'a' });
+    part.gets({ type: 'same', from: 'b' });
+    part.ask.takes({ type: 'same', from: 'c', to: 'other' });
+    mock.timers.tick(5000);
+    assert.equal(part.marked, true);
+    assert.equal(part.gets({ type: 'state', state: {} }), true);
+    assert.equal(part.marked, false);
+    assert.equal(part.gets({ type: 'state', state: {} }), false, 'only once');
+    // Nobody has anything new.
+    const none = asker();
+    none.start(2);
+    none.gets({ type: 'same', from: 'a' });
+    assert.equal(none.marked, true);
+    none.gets({ type: 'same', from: 'b' });
+    assert.equal(none.marked, false);
+    assert.equal(none.gets({ type: 'state', state: {} }), true, 'one that was busy still sends what it has');
+    // One was closed: the wait has an end.
+    const gone = asker({ wait: 4000 });
+    gone.start(2);
+    gone.gets({ type: 'same', from: 'a' });
+    mock.timers.tick(3999);
+    assert.equal(gone.marked, true);
+    mock.timers.tick(1);
+    assert.deepEqual([gone.marked, gone.gets({ type: 'state', state: {} })], [false, false]);
+  } finally { mock.timers.reset(); }
+});
+
+test('the first part, Back to the start, and a part that is asked before it knows', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const first = asker(), told = [];
+    first.start(0);
+    assert.equal(first.marked, false, 'nobody to wait for');
+    first.ask.answer(false, () => told.push('first'));
+    assert.deepEqual(told, ['first']);
+    // The second one still does not know: it answers the third one only then, or at once when something was done in it.
+    const second = asker();
+    second.start(1);
+    second.ask.answer(false, () => told.push('second'));
+    assert.deepEqual(told, ['first']);
+    second.ask.answer(true, () => told.push('changed'));
+    assert.deepEqual(told, ['first', 'changed']);
+    second.gets({ type: 'same', from: 'first' });
+    assert.deepEqual(told, ['first', 'changed', 'second']);
+    // Back to the start: no other question, and a late answer does not count.
+    const back = asker();
+    back.start(1);
+    back.start();
+    assert.deepEqual([back.marked, back.sent.length, back.gets({ type: 'state', state: {} })], [false, 1, false]);
+    // A lesson that does not count the parts marks nothing, and takes the answer as before.
+    const old = asker();
+    old.start(undefined);
+    assert.equal(old.marked, false);
+    assert.equal(old.gets({ type: 'state', state: {} }), true);
+    // Each part has its own name.
+    first.ask.same('x'); second.ask.same('x');
+    const [one, two] = [first, second].map(({ sent }) => sent.at(-1));
+    assert.deepEqual([one.type, one.to, one.from === two.from], ['same', 'x', false]);
+  } finally { mock.timers.reset(); }
 });

@@ -49,3 +49,30 @@ test('simulation figure formats its visible time range and leaves coordinates un
   assert.equal(restyles, beforeReact + 1, 'relayout emitted by resize does not start another Plotly update');
   assert.equal(errors.length, 0);
 });
+
+test('the first drawing of a figure is announced until it ends, also when it fails; the next ones are not', async () => {
+  const pause = () => new Promise(resolve => setTimeout(resolve, 5));
+  const steps = [], errors = []; let release = null, broken = false;
+  const P = {
+    react: (target, data, layout) => new Promise((resolve, reject) => { release = () => { if (broken) reject(Error('react')); else { target.data = data; target.layout = layout; target._fullLayout = {xaxis: {range: [0, 1]}}; resolve(); } }; }),
+    async restyle() {}, async relayout() {}, Icons: {camera: {}}, Plots: {resize: async () => {}}
+  };
+  const ctx = {theme: () => ({dark:false,ink:'#000000',paper:'#ffffff',line:'#cccccc',muted:'#777777',blue:'#0000ff'}), lang: () => 'en', tr: key => key, num: String, announce: () => {}, getPlotly: async () => P, tipMode: () => true, onError: error => errors.push(error.message), onPreparing: step => steps.push(step)};
+  const {spec} = tranWaveformSpec({nodes: ['n'], time: [0, .001, .002], nodeVoltages: {n: [0, 1, 0]}});
+  const make = () => createFigureView(ctx, 1, spec, {isConnected:true, getClientRects: () => [{}], ownerDocument: {defaultView: {}}, querySelectorAll: () => [], on: () => {}});
+  // The engine is there, and the drawing takes its time.
+  const view = make(), other = make();
+  const drawing = view.draw();
+  await pause();
+  assert.deepEqual(steps, [1]);
+  const first = release, second = other.draw();
+  await pause();
+  assert.deepEqual(steps, [1, 1]);
+  first(); await drawing;
+  assert.deepEqual(steps, [1, 1, -1], 'the other one is still there');
+  broken = true; release(); await second;
+  assert.deepEqual([steps, errors], [[1, 1, -1, -1], ['react']]);
+  broken = false;
+  const again = view.draw(); await pause(); release(); await again;
+  assert.equal(steps.length, 4, 'a run in progress draws without holding anything');
+});

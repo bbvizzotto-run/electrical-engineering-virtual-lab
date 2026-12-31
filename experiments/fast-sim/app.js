@@ -150,7 +150,7 @@ import {attachInheritTs} from './inherit-ts-panel.js';
 import {estimateInheritedTs} from '../../assets/js/fastsim/inherit-ts-estimate.js';
 import {parseRecord, serializeRecord, reduceRecord, inviteKind, parseTourLocation} from '../../assets/js/ui/guided-tour-core.js?v=1.1.138';
 import {createMirrorPresenter} from '../../assets/js/presenter/mirror-presenter.js?v=1.1.107';
-import {connectLesson, flowFromLesson, joinLessonGroup, lessonFigures, lessonFlow, lessonRun, lessonRunOf, readLessonStart} from '../../assets/js/lesson-start.js?v=1.1.183';
+import {connectLesson, createLessonAsk, flowFromLesson, joinLessonGroup, lessonFigures, lessonFlow, lessonRun, lessonRunOf, readLessonStart} from '../../assets/js/lesson-start.js?v=1.1.184';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 // In a slide of EEVL Lecture (?lesson=1): the lean view, which the lesson starts from the model and the figures it keeps (lesson-start.js).
@@ -3332,9 +3332,10 @@ let lesson = null, lessonGroup = null, lessonModel = null, lessonQuiet = false, 
 // lessonRev counts what replaced the part's model or results from outside (a start, Back to the start, what another part sent); a run
 // shares its result only when none came between its start and its end, and only with the model that it ran.
 let lessonRev = 0, lessonRunRev = -1, lessonRunModel = null, lessonEditPending = false;
-// lessonChanged: this part shows something else than the start (a run, an edit, what another part sent). lessonAsk: the id of the
-// question of this part, opened after the others, until one of them answers.
-let lessonChanged = false, lessonAsk = '', lessonAsked = false;
+// lessonChanged: this part shows something else than the start (a run, an edit, what another part sent). lessonAsk: the question of
+// this part, when it opens after the others.
+let lessonChanged = false;
+const lessonAsk = createLessonAsk({send: (message) => lessonGroup.send(message)});
 function setupLessonStart() {
   const root = document.documentElement;
   root.dataset.lessonStart = '';
@@ -3348,11 +3349,11 @@ function setupLessonStart() {
     wsPanel.rows = () => [...lessonRows];
   }
   lesson = connectLesson({
-    apply(state) {
+    apply(state, {others} = {}) {
       applyLessonState(state);
       lessonChanged = false;
       // The first start: a part that opens after the others (on a later slide) asks them what they show now.
-      if (lessonGroup && !lessonAsk && !lessonAsked) { lessonAsked = true; lessonAsk = Math.random().toString(36).slice(2); lessonGroup.send({type: 'ask', id: lessonAsk}); setTimeout(() => { lessonAsk = ''; }, 3000); }
+      if (lessonGroup) lessonAsk.start(others);
     },
     capture() {
       const text = modelEvlmText();
@@ -3392,9 +3393,7 @@ function setupLessonStart() {
       if (message.type === 'restore') { clearTimeout(lessonModelTimer); lessonEditPending = false; if (running()) stopSimulation(); lesson.restore(); return; }
       // The answer to a question of a part opened later: only that part takes it, once, if nothing changed in it meanwhile.
       if (message.to !== undefined) {
-        if (message.to !== lessonAsk) return;
-        lessonAsk = '';
-        if (lessonChanged) return;
+        if (!lessonAsk.takes(message) || lessonChanged) return;
       }
       // A result or a model of another part does not cover an edit being typed here: the edit goes first.
       if (lessonEditPending && flushLessonEdit()) return;
@@ -3408,14 +3407,13 @@ function setupLessonStart() {
   lesson.ready({parts: LESSON_PARTS});
 }
 /** A part opened later asks what the others show: one that shows something else than the start answers (soon, so that the parts
- *  that took the same state do not all answer at once; the first answer goes). */
+ *  that took the same state do not all answer at once; the first answer goes). One with nothing to send says so. */
 function answerLessonAsk(id) {
-  if (!lessonChanged || !lesson?.start || typeof id !== 'string' || !id) return;
-  setTimeout(() => {
-    if (running() || lessonEditPending) return;
-    const state = lesson.capture();
-    if (state) lessonGroup.send({type: 'state', state, to: id});
-  }, Math.random() * 200);
+  if (!lesson?.start || typeof id !== 'string' || !id) return;
+  lessonAsk.answer(lessonChanged, () => setTimeout(() => {
+    const state = lessonChanged && !running() && !lessonEditPending ? lesson.capture() : null;
+    if (state) lessonGroup.send({type: 'state', state, to: id}); else lessonAsk.same(id);
+  }, Math.random() * 200));
 }
 let lessonBarTimer = 0;
 /** Shows ▶, ■ and ↺ for a while. */

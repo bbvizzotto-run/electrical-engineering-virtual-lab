@@ -4,6 +4,7 @@ import { cropLectureImage } from './crop.js';
 import { serializeLecture } from './document.js';
 import { lectureAppElement } from './embedded-app.js';
 import { hasLectureNarration, lectureNarrationSource } from './narration.js';
+import { lecturePictures } from './pictures.js';
 import { lecturePlayer } from './player.js';
 import { isLectureQuestion, lectureAsksCode } from './question.js';
 import { lectureQuestionsSource } from './question-view.js';
@@ -207,7 +208,10 @@ export function buildLecturePage(document, { views = '', equations = [], package
   // A part of a simulation and an application open in their elements in the same way.
   const mount = sims ? `element => (element.hasAttribute('data-sim') ? ${lectureSimulationSource(site)} : ${apps ? lectureAppSource(site) : '() => {}'})(element)` : apps ? lectureAppSource(site) : 'null';
   const questions = asks && lectureQuestionsSource(!!engine, lectureAsksCode(document));
-  const player = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${mount}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()}${asks ? `, ${scorm ? `(document, lang, options) => (${questions})(document, lang, { ...options, storage: session.storage })` : questions}` : speaks ? ', null' : ''}${speaks ? `, ${lectureNarrationSource()}` : ''});`;
+  // What only some lessons have. The last ones that are missing are left out.
+  const extras = [asks && (scorm ? `(document, lang, options) => (${questions})(document, lang, { ...options, storage: session.storage })` : questions), speaks && lectureNarrationSource(), (sims || apps) && `${lecturePictures}`];
+  while (extras.length && !extras.at(-1)) extras.pop();
+  const player = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${mount}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()}${extras.map(source => `, ${source || 'null'}`).join('')});`;
   const script = scorm ? `{ const session = (${lectureScorm})(window);\n${player} }` : player;
   if (/<\/script|<!-{2}/i.test(script)) throw new Error('O motor contém um delimitador de HTML.');
   const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", `img-src 'self' data:${outside ? ` ${site}logoEEVL.svg` : ''}`, ...(outside ? [`frame-src ${site}`] : []), ...(engine ? ['worker-src blob:'] : []), ...(speaks ? ['media-src blob: data:'] : []),

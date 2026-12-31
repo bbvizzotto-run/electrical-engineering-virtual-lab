@@ -1,6 +1,7 @@
 import { EEVL_SITE, isLectureApp, LECTURE_COMPACT_APPS, mountLectureApp } from '../../assets/js/lecture/app.js';
 import { cropLectureImage } from '../../assets/js/lecture/crop.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
+import { lecturePictures } from '../../assets/js/lecture/pictures.js';
 import { lecturePlayer } from '../../assets/js/lecture/player.js';
 import { lectureAnswers } from '../../assets/js/lecture/question-answers.js';
 import { createLectureQuestions } from '../../assets/js/lecture/question-view.js';
@@ -51,7 +52,7 @@ function startPlayer(page, index, focus, kept = new Set(), apps = true) {
   };
   const player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, open, paintLectureTable, lectureReading, null,
     // What the teacher answers here is only a test: it is not kept.
-    (owner, lang) => createLectureQuestions(owner, lectureAnswers, lang, { keep: false, scripts: lectureScripts }));
+    (owner, lang) => createLectureQuestions(owner, lectureAnswers, lang, { keep: false, scripts: lectureScripts }), null, lecturePictures);
   // The browser names the file of a print after the page at the top, that is the editor, and not after the lesson in the frame.
   const own = document.title, view = page.defaultView;
   view.addEventListener('beforeprint', () => { document.title = page.title; });
