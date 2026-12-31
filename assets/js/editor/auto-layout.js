@@ -605,6 +605,7 @@ export function clusterLabelPins(pins, positionOf, maxSpan) {
 
 const SMALL_NETLIST = 32;   // components: up to here every profile is tried; beyond, only the widest one (it is also the one that wins on the big examples)
 const GOOD_BENDS = 4;       // a drawing without defects, crossings, U-turns or lost names and with no more bends than this ends the search
+const TEXT_REPAIR_EVALS = 40; // candidates evaluated by the whole late-label pass of one call
 const ROUTING_BUDGET = 4e6; // cells expanded by one call (the examples need up to 1.2e6): beyond it each branch gets SHORT_SEARCH and no more profiles are tried
 const FULL_SEARCH = 20000, SHORT_SEARCH = 2000;
 const FINALISTS = {small: 8, big: 2};   // candidates that get the local repair
@@ -884,6 +885,42 @@ function* stubVariants(st,registry,{w,helpers,bodyOf,grid}) {
 function stubReport(s,registry,bodyOf) {
   const r=analyzeWires(s,registry,{bodyOf}),b=branchReport(s,registry);
   return {r,b,key:[r.pinsOnWire.length,r.bodyOverlaps.length,r.throughBody.length,r.overlaps.length,b.touches.length,b.overlaps.length,b.strayDots.length,r.crossingsNearPin.length,r.crossings.length,r.uTurns.length,r.bends,r.length]};
+}
+/**
+ * The generated one-wire labels that sit on the text of ANOTHER component are moved or turned (docs/VISUAL-EDITOR.md, "Colocação tardia de rótulos").
+ * One budget for the whole pass (`TEXT_REPAIR_EVALS` candidates over every target, round and variant), and one IMMUTABLE baseline: a candidate must keep
+ * the defect counts and stay within `bends +2` / `length +8 grid` of the drawing that entered the pass, so the cost cannot accumulate target after target.
+ * A pair {label, text} is identified by ids: a step is accepted only if its pairs are a STRICT subset of the pairs before it (nothing new collides).
+ * @returns {{state, before:number, after:number, moved:number, evals:number, exhausted:boolean}}
+ */
+export function repairLabelsOnText(state0,registry,{helpers,bodyOf,textItems,grid,valid=()=>true,partition,budget=TEXT_REPAIR_EVALS}) {
+  const pairsOf=s=>new Set(labelsOnText(s,textZones(s,registry,{bodyOf,textItems,grid}),helpers,bodyOf).map(h=>h.label+'>'+h.text));
+  const original=partition(state0), baseKey=stubReport(state0,registry,bodyOf).key;
+  let st=state0, pairs=pairsOf(st); const start=pairs.size;
+  let moved=0, evals=0, exhausted=false;
+  for(let round=0;round<3&&pairs.size>0&&!exhausted;round++){
+    const targets=[...new Set([...pairs].map(p=>p.split('>')[0]))];
+    let progressed=false;
+    for(const id of targets){
+      const w=st.wires.find(x=>[x.from,x.to].some(e=>e.componentId===id)); if(!w) continue;
+      let best=null;
+      for(const cand of stubVariants(st,registry,{w,helpers,bodyOf,grid})){
+        if(evals>=budget){exhausted=true;break;}
+        evals++;
+        const cp=pairsOf(cand);
+        if(cp.size>=pairs.size||![...cp].every(p=>pairs.has(p))) continue;   // strictly fewer, and none that was not there
+        const k=stubReport(cand,registry,bodyOf).key;
+        if(k.slice(0,10).some((v,j)=>v>baseKey[j])||k[10]>baseKey[10]+2||k[11]>baseKey[11]+8*grid) continue;
+        if(best&&(cp.size>best.n||(cp.size===best.n&&(k[10]*1000+k[11])>=best.cost))) continue;
+        if(!valid(cand)||partition(cand)!==original) continue;
+        best={cand,n:cp.size,cost:k[10]*1000+k[11],pairs:cp};
+      }
+      if(best){st=best.cand;pairs=best.pairs;moved++;progressed=true;}
+      if(exhausted) break;
+    }
+    if(!progressed) break;
+  }
+  return {state:st,before:start,after:pairs.size,moved,evals,exhausted};
 }
 function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid,maxLeaves=16}) {
   let st=state,moved=0;
@@ -1203,31 +1240,10 @@ function searchLayout(args) {
     const only=new Set(winner.document.wires.map(w=>w.id));
     const valid=candidate=>{try{assertDomainGeometry(candidate,registry,only);return true;}catch{return false;}};
     const partition=s=>computeNets(s,registry).map(n=>n.ports.map(p=>p.componentId+'.'+p.portId).sort().join('|')).sort().join(';');
-    const original=partition(winner.document);
-    const hitsOf=s=>labelsOnText(s,textZones(s,registry,{bodyOf,textItems,grid:G}),helpers,bodyOf), count=s=>hitsOf(s).length;
-    let st=winner.document, now=count(st), start=now, moved=0;
-    const allow={bends:2,length:8*G};
-    for(let round=0;round<3&&now>0;round++){
-      const targets=[...new Set(hitsOf(st).map(h=>h.label))];
-      let progressed=false;
-      for(const id of targets){
-        const w=st.wires.find(x=>[x.from,x.to].some(e=>e.componentId===id)); if(!w) continue;
-        const base=stubReport(st,registry,bodyOf).key;
-        let best=null;
-        for(const cand of stubVariants(st,registry,{w,helpers,bodyOf,grid:G})){
-          const n=count(cand); if(n>=now) continue;
-          const k=stubReport(cand,registry,bodyOf).key;
-          if(k.slice(0,10).some((v,j)=>v>base[j])||k[10]>base[10]+allow.bends||k[11]>base[11]+allow.length) continue;
-          if(best&&(n>best.n||(n===best.n&&(k[10]*1000+k[11])>=best.cost))) continue;
-          if(!valid(cand)||partition(cand)!==original) continue;
-          best={cand,n,cost:k[10]*1000+k[11]};
-        }
-        if(best){st=best.cand;now=best.n;moved++;progressed=true;}
-      }
-      if(!progressed) break;
-    }
-    if(!moved) { winner.stats.lateText={before:start,after:start,moved:0}; return winner; }
-    const stats={...winner.stats,lateText:{before:start,after:now,moved}};
+    const repaired=repairLabelsOnText(winner.document,registry,{helpers,bodyOf,textItems,grid:G,valid,partition});
+    const {state:st,before:start,after:now,moved}=repaired;
+    if(!moved) { winner.stats.lateText={before:start,after:start,moved:0,evals:repaired.evals,exhausted:repaired.exhausted}; return winner; }
+    const stats={...winner.stats,lateText:{before:start,after:now,moved,evals:repaired.evals,exhausted:repaired.exhausted}};
     measureLayout(fromJSON(st,registry).state,registry,bodyOf,G,stats,winner.warnings,stats.shaftsOpen,true);
     return {...winner,document:st,stats};
   }
