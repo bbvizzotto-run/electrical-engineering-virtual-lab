@@ -131,11 +131,14 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     }
     return plotly;
   }
+  let preparing = 0;
   const ctx = {
     tr, theme, lang, num, announce, getPlotly, tipMode: () => tipMode, cursorMode: () => cursorMode, defaults: DEFAULT_THEME,
     onCursors: (f) => { if (f.id === active) { renderNote(); refreshTools(); } postCursors(f.id); },
     onError: (e, kind) => { state.errors.push(String(e)); if (kind === 'load') note.textContent = tr('loadFailed'); else if (kind === 'render') note.textContent = tr('renderFailed', { message: e.message || e }); },
     onDrawn: () => { state.renders += 1; refreshTools(); },
+    // Enquanto o primeiro desenho de alguma figura não termina, o retrato para o PDF de uma aula espera (lesson-picture.js).
+    onPreparing: (step) => { preparing += step; if (preparing > 0) note.dataset.picture = 'wait'; else delete note.dataset.picture; },
     onExport: (i) => state.exports.push(i),
   };
 

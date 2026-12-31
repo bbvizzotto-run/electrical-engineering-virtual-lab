@@ -242,15 +242,26 @@ export async function pictureOf(source = window) {
   return { svg, width, height };
 }
 
-/** Waits until the page stops changing, for at most `limit` ms: a run in progress does not stop. A frame out of sight draws nothing, so no wait depends on it. */
-export function settled(source = window, { quiet = 250, limit = 2000 } = {}) {
+/**
+ * Waits until the page stops changing, for at most `limit` ms: a run in progress does not stop. A frame out of sight draws nothing, so no wait depends on it.
+ * A page that is still loading what it will show, and changes nothing meanwhile, says so in an element with data-picture="wait": the `limit` only counts
+ * after that, and that takes at most `patience` ms.
+ */
+export function settled(source = window, { quiet = 250, limit = 2000, patience = 15000 } = {}) {
   const { document } = source;
   return new Promise(resolve => {
-    let timer = 0;
+    const began = Date.now();
+    let timer = 0, last = 0, free = began;
+    const waits = () => Date.now() - began < patience && !!document.querySelector('[data-picture="wait"]');
     const done = () => { watch.disconnect(); clearTimeout(timer); clearTimeout(last); resolve(); };
-    const again = () => { clearTimeout(timer); timer = setTimeout(done, quiet); };
+    const again = () => { clearTimeout(timer); timer = setTimeout(() => { if (waits()) again(); else done(); }, quiet); };
     const watch = new source.MutationObserver(again);
-    const last = setTimeout(done, limit);
+    const end = () => {
+      if (waits()) free = Date.now();
+      const left = free + limit - Date.now();
+      if (left <= 0) done(); else last = setTimeout(end, Math.min(left, quiet));
+    };
+    last = setTimeout(end, Math.min(limit, quiet));
     watch.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
     again();
   });

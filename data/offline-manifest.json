@@ -5178,6 +5178,7 @@
         "assets/js/lecture/objects.js",
         "assets/js/lecture/page.js",
         "assets/js/lecture/paste-html.js",
+        "assets/js/lecture/pictures.js",
         "assets/js/lecture/placement.js",
         "assets/js/lecture/player.js",
         "assets/js/lecture/question-algorithm.js",

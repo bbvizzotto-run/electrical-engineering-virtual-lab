@@ -310,7 +310,7 @@ test('Lecture simulações: o desenho copiado leva a sua simulação; sem ela, �
 
 /** A page that only has what the function that opens a part uses: elements, events, a window that receives messages. */
 function fakePage(state) {
-  const heard = [], created = [], timers = [], intervals = [];
+  const heard = [], created = [], timers = [], intervals = [], parts = [];
   const window = {
     addEventListener(type, listener) { if (type === 'message') heard.push(listener); },
     removeEventListener(type, listener) { if (type === 'message' && heard.includes(listener)) heard.splice(heard.indexOf(listener), 1); },
@@ -332,6 +332,7 @@ function fakePage(state) {
   const document = {
     defaultView: window,
     getElementById: id => (id === 'simulacao-1' ? base : null),
+    querySelectorAll: selector => { assert.equal(selector, '[data-sim]'); return parts; },
     createElement(tag) {
       const element = new Element(tag);
       if (tag === 'iframe') element.contentWindow = { posted: [], postMessage(message, origin) { this.posted.push({ message, origin }); } };
@@ -344,6 +345,7 @@ function fakePage(state) {
     element.ownerDocument = document;
     element.dataset = attrs;
     element.link = Object.assign(new Element('a'), { textContent: 'EEVL FastSim' });
+    parts.push(element);
     return element;
   };
   const say = (source, data) => { for (const listener of heard) listener({ source, data }); };
@@ -386,7 +388,7 @@ test('Lecture simulações: as partes abrem uma depois da outra, no mesmo grupo,
   page.say(first.contentWindow, { type: 'eevl-lesson-ready' });
   assert.equal(circuit.dataset.appState, 'open');
   // The message was made in the context of the page: compared as data.
-  assert.deepEqual(JSON.parse(JSON.stringify(first.contentWindow.posted)), [{ message: { type: 'eevl-lesson-start', state }, origin: 'https://example.org' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(first.contentWindow.posted)), [{ message: { type: 'eevl-lesson-start', state, others: 0 }, origin: 'https://example.org' }]);
   await flush();
   assert.equal(page.of('img').length, 2, 'the next part opens');
   page.of('img')[1].fire('load');
@@ -394,6 +396,7 @@ test('Lecture simulações: as partes abrem uma depois da outra, no mesmo grupo,
   const asked = new URL(second.src).searchParams;
   assert.deepEqual([asked.get('part'), asked.get('figure'), asked.get('group')], ['figure', '2', query.get('group')], 'same group as the circuit');
   page.say(second.contentWindow, { type: 'eevl-lesson-ready' });
+  assert.equal(second.contentWindow.posted[0].message.others, 1, 'the circuit is open: this one waits for what it says');
   await flush();
   page.of('img')[2].fire('load');
   const third = page.of('iframe')[2];
@@ -527,7 +530,7 @@ test('Lecture simulações: uma parte do EEVL Scripts abre o Scripts do site, co
   assert.equal(first.src.split('?')[0], `${site}experiments/scripts/`);
   assert.equal(new URL(first.src).searchParams.get('part'), 'code');
   page.say(first.contentWindow, { type: 'eevl-lesson-ready', parts: ['code', 'figure', 'workspace'] });
-  assert.deepEqual(JSON.parse(JSON.stringify(first.contentWindow.posted)), [{ message: { type: 'eevl-lesson-start', state }, origin: 'https://example.org' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(first.contentWindow.posted)), [{ message: { type: 'eevl-lesson-start', state, others: 0 }, origin: 'https://example.org' }]);
   await flush();
   page.of('img')[1].fire('load');
   const second = page.of('iframe')[1];
