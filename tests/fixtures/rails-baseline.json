@@ -27,7 +27,20 @@
     "rejected": [],
     "candidate": {
      "crossings": 0,
-     "bends": 3
+     "bends": 3,
+     "labels": {
+      "signal": 2,
+      "interface": 2
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1278
+     ],
+     "interface": null
     },
     "topology": null,
     "labels": {
@@ -73,7 +86,20 @@
     ],
     "candidate": {
      "crossings": 1,
-     "bends": 4
+     "bends": 4,
+     "labels": {
+      "signal": 2,
+      "interface": 4
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1842
+     ],
+     "interface": null
     },
     "topology": null,
     "labels": {
@@ -116,7 +142,20 @@
     "rejected": [],
     "candidate": {
      "crossings": 0,
-     "bends": 3
+     "bends": 3,
+     "labels": {
+      "signal": 2,
+      "interface": 2
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1286
+     ],
+     "interface": null
     },
     "topology": null,
     "labels": {
@@ -161,7 +200,20 @@
     ],
     "candidate": {
      "crossings": 0,
-     "bends": 3
+     "bends": 3,
+     "labels": {
+      "signal": 2,
+      "interface": 4
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1470
+     ],
+     "interface": null
     },
     "topology": null,
     "labels": {
@@ -204,7 +256,20 @@
     "rejected": [],
     "candidate": {
      "crossings": 0,
-     "bends": 3
+     "bends": 3,
+     "labels": {
+      "signal": 2,
+      "interface": 2
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1278
+     ],
+     "interface": null
     },
     "topology": null,
     "labels": {
@@ -247,7 +312,20 @@
     "rejected": [],
     "candidate": {
      "crossings": 0,
-     "bends": 4
+     "bends": 4,
+     "labels": {
+      "interface": 6,
+      "signal": 4
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      2242
+     ],
+     "interface": null
     },
     "topology": null,
     "labels": {
@@ -296,7 +374,20 @@
     ],
     "candidate": {
      "crossings": 1,
-     "bends": 14
+     "bends": 14,
+     "labels": {
+      "interface": 12,
+      "signal": 7
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      4660
+     ],
+     "interface": null
     },
     "topology": {
      "groups": 1,
@@ -346,7 +437,21 @@
     ],
     "candidate": {
      "crossings": 17,
-     "bends": 54
+     "bends": 54,
+     "labels": {
+      "power": 3,
+      "interface": 24,
+      "signal": 13
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      17570
+     ],
+     "interface": null
     },
     "topology": null,
     "labels": {
@@ -389,7 +494,20 @@
     "rejected": [],
     "candidate": {
      "crossings": 0,
-     "bends": 3
+     "bends": 3,
+     "labels": {
+      "interface": 13,
+      "signal": 2
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      2090
+     ],
+     "interface": null
     },
     "topology": null,
     "labels": {
@@ -491,7 +609,32 @@
     ],
     "candidate": {
      "crossings": 3,
-     "bends": 46
+     "bends": 46,
+     "labels": {
+      "power": 4,
+      "thermal": 8,
+      "signal": 16,
+      "interface": 24
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      10762
+     ],
+     "interface": {
+      "selected": false,
+      "crossings": 5,
+      "bends": 58,
+      "labels": {
+       "power": 2,
+       "thermal": 8,
+       "signal": 17,
+       "interface": 24
+      }
+     }
     },
     "topology": {
      "groups": 1,
@@ -595,7 +738,20 @@
     ],
     "candidate": {
      "crossings": 2,
-     "bends": 11
+     "bends": 11,
+     "labels": {
+      "interface": 8,
+      "signal": 5
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      3998
+     ],
+     "interface": null
     },
     "topology": {
      "groups": 1,
@@ -644,7 +800,20 @@
     ],
     "candidate": {
      "crossings": 0,
-     "bends": 3
+     "bends": 3,
+     "labels": {
+      "signal": 2,
+      "interface": 2
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1286
+     ],
+     "interface": null
     },
     "topology": null,
     "labels": {
@@ -728,7 +897,20 @@
     ],
     "candidate": {
      "crossings": 1,
-     "bends": 4
+     "bends": 4,
+     "labels": {
+      "interface": 4,
+      "signal": 3
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1910
+     ],
+     "interface": null
     },
     "topology": null,
     "labels": {

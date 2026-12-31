@@ -38,8 +38,9 @@ const orderText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
  * @returns {{nets:Object<string,{role:'supply'|'return'|'reference'|'unknown', polarity:'positive'|'negative'|null, evidence:string[], pins:string[], island:number, sources:string[]}>,
  *            islands:string[][], rails:string[], unknown:string[], canGroup:(a:string,b:string)=>boolean, canAlign:(a:string,b:string)=>boolean, refusals:string[]}}
  *   `nets` has no prototype (any identifier is a plain key, even `__proto__` or `toString`). `rails`: nets with a function; `unknown`: nets with no evidence or with
- *   conflicting evidence. `canGroup(a, b)`: true only for the same existing net (two nets are never merged by incidence, not even the two poles of a source or two
- *   references tied by an impedance). `canAlign(a, b)`: two different nets of the same island, both with a function. Both are false across islands and for unknown nets.
+ *   conflicting evidence. `canGroup(a, b)`: true only for the same EXISTING net, whatever its role (an `unknown` net is still itself: this is identity, not recognition
+ *   of a rail); two nets are never merged by incidence, not even the two poles of a source or two references tied by an impedance. `canAlign(a, b)`: two different nets
+ *   of the same island, both with a function (never `unknown`). Both are false across islands and for nets that do not exist.
  */
 export function analyzeRails(components, {references = [], galvanic = GALVANIC_PORTS, sources = DC_SOURCES} = {}) {
   const refs = new Set([...references].map(String)), refusals = [];

@@ -164,3 +164,13 @@ test('the roles declared by the positive fixtures (converters, 2L and NPC invert
   }
   assert.ok(n >= 25);
 });
+
+test('canGroup is identity of an existing net, not recognition of a rail: an unknown net groups with itself and aligns with nothing', () => {
+  const r = analyzeRails(FIX.buck(), refs);
+  assert.equal(r.nets.sw.role, 'unknown');
+  assert.equal(r.canGroup('sw', 'sw'), true);
+  assert.equal(r.canGroup('sw', 'in'), false);
+  assert.equal(r.canAlign('sw', 'in'), false);
+  assert.equal(r.canAlign('sw', 'sw'), false);
+  assert.equal(r.canGroup('nope', 'nope'), false);
+});
