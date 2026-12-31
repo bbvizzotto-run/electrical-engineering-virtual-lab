@@ -10,9 +10,10 @@
  * `reading` is lectureReading (reading.js), for the mode with the lesson as continuous text.
  * `questions` is lectureQuestionsSource, for the lesson that asks something: (document, lang, { id }) => { prepare, mount, button }.
  * `narrate` is lectureNarration (narration.js), for the lesson with narration.
+ * `askPictures` is lecturePictures (pictures.js), for the PDF of a lesson with applications: always there with `mountApp`.
  * snapshot() returns static content and must not start any computation.
  */
-export function lecturePlayer(document, views = {}, drawShape = null, cropImage = null, mountApp = null, drawTable = null, reading = null, paintCode = null, questions = null, narrate = null) {
+export function lecturePlayer(document, views = {}, drawShape = null, cropImage = null, mountApp = null, drawTable = null, reading = null, paintCode = null, questions = null, narrate = null, askPictures = null) {
   const WIDTH = 960;
   const HEIGHT = 540;
   const NARROW = 640;
@@ -852,36 +853,13 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       .map(element => ({ element, state: element.dataset.appState, status: element.querySelector(':scope > .app-status') }));
     for (const { element } of opened) mountApp(element);
     const found = new Map();
-    // Frames can divide a thread: while one opens or makes its picture, the others are silent. So the silence of each one counts from the last sign of any.
-    let heard = 0;
+    const queue = askPictures(window);
     const ask = async element => {
       const from = Date.now();
-      while (!given && element.dataset.appState === 'loading' && Date.now() - from < 60000) await patience(100);
+      while (!given && element.dataset.appState === 'loading' && !queue.over && Date.now() - from < 60000) { queue.opening(); await patience(100); }
       const frame = element.querySelector(':scope > .app-frame');
       if (given || element.dataset.appState !== 'open' || !frame) return;
-      heard = Date.now();
-      const id = `p${Math.random().toString(36).slice(2)}`;
-      let listen = null, timer = 0;
-      const answer = await new Promise(resolve => {
-        // One that can answer says so soon. Its picture can take longer.
-        let limit = 10000;
-        const wait = () => {
-          const left = heard + limit - Date.now();
-          if (left > 0) timer = window.setTimeout(wait, left); else resolve(null);
-        };
-        listen = ({ source, data }) => {
-          if (source !== frame.contentWindow || data?.type !== 'eevl-lesson-picture' || data.id !== id) return;
-          heard = Date.now();
-          if (data.svg === undefined) { limit = 30000; return; }
-          resolve(data);
-        };
-        window.addEventListener('message', listen);
-        void stopped.then(() => resolve(null));
-        wait();
-        frame.contentWindow.postMessage({ type: 'eevl-lesson-picture', id }, '*');
-      });
-      window.clearTimeout(timer);
-      window.removeEventListener('message', listen);
+      const answer = await queue.ask(frame, stopped);
       const { svg, width, height } = answer ?? {};
       if (given || typeof svg !== 'string' || !svg.startsWith('<svg') || svg.length > 16000000 || ![width, height].every(size => Number.isFinite(size) && size > 0 && size < 20000)) return;
       const image = make('img', 'app-picture');

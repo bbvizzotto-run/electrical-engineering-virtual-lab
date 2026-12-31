@@ -53,7 +53,7 @@ export function registerPlotlyLocales(P, locales) {
 }
 
 /**
- * Uma figura numa <div>. `ctx`: {tr, theme(), lang(), num(v), announce(t), getPlotly(), tipMode(), defaults, onError(e), onDrawn(view), onExport(info)}.
+ * Uma figura numa <div>. `ctx`: {tr, theme(), lang(), num(v), announce(t), getPlotly(), tipMode(), defaults, onError(e), onDrawn(view), onPreparing(+1 ou -1: começou ou terminou, também com erro, um primeiro desenho), onExport(info)}.
  * Campos públicos: id, spec, rev, div, pins, dirty, rendered, gridOverride, legendOverride, wanted (função: ainda vale desenhar?).
  */
 export function createFigureView(ctx, id, spec, div) {
@@ -145,6 +145,12 @@ export function createFigureView(ctx, id, spec, div) {
 
   v.draw = async () => {
     if (v.disposed || !v.wanted()) return;
+    // Só o primeiro desenho: os de uma simulação em curso não acabam.
+    const first = !v.rendered;
+    if (first && ctx.onPreparing) ctx.onPreparing(1);
+    try { await paint(); } finally { if (first && ctx.onPreparing) ctx.onPreparing(-1); }
+  };
+  const paint = async () => {
     if (hasAxes3d(v.spec)) { await draw3(); return; }
     if (v.mode === '3d') await leave3();
     let P;

@@ -64,6 +64,13 @@ test('the parts of one simulation talk in their group: run, edit and Back to the
   // A part opened later asks; the answer goes to the group like any state, with the part it is for.
   a.send({ type: 'ask', id: 'x1' });
   assert.deepEqual(got.b.at(-1), { type: 'ask', id: 'x1', at: clock });
+  // Nothing to send: said, and it leaves the order of the others as it was.
+  const before = clock;
+  clock += 5; b.send({ type: 'same', to: 'x1' });
+  assert.deepEqual([got.a.at(-1).type, got.a.at(-1).to], ['same', 'x1']);
+  const heard = got.a.length;
+  channels[0].onmessage({ data: { type: 'state', state: {}, to: 'x1', at: before } });
+  assert.equal(got.a.length, heard + 1, 'the state of another part, sent before that, still counts');
   b.close(); a.send({ type: 'restore' });
   assert.equal(got.b.length, 3);
 });
@@ -113,7 +120,8 @@ test('the lesson gives the start, the teacher saves one, and Back to the start g
   const { host, lesson, editor, posted, deliver } = frame();
   const opened = [];
   let screen = { app: 'fast-sim', model: 'evlm 1\nmodel a', figures: null };
-  const connection = connectLesson({ host, apply: state => opened.push(state), capture: () => screen });
+  let told = null;
+  const connection = connectLesson({ host, apply: (state, { others } = {}) => { opened.push(state); told = others; }, capture: () => screen });
   connection.ready({ parts: ['circuit', 'figure', 'Bad part'] });
   assert.deepEqual(posted[0], { message: { type: LESSON_MESSAGES.ready, parts: ['circuit', 'figure'] }, origin: '*' }, 'the parts that the application offers, as words');
   assert.equal(connection.restore(), false, 'no start yet');
@@ -130,6 +138,10 @@ test('the lesson gives the start, the teacher saves one, and Back to the start g
   assert.deepEqual(opened.at(-1), start);
   // The editor around the lesson gives the start from its own window.
   const fromEditor = { version: 1, model: 'evlm 1\nmodel c', figures: null };
+  deliver(lesson, { type: LESSON_MESSAGES.start, state: start });
+  assert.equal(told, false);
+  deliver(lesson, { type: LESSON_MESSAGES.start, state: start, others: true });
+  assert.equal(told, true, 'another part is open');
   deliver(editor, { type: LESSON_MESSAGES.start, state: fromEditor });
   assert.deepEqual(opened.at(-1), fromEditor);
   deliver(lesson, { type: LESSON_MESSAGES.start, state: start });

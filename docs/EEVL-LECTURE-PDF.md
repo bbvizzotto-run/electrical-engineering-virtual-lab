@@ -39,7 +39,8 @@ Cada simulador vira um **retrato** do que mostra naquele momento, com o que o al
 - **Sem internet**, os aplicativos do site saem só com o título e o endereço, e um aviso diz quais. Os que estão dentro do arquivo saem normalmente.
 - O retrato tem o tamanho do quadro no slide, nos dois modos. O que só aparece rolando o quadro não aparece no PDF.
 - Um campo de senha sai com pontos, como na tela.
-- Um aplicativo que abre com a página completa, sem o modo compacto, não sabe fazer o retrato: sai como o navegador o imprime.
+- Um aplicativo que abre com a página completa, sem o modo compacto, não sabe fazer o retrato: sai como o navegador o imprime, depois de uma espera de 10 s.
+- A preparação leva no máximo 2 minutos. O simulador que não respondeu até aí sai como o navegador o imprime, ou só com o título e o endereço, se ainda não tinha aberto.
 
 Esconder no PDF não protege o HTML: quem tem o arquivo da aula pode ler o que está nele.
 

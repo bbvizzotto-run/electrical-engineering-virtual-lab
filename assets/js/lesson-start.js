@@ -4,7 +4,7 @@
 // The lesson keeps where the simulation starts: the model and the figures already simulated, so that the slide opens with the graph
 // on the screen. The application and the lesson talk by messages, because the start is too large for the address:
 //   application -> lesson  {type: 'eevl-lesson-ready', parts}   it can take a start; the parts that it offers
-//   lesson -> application  {type: 'eevl-lesson-start', state}   where to start (and where Back to the start goes)
+//   lesson -> application  {type: 'eevl-lesson-start', state, others}   where to start (and where Back to the start goes); `others`: another part is open
 //   application -> lesson  {type: 'eevl-lesson-save', state}    the teacher saves what is on the screen as the start of the slide
 // What is changed in the slide during the class stays in the application: only the teacher's save reaches the lesson.
 // Used by EEVL FastSim and EEVL Scripts. See docs/LESSON-START.md.
@@ -84,7 +84,7 @@ export function validLessonStart(state) {
 }
 
 /**
- * Talks to the lesson around the frame. `apply(state)` opens a start; `capture()` gives what is on the screen as a start. Messages are
+ * Talks to the lesson around the frame. `apply(state, {others})` opens a start (`others`: another part of the simulation is open in the lesson); `capture()` gives what is on the screen as a start. Messages are
  * taken only from the window that holds this frame, or from a window around that one: the editor of a lesson presents it in a frame
  * of its own page and gives the start from its own window (a message comes from the page whose code sends it). A window around the
  * frame can already send it to another address, so its start gives it nothing new. -> {start (last start received), ready(), restore(), save()}
@@ -98,7 +98,7 @@ export function connectLesson({host = globalThis, apply, capture}) {
     const state = validLessonStart(event.data.state);
     if (!state) return;
     start = state;
-    apply(state);
+    apply(state, {others: event.data.others === true});
   });
   // The lesson may be a file of the computer or a page of Moodle: its origin is not known here, and what goes to it is the teacher's model.
   const send = (message) => lesson?.postMessage(message, '*');
@@ -131,6 +131,7 @@ export function connectLesson({host = globalThis, apply, capture}) {
  *   {type: 'restore'}       Back to the start of the slide
  *   {type: 'ask', id}       a part that opens later (on another slide) asks for what the others show; one answers with
  *                           {type: 'state', state, to: id}, which only that part takes
+ *   {type: 'same', to: id}  nothing to send: this part shows the start, or a run is in progress. It counts for no order: a state still wins
  * Each message also carries `at`, the moment it was sent.
  * `onMessage(message)` gets the messages of the other frames, never this frame's own. -> {send(message), touch(), close()}; null without a group.
  */
@@ -141,12 +142,13 @@ export function joinLessonGroup(group, onMessage, {Channel = globalThis.Broadcas
   // sent or heard here, is left out, so that a late result never covers an edit or a Back to the start that came after it.
   let latest = -Infinity;
   channel.onmessage = ({data}) => {
+    if (data?.type === 'same') { onMessage(data); return; }
     if (!data || !['state', 'live', 'model', 'restore', 'ask'].includes(data.type) || !(data.at >= latest)) return;
     latest = data.at;
     onMessage(data);
   };
   return {
-    send(message) { latest = Math.max(now(), latest); channel.postMessage({...message, at: latest}); },
+    send(message) { if (message.type !== 'same') latest = Math.max(now(), latest); channel.postMessage({...message, at: latest}); },
     /** Something changed here that is not sent yet (an edit while the person types): what was sent before this moment is left out. */
     touch() { latest = Math.max(now(), latest); },
     close() { channel.close(); },

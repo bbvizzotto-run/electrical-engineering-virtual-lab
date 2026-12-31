@@ -3335,6 +3335,8 @@ let lessonRev = 0, lessonRunRev = -1, lessonRunModel = null, lessonEditPending =
 // lessonChanged: this part shows something else than the start (a run, an edit, what another part sent). lessonAsk: the id of the
 // question of this part, opened after the others, until one of them answers.
 let lessonChanged = false, lessonAsk = '', lessonAsked = false;
+const LESSON_ASK_WAIT = 15000;   // a slow computer, with the other parts busy
+const endLessonAsk = () => { lessonAsk = ''; delete document.documentElement.dataset.picture; };
 function setupLessonStart() {
   const root = document.documentElement;
   root.dataset.lessonStart = '';
@@ -3348,11 +3350,18 @@ function setupLessonStart() {
     wsPanel.rows = () => [...lessonRows];
   }
   lesson = connectLesson({
-    apply(state) {
+    apply(state, {others = false} = {}) {
       applyLessonState(state);
       lessonChanged = false;
+      if (lessonAsked) endLessonAsk();   // Back to the start: a late answer no longer counts
       // The first start: a part that opens after the others (on a later slide) asks them what they show now.
-      if (lessonGroup && !lessonAsk && !lessonAsked) { lessonAsked = true; lessonAsk = Math.random().toString(36).slice(2); lessonGroup.send({type: 'ask', id: lessonAsk}); setTimeout(() => { lessonAsk = ''; }, 3000); }
+      if (lessonGroup && !lessonAsked) {
+        lessonAsked = true;
+        const id = lessonAsk = Math.random().toString(36).slice(2);
+        if (others) root.dataset.picture = 'wait';   // the picture for the PDF of the lesson waits for the answer (lesson-picture.js)
+        lessonGroup.send({type: 'ask', id});
+        setTimeout(() => { if (lessonAsk === id) endLessonAsk(); }, LESSON_ASK_WAIT);
+      }
     },
     capture() {
       const text = modelEvlmText();
@@ -3393,7 +3402,8 @@ function setupLessonStart() {
       // The answer to a question of a part opened later: only that part takes it, once, if nothing changed in it meanwhile.
       if (message.to !== undefined) {
         if (message.to !== lessonAsk) return;
-        lessonAsk = '';
+        if (message.type === 'same') { delete root.dataset.picture; return; }
+        endLessonAsk();
         if (lessonChanged) return;
       }
       // A result or a model of another part does not cover an edit being typed here: the edit goes first.
@@ -3408,13 +3418,12 @@ function setupLessonStart() {
   lesson.ready({parts: LESSON_PARTS});
 }
 /** A part opened later asks what the others show: one that shows something else than the start answers (soon, so that the parts
- *  that took the same state do not all answer at once; the first answer goes). */
+ *  that took the same state do not all answer at once; the first answer goes). One with nothing to send says so, unless it also just opened and asks. */
 function answerLessonAsk(id) {
-  if (!lessonChanged || !lesson?.start || typeof id !== 'string' || !id) return;
+  if (!lesson?.start || typeof id !== 'string' || !id || (lessonAsk && !lessonChanged)) return;
   setTimeout(() => {
-    if (running() || lessonEditPending) return;
-    const state = lesson.capture();
-    if (state) lessonGroup.send({type: 'state', state, to: id});
+    const state = lessonChanged && !running() && !lessonEditPending ? lesson.capture() : null;
+    lessonGroup.send(state ? {type: 'state', state, to: id} : {type: 'same', to: id});
   }, Math.random() * 200);
 }
 let lessonBarTimer = 0;

@@ -103,10 +103,12 @@ Quando a aula vira [PDF](EEVL-LECTURE-PDF.md#simuladores), ela pede a cada quadr
 | De | Para | Mensagem |
 | --- | --- | --- |
 | Aula | Aplicativo | `{type: 'eevl-lesson-picture', id}` |
-| Aplicativo | Aula | `{type: 'eevl-lesson-picture', id}`: sabe fazer, e vai responder. Depois de 10 s sem isto, contados do último quadro que abriu ou respondeu, a aula deixa o quadro para a impressão do navegador |
-| Aplicativo | Aula | `{type: 'eevl-lesson-picture', id, svg, width, height}`: o retrato, com até 16 milhões de caracteres. `svg` é `null` quando não deu certo |
+| Aplicativo | Aula | `{type: 'eevl-lesson-picture', id}`: sabe fazer, e vai responder. Depois de 10 s sem isto, contados do último sinal de qualquer quadro (está abrindo, disse que sabe ou respondeu), a aula deixa o quadro para a impressão do navegador. Só o primeiro aviso de cada quadro conta |
+| Aplicativo | Aula | `{type: 'eevl-lesson-picture', id, svg, width, height}`: o retrato, com até 16 milhões de caracteres. `svg` é `null` quando não deu certo. O prazo passa a 30 s, também desde o último sinal de qualquer quadro |
 
-Só a janela que contém o quadro, ou uma em volta dela, é atendida, e só num slide (`lesson=1`), onde a página mostra o que a aula entregou e nada do navegador do leitor. O retrato espera a página parar de mudar, por no máximo 2 s, e só lê a página. Quem ainda está carregando o que vai mostrar, sem mudar nada enquanto isso, diz isso num elemento com `data-picture="wait"`: o retrato espera ele sair, por no máximo 15 s, e só então conta os 2 s. O painel de figuras faz isso enquanto o Plotly carrega. Um elemento com `data-picture="none"` fica de fora, como a barra de botões de um gráfico do Plotly.
+Nada passa de 2 minutos desde o começo da preparação: o que não respondeu até aí, ou ainda está abrindo, fica sem retrato, com ou sem sinais dos outros. Um quadro aberto vai então como o navegador o imprime, e um que não abriu vai só com o título e o endereço. As regras estão em [`pictures.js`](../assets/js/lecture/pictures.js).
+
+Só a janela que contém o quadro, ou uma em volta dela, é atendida, e só num slide (`lesson=1`), onde a página mostra o que a aula entregou e nada do navegador do leitor. O retrato espera a página parar de mudar, por no máximo 2 s, e só lê a página. Quem ainda está carregando o que vai mostrar, sem mudar nada enquanto isso, diz isso num elemento com `data-picture="wait"`: o retrato espera ele sair, por no máximo 15 s, e só então conta os 2 s. O painel de figuras faz isso do carregamento do Plotly até o fim do primeiro desenho de cada figura, também quando ele falha, e uma parte de simulação, enquanto [espera o que as outras mostram](LESSON-START.md#as-partes-entre-si); os desenhos seguintes, de uma simulação em curso, não contam. Um elemento com `data-picture="none"` fica de fora, como a barra de botões de um gráfico do Plotly.
 
 ## Reprodução
 

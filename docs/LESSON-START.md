@@ -39,7 +39,7 @@ O início é grande demais para o endereço, então a aula e o aplicativo conver
 | De | Para | Mensagem |
 | --- | --- | --- |
 | Aplicativo | Aula | `{type: 'eevl-lesson-ready', parts}`: pode receber um início. `parts` lista as partes que o aplicativo oferece, para o editor da aula (no FastSim, `circuit`, `figure`, `workspace` e `params`; no Scripts, `code`, `figure` e `workspace`) |
-| Aula | Aplicativo | `{type: 'eevl-lesson-start', state}`: onde começar, e para onde **Voltar ao início** leva |
+| Aula | Aplicativo | `{type: 'eevl-lesson-start', state, others}`: onde começar, e para onde **Voltar ao início** leva. `others` só vem, como `true`, quando outra parte da mesma simulação já está aberta na aula |
 | Aplicativo | Aula | `{type: 'eevl-lesson-save', state}`: o professor salvou o que está na tela como início do slide |
 
 Para o PDF, a aula também pede [um retrato do quadro](LESSON-VIEW.md#o-retrato-para-o-pdf).
@@ -67,7 +67,8 @@ As partes de um grupo conversam por um `BroadcastChannel` (`eevl-lesson-<grupo>`
 | `{type: 'state', state}` | Uma simulação terminou numa parte: transitória (e a análise depois dela), varredura CC ou CA, dinâmica RMS ou fluxo de potência das regiões. As outras mostram o resultado, sem simular. Uma simulação ao vivo que alguém para (a contínua só termina assim) manda o que gravou até ali: as figuras e o resumo dos sinais ao vivo na workspace |
 | `{type: 'live', model, figures}` | Uma simulação ao vivo está em andamento numa parte: as figuras dela, até quatro vezes por segundo. As outras só trocam as figuras, se estiverem com o mesmo modelo; a workspace delas muda quando a simulação termina ou é parada |
 | `{type: 'restore'}` | **Voltar ao início** numa parte: todas voltam |
-| `{type: 'ask', id}` | Uma parte abriu depois das outras, por exemplo num slide adiante: pede o que elas mostram agora. Uma parte que já mudou desde o início responde com `{type: 'state', state, to: id}`, e só a que perguntou aplica a primeira resposta |
+| `{type: 'ask', id}` | Uma parte abriu depois das outras, por exemplo num slide adiante: pede o que elas mostram agora. Uma parte que já mudou desde o início responde com `{type: 'state', state, to: id}`, e só a que perguntou aplica a primeira resposta, que pode demorar até 15 s no FastSim |
+| `{type: 'same', to: id}` | Resposta de uma parte que não tem o que mandar: mostra o início ou está simulando. Não muda a ordem das mensagens, e uma resposta com `state` ainda vale. Quem perguntou com `others` marca a página com `data-picture="wait"` até uma das duas, para o [retrato do PDF](LESSON-VIEW.md#o-retrato-para-o-pdf) não sair antes do resultado |
 
 Só a parte em que se aperta ▶ simula.
 
