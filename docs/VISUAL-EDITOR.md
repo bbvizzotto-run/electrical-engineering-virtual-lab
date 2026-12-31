@@ -809,17 +809,17 @@ ordem de declaração ou nome do exemplo:
 `planConverterLadder` e `ladderWires` (`assets/js/editor/routing-converters.js`) pedem a geometria aos símbolos por callbacks (compartilhável com o Spice): fonte à esquerda, cadeia
 horizontal em ordem de fluxo, derivações verticais (diodo com o catodo para cima, capacitor e cargas em colunas paralelas) e **um trilho de retorno** abaixo, com um único símbolo de terra.
 `converterRelations` mede, nos pinos e corpos do desenho pronto, oito relações (série horizontal, fluxo da esquerda para a direita, derivações verticais abaixo da linha, fonte à esquerda,
-saída à direita, retorno abaixo, nó comutado entre as peças do núcleo, controle e mostradores abaixo da potência) e `converterWireRelations` mede cinco nos **fios** (uma só rede de
-retorno, trilho de retorno contínuo, um único símbolo de referência, troncos contínuos ao longo da cadeia, nenhum rótulo nas redes de potência): 13 no total. O retorno é a rede para onde
+saída à direita, retorno abaixo, nó comutado entre as peças do núcleo, controle e mostradores abaixo da potência) e `converterWireRelations` mede sete nos **fios** (uma só rede de
+retorno, trilho de retorno contínuo e não acima dos pinos da escada, um único símbolo de referência, troncos contínuos ao longo da cadeia, derivações ligadas aos troncos, nenhum rótulo em qualquer rede que toque um pino da escada ou uma derivação); o controle abaixo do retorno entra na pontuação: 15 relações no total. O retorno é a rede para onde
 volta a fonte; ramos que terminam em outra referência, sondas no retorno ou dentro de um ramo e referências de outro domínio não são reconhecidos.
 
 **Seleção.** Só no perfil hierárquico (`hierarchy: true`, `?devLayout`), dentro da banda de potência, e somente depois das guardas de conectividade, partição, identidade lógica dos nomes
-e domínio. O tratamento de escada só vale para um desenho que cumpre **todas** as 13 relações (posições e fios); se alguma falha, o candidato é o hierárquico genérico, sem franquia nenhuma
-(`converter.refused` diz quais). O candidato é escolhido se melhora as relações da escada e cada medida continua protegida por si (defeitos, cruzamentos, retornos em U, nomes perdidos, rótulos por classe).
+e domínio. O tratamento de escada só vale para um desenho que cumpre **todas** as 15 relações (posições e fios); se alguma falha, o candidato é o hierárquico genérico, sem franquia nenhuma
+(`converter.refused` diz quais). Se a escada cumpre as relações mas é recusada depois (solidez, métricas, guardas), o hierárquico genérico concorre dentro do mesmo orçamento e o motivo da escada fica em `converter.ladderRejected` (`genericRejected` quando nenhum dos dois é aceito). O candidato é escolhido se melhora as relações da escada e cada medida continua protegida por si (defeitos, cruzamentos, retornos em U, nomes perdidos, rótulos por classe).
 O que a escada custa por construção é contabilizado, não perdoado: os rótulos de sinal e de interface que a política das bandas já permite (`labels:signal` +4, `labels:interface` +2)
-e o **quadro** do desenho (curvas e comprimento dos fios das redes de potência do conversor, **medidos** no desenho final e também no de base, `converter.frame`) e uma curva por rótulo de
+e o **quadro** do desenho (curvas e comprimento dos fios das redes de potência do conversor, **medidos** no desenho final e também no de base, só na rede de retorno, pelo menor entre o medido e o ideal de 2 cantos + vão + descidas, `converter.frame`) e uma curva por rótulo de
 sinal/interface acrescentado saem da soma ponderada e das curvas; o que não é quadro é comparado como é; `namesLost` continua estrito e a comparação de rótulos visíveis
-(`namesUnshown`) não é exigida da escada, porque um nome pode ficar sobre um fio contínuo sem perder a identidade. O perfil convencional, o Spice e desenhos com posições, fios ou
+(`namesUnshown`) deixa de ser exigida só para os nomes das redes de potência do conversor (um fio contínuo os carrega); todo nome de sinal continua tendo de aparecer. O perfil convencional, o Spice e desenhos com posições, fios ou
 desenho anterior não mudam. O relatório do ensaio de perfis (`hierarchyTrial.converter`) traz o tipo, as relações antes/depois e as que falharam.
 
 Capturas (buck-live publicado, hierárquico antes e depois, variantes): `docs/img/canvas-late/pr2-*.png`.

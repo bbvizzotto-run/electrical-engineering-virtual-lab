@@ -152,7 +152,7 @@ export function converterRelations(conv, pinAt, boxOf, others = []) {
  * A common return net with a rail that is drawn as continuous wire below everything, ONE reference symbol on it, trunks that are continuous wires along the chain,
  * and no net label on any power net of the converter. Positions alone do not show any of this.
  */
-export function converterWireRelations(conv, {pinAt, nets, pathOf, isGround}) {
+export function converterWireRelations(conv, {pinAt, nets, pathOf, isGround, boxOf = null}) {
   const results = [], rel = (name, ok) => results.push({name, ok: !!ok});
   const netOfPin = new Map();
   for (const n of nets) for (const p of n.ports) netOfPin.set(`${p.componentId}.${p.portId}`, n);
@@ -173,11 +173,16 @@ export function converterWireRelations(conv, {pinAt, nets, pathOf, isGround}) {
   const ref = refNets.size === 1 ? [...refNets][0] : null;
   rel('return-single-net', !!ref);
   const xs = bottomsAt.map(q => pinAt(q.id, q.port).x), segs = horizontals(ref);
-  rel('return-rail-continuous', !!ref && new Set(segs.map(q => q.y)).size > 0 && [...new Set(segs.map(q => q.y))].some(y => y > rail && covers(segs, y, Math.min(...xs), Math.max(...xs))));
+  // the rail runs below the series line AND below the lowest terminal of every branch (and of the body of any ladder part, when the caller gives the boxes)
+  const lowestPin = Math.max(rail, ...bottomsAt.map(q => pinAt(q.id, q.port).y), ...(boxOf ? conv.chain.map(e => boxOf(e.id).y1).concat(branches.flatMap(({b}) => b.map(p => boxOf(p.id).y1))) : []));
+  const railYs = ref ? [...new Set(segs.map(q => q.y))].filter(y => y >= lowestPin && covers(segs, y, Math.min(...xs), Math.max(...xs))).sort((a, b) => a - b) : [];
+  rel('return-rail-continuous', railYs.length > 0);
+  const railY = railYs[0] ?? null;
   rel('single-reference-symbol', !!ref && ref.ports.filter(p => isGround(p.componentId)).length === 1);
   const pinsOf = (net) => [
     ...conv.chain.flatMap(e => [[e.id, e.fromPort], [e.id, e.toPort]]),
-    ...branches.flatMap(({b}) => b.flatMap(p => [[p.id, p.topPort], [p.id, p.bottomPort]]))].filter(([id, port]) => netAt(id, port) === net);
+    ...branches.flatMap(({b}) => b.flatMap(p => [[p.id, p.topPort], [p.id, p.bottomPort]])),
+    ...conv.taps.map(t => [t.id, t.port])].filter(([id, port]) => netAt(id, port) === net);
   const trunkOf = (name) => { const e = conv.chain.find(q => q.from === name || q.to === name); return e ? netAt(e.id, e.from === name ? e.fromPort : e.toPort) : null; };
   rel('trunks-continuous', conv.nets.every(name => {
     const net = trunkOf(name);
@@ -185,7 +190,12 @@ export function converterWireRelations(conv, {pinAt, nets, pathOf, isGround}) {
     const px = pinsOf(net).map(([id, port]) => pinAt(id, port).x);
     return covers(horizontals(net), rail, Math.min(...px), Math.max(...px));
   }));
-  rel('no-power-labels', [ref, ...conv.nets.map(trunkOf)].every(n => n && !(n.labels ?? []).length));
+  // a probe is on the trunk of its net, not on a net of its own
+  rel('taps-on-trunk', conv.taps.every(t => { const n = netAt(t.id, t.port); return !!n && n === trunkOf(t.net); }));
+  // no net label on ANY net that touches a power pin: the trunks, the return, the nets inside a branch and the nets of the probes
+  const allPins = [...conv.chain.flatMap(e => [[e.id, e.fromPort], [e.id, e.toPort]]), ...branches.flatMap(({b}) => b.flatMap(p => [[p.id, p.topPort], [p.id, p.bottomPort]])), ...conv.taps.map(t => [t.id, t.port])];
+  const touched = new Set(allPins.map(([id, port]) => netAt(id, port)));
+  rel('no-power-labels', !touched.has(null) && [...touched].every(n => !(n.labels ?? []).length));
   const ok = results.filter(r => r.ok).length;
-  return {score: ok, total: results.length, failed: results.filter(r => !r.ok).map(r => r.name), results};
+  return {score: ok, total: results.length, failed: results.filter(r => !r.ok).map(r => r.name), results, railY};
 }
