@@ -9,7 +9,6 @@ import {drawStateSvg} from './draw-diagram-svg.mjs';
 const out = process.argv[2] ?? '.';
 const model = JSON.parse(readFileSync(new URL('../experiments/fast-sim/examples/inverter-motor.json', import.meta.url), 'utf8'));
 const reg = createFastSimRegistry(model.submodels ?? {}), regen = regenerateLayout(model, {}).profiles.conventional;
-const power = (st) => { const ids = st.components.filter((c) => /^(Q|D|HS|TSN|VM|AM|L|C|V)\d*$/.test(c.id) || c.id.startsWith('Q')); return ids; };
 for (const [name, diagram, title] of [['handmade', model.diagram, 'inverter-motor: stored (hand-made)'], ['regenerated', regen.diagram, 'inverter-motor: regenerated (conventional, effective)']]) {
   const {state} = fromJSON(diagram, reg);
   writeFileSync(`${out}/b3-inverter-motor-${name}.svg`, drawStateSvg(state, reg, {title}));
