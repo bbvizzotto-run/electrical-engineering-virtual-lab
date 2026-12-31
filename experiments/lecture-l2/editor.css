@@ -483,6 +483,12 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .report-body li { margin-bottom: .35rem; overflow-wrap: anywhere; }
 .report-body .detail { color: var(--muted); }
 .report-body .scorm-missing { color: #a02318; font-weight: 600; }
+.report-body .moodle-questions { padding: 0; list-style: none; }
+.moodle-question label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .4rem; min-height: 1.9rem; cursor: pointer; }
+.moodle-question.is-none label { cursor: default; }
+.moodle-question label > span:nth-of-type(1) { flex: 0 1 auto; max-width: calc(100% - 2rem); font-weight: 600; }
+.moodle-question ul { padding-inline-start: 2.6rem; }
+.moodle-reason { color: #7a3d00; }
 #crop-dialog { width: min(58rem, calc(100% - 2rem)); max-height: 94vh; padding: 1.15rem; border: 1px solid #8ca6c2; border-radius: .7rem; color: #1e2c40; }
 #crop-dialog::backdrop { background: #102a4988; }
 .crop-tools { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }

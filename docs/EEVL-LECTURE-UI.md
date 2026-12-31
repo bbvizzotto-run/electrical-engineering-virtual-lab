@@ -281,6 +281,8 @@ O editor começa com uma aula nova, com uma capa vazia, já com o tema do profes
 
 **Mais → Exportar para o Moodle (SCORM)** prepara a aula, mostra o tamanho, o que vale nota e o que depende de internet, e só então baixa o `.zip`. A aula aberta não muda. Ver [A aula dentro do Moodle](EEVL-LECTURE-SCORM.md).
 
+**Mais → Exportar questões para o Moodle (XML)** lista as questões da aula em três grupos: as que têm a mesma correção e o mesmo peso no Moodle, já marcadas; as que têm correção ou peso diferentes, desmarcadas e com a diferença escrita; e as que não podem ir, com o motivo. Sem nenhuma marcada, o botão de baixar fica desligado. Ver [As questões no banco do Moodle](EEVL-LECTURE-MOODLE-XML.md).
+
 ## Conferir aula
 
 **Conferir aula**, no menu Mais, desenha cada slide fora da tela, como na apresentação, e lista o que precisa de atenção. Um toque no aviso leva ao objeto. **Copiar para a IA** copia a lista com os `id`, para devolver a quem escreveu o arquivo.

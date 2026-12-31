@@ -8,6 +8,7 @@ import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
 import { guardReload, reloadConfirmed } from '../../assets/js/ui/reload-guard.js?v=1.1.183';
 import { createLectureMath, lectureEquations } from '../../assets/js/lecture/math.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
+import { lectureMoodleXml } from '../../assets/js/lecture/moodle-xml.js';
 import { lectureScormZip } from '../../assets/js/lecture/scorm.js';
 import {
   flattenLectureCrop, LECTURE_CROP_ATTRIBUTES, lectureRecropLayout, readLectureCrop,
@@ -67,6 +68,7 @@ import { createFilesPanel } from './files-panel.js';
 import { copyAiGuide, lectureAiGuide } from './ai-guide.js';
 import { checkLesson, createCheckDialog, needsCorrection } from './lesson-check.js';
 import { createImportDialog } from './import-dialog.js';
+import { createMoodleXmlDialog } from './moodle-xml-dialog.js';
 import { createScormDialog } from './scorm-dialog.js';
 import { openContentRuler } from './content-ruler.js';
 import { createBackgroundDialog } from './background-dialog.js';
@@ -179,6 +181,7 @@ const questionDialog = createQuestionDialog({
 });
 const importDialog = createImportDialog({ label });
 const scormDialog = createScormDialog({ label });
+const moodleXmlDialog = createMoodleXmlDialog({ label });
 const backgroundDialog = createBackgroundDialog({ label });
 const thumbnails = createThumbnails({ label, math });
 const gallery = createLayoutGallery({ label });
@@ -1387,6 +1390,29 @@ async function exportScorm() {
   }
 }
 
+/** The questions chosen, for the question bank of Moodle. It has the answers: it is for the teacher only, and never made on the page of the students. */
+async function exportMoodleXml() {
+  if (busy) return;
+  document.activeElement?.blur();
+  const { model } = editor;
+  busy = true;
+  status();
+  try {
+    const chosen = await moodleXmlDialog.choose(model);
+    if (chosen?.length) {
+      const name = `${filename.replace(/\.[^.]*$/, '')}-questoes.xml`;
+      downloadBlob(new Blob([lectureMoodleXml(model, chosen)], { type: 'application/xml' }), name);
+      say('moodle-xml-done', false, { name });
+    } else say('moodle-xml-cancelled');
+  } catch (error) {
+    say('error-scorm', error);
+  } finally {
+    busy = false;
+    status();
+    get('more-menu').focus();
+  }
+}
+
 /** `kind`: slides or reading, whatever is being shown. The lesson stays as it is. */
 async function exportPdf(kind) {
   if (busy) return;
@@ -1732,6 +1758,7 @@ get('lesson-file').addEventListener('change', event => {
 get('reference').addEventListener('click', openReference);
 get('find').addEventListener('click', () => finder.open());
 get('scorm-export').addEventListener('click', () => void exportScorm());
+get('moodle-xml-export').addEventListener('click', () => void exportMoodleXml());
 get('ai-guide').addEventListener('click', () => void copyAiGuide(loadAiGuide, say));
 get('script-password').addEventListener('click', () => vault.open());
 get('check-lesson').addEventListener('click', async () => {

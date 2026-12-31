@@ -75,6 +75,7 @@
         <button type="button" class="tool" id="reference" data-icon="example"><span class="tool-name" data-label="reference"></span></button>
         <button type="button" class="tool" id="pdf-export" data-keeps-menu aria-haspopup="menu" aria-expanded="false"><span class="tool-icon tool-glyph is-letters" aria-hidden="true">PDF</span><span class="tool-name" data-label="pdf-export"></span></button>
         <button type="button" class="tool" id="scorm-export"><span class="tool-icon tool-glyph is-letters" aria-hidden="true">ZIP</span><span class="tool-name" data-label="scorm-export"></span></button>
+        <button type="button" class="tool" id="moodle-xml-export"><span class="tool-icon tool-glyph is-letters" aria-hidden="true">XML</span><span class="tool-name" data-label="moodle-xml-export"></span></button>
         <button type="button" class="tool" id="ai-guide" data-icon="copy"><span class="tool-name" data-label="ai-guide"></span></button>
         <button type="button" class="tool" id="script-password" data-icon="lock"><span class="tool-name" data-label="script-password"></span></button>
         <button type="button" class="tool" id="check-lesson" data-icon="check"><span class="tool-name" data-label="check-lesson"></span></button>
@@ -294,6 +295,15 @@
       <button type="button" class="primary" id="check-close" data-label="close"></button>
     </div>
   </dialog>
+  <dialog id="moodle-xml-dialog" class="report-dialog" aria-labelledby="moodle-xml-title">
+    <h2 id="moodle-xml-title" data-label="moodle-xml-title"></h2>
+    <p id="moodle-xml-summary"></p>
+    <div id="moodle-xml-report" class="report-body"></div>
+    <div class="dialog-actions">
+      <button type="button" id="moodle-xml-cancel" data-label="crop-cancel"></button>
+      <button type="button" class="primary" id="moodle-xml-accept"></button>
+    </div>
+  </dialog>
   <dialog id="scorm-dialog" class="report-dialog" aria-labelledby="scorm-title">
     <h2 id="scorm-title" data-label="scorm-title"></h2>
     <p id="scorm-summary"></p>
@@ -470,6 +480,7 @@
 <link rel="modulepreload" href="../../assets/js/lecture/layouts.js">
 <link rel="modulepreload" href="../../assets/js/lecture/lesson-lock.js">
 <link rel="modulepreload" href="../../assets/js/lecture/math.js">
+<link rel="modulepreload" href="../../assets/js/lecture/moodle-xml.js">
 <link rel="modulepreload" href="../../assets/js/lecture/narration.js">
 <link rel="modulepreload" href="../../assets/js/lecture/notes.js">
 <link rel="modulepreload" href="../../assets/js/lecture/numbering-edit.js">
@@ -567,6 +578,7 @@
 <link rel="modulepreload" href="math-edit.js">
 <link rel="modulepreload" href="menus.js">
 <link rel="modulepreload" href="messages.js">
+<link rel="modulepreload" href="moodle-xml-dialog.js">
 <link rel="modulepreload" href="narration-panel.js">
 <link rel="modulepreload" href="notes-panel.js">
 <link rel="modulepreload" href="numbering-dialog.js">

@@ -6,7 +6,7 @@ export async function openLesson({ navigate, wait, ev }, html, name = 'aula.html
   await navigate('/experiments/lecture-l2/index.html');
   await wait(() => ev("document.readyState === 'complete' && !!document.querySelector('#sheet [data-object]')"), 'Editor');
   await ev(`(() => { const x = document.querySelector('#language'); x.value = 'pt-BR'; x.dispatchEvent(new Event('change', { bubbles: true })); window.showSaveFilePicker = undefined; window.savedFiles = [];
-    const make = URL.createObjectURL; URL.createObjectURL = blob => { if (blob.type === 'application/zip') window.savedFiles.push(blob); return make.call(URL, blob); };
+    const make = URL.createObjectURL; URL.createObjectURL = blob => { if (['application/zip', 'application/xml'].includes(blob.type)) window.savedFiles.push(blob); return make.call(URL, blob); };
     const data = new DataTransfer(); data.items.add(new File([${JSON.stringify(html)}], ${JSON.stringify(name)}, { type: 'text/html' })); const file = document.querySelector('#lesson-file'); file.files = data.files; file.dispatchEvent(new Event('change')); return 1; })()`);
   await wait(() => ev(`document.querySelector('#file-name').textContent === ${JSON.stringify(name)}`), 'Aula aberta');
 }
