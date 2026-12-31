@@ -674,6 +674,7 @@ export function hierarchyStatChecks(base, found) {
   return checks;
 }
 // Mechanical spans the power/thermal rows, to their right and above control and widgets.
+const WIDGET_LABEL_ROOM = 160;   // room for a net label between two widgets or between the commands and the results
 const HIERARCHY_ROW = {power: 0, interface: 0, thermal: 1, control: 2, 'widget-control': 3, 'widget-result': 3};
 /** Count ordered pairs that do not follow the preferred bands. Mechanical spans
  * the power/thermal rows, so it is compared horizontally to both. */
@@ -2393,27 +2394,56 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     }
     const width = g => bounds.has(g) ? bounds.get(g).x1-bounds.get(g).x0 : 0;
     const height = g => bounds.has(g) ? bounds.get(g).y1-bounds.get(g).y0 : 0;
-    // The result instruments are distributed in a balanced grid instead of one tall column: the drawing keeps
-    // the proportions of a landscape screen. Members keep their reading order (top to bottom, then left to right).
-    if (bounds.has('widget-result')) {
-      const members = [...byGroup.get('widget-result')].sort((m,n) => placement.get(m.id).y-placement.get(n.id).y || placement.get(m.id).x-placement.get(n.id).x);
-      const cols = Math.ceil(Math.sqrt(members.length)), colGap = snapTo(100,G), rowGap = snapTo(100,G);   // a near-square grid: ceil(sqrt(n)) columns (2 for 2 to 4 instruments, 3 for 5 to 9)
-      const boxes = members.map(c => {const q=placement.get(c.id);return boxOf({...c,position:{x:q.x,y:q.y}},sizeOf(c));});
-      const colW = Array.from({length: cols}, (_,k) => Math.max(...boxes.filter((_,i) => i%cols===k).map(b => b.x1-b.x0)));
-      const b0 = bounds.get('widget-result');
+    // Late placement of the widgets: the commands in a column on the left, the result instruments in a near-square grid on the right, both under the control band, never
+    // turned or mirrored. Each widget is lined up by its SIGNAL PIN (the pins of a row of results share a y, the pins of a column of commands share an x), so that the
+    // net labels of their signals sit in tidy rows/columns; the gaps are wide enough for a label between a widget and its neighbour. Members keep their reading order.
+    // Cost: one pass for the signal pin of each widget, one for the per-column widths and pin extremes, one for the rows: O(n log n) with the sort.
+    // The anchor of a widget is its first CONNECTED signal port (ports in declaration order); a widget with several inputs (XY, oscilloscope) is aligned by that one, the others
+    // keep their offsets from it, and the order of the members is reading order with the id as the tie-break (the whole layout follows the order of the netlist: no independence from the order of the input is claimed).
+    const connectedPorts = new Set();
+    for (const n of nets.values()) if (n.pins.length > 1 || n.reference) for (const p of n.pins) connectedPorts.add(p.comp.id+'.'+p.port.id);
+    const arrange = (g, cols, mode) => {
+      if (!bounds.has(g)) return;
+      const members = [...byGroup.get(g)].sort((m,n) => placement.get(m.id).y-placement.get(n.id).y || placement.get(m.id).x-placement.get(n.id).x || (m.id < n.id ? -1 : m.id > n.id ? 1 : 0));
+      const colGap = snapTo(WIDGET_LABEL_ROOM,G), rowGap = snapTo(100,G), n = members.length;
+      const boxes = new Array(n), pin = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const c = members[i], q = placement.get(c.id);
+        boxes[i] = boxOf({...c,position:{x:q.x,y:q.y}},sizeOf(c));
+        const ports = portList(c).filter(p => String(p.kind).startsWith('signal'));
+        const port = ports.find(p => connectedPorts.has(c.id+'.'+p.id)) ?? ports[0];
+        if (!port) { pin[i] = {x:0,y:0}; continue; }
+        const at = transformPoint(port.offset,q.rotation,q.mirror,{x:q.x,y:q.y});
+        pin[i] = {x:at.x-boxes[i].x0,y:at.y-boxes[i].y0};
+      }
+      const colW = new Array(cols).fill(0), pinMax = new Array(cols).fill(0), pinMin = new Array(cols).fill(Infinity);
+      for (let i = 0; i < n; i++) {
+        const k = i%cols;
+        colW[k] = Math.max(colW[k],boxes[i].x1-boxes[i].x0);
+        pinMax[k] = Math.max(pinMax[k],pin[i].x); pinMin[k] = Math.min(pinMin[k],pin[i].x);
+      }
+      const b0 = bounds.get(g);
       let y = b0.y0, x1 = b0.x0, y1 = b0.y0;
-      for (let r = 0; r*cols < members.length; r++) {
-        const row = members.slice(r*cols, r*cols+cols), rowH = Math.max(...row.map((_,k) => {const b=boxes[r*cols+k];return b.y1-b.y0;}));
+      for (let r0 = 0; r0 < n; r0 += cols) {
+        const end = Math.min(n,r0+cols);
+        let lineY = 0;
+        if (mode === 'row') for (let i = r0; i < end; i++) lineY = Math.max(lineY,pin[i].y);
+        let rowH = 0;
+        for (let i = r0; i < end; i++) rowH = Math.max(rowH,(mode==='row' ? lineY-pin[i].y : 0)+boxes[i].y1-boxes[i].y0);
         let x = b0.x0;
-        row.forEach((c,k) => {
-          const bx = boxes[r*cols+k], q = placement.get(c.id);
-          placement.set(c.id,{...q,x:q.x+snapTo(x-bx.x0,G),y:q.y+snapTo(y-bx.y0,G)});
-          x1 = Math.max(x1,x+bx.x1-bx.x0); y1 = Math.max(y1,y+bx.y1-bx.y0); x += colW[k]+colGap;
-        });
+        for (let i = r0; i < end; i++) {
+          const k = i-r0, c = members[i], bx = boxes[i], q = placement.get(c.id);
+          const px = x + (mode==='column' ? pinMax[k]-pin[i].x : 0), py = y + (mode==='row' ? lineY-pin[i].y : 0);
+          placement.set(c.id,{...q,x:q.x+snapTo(px-bx.x0,G),y:q.y+snapTo(py-bx.y0,G)});
+          x1 = Math.max(x1,px+bx.x1-bx.x0); y1 = Math.max(y1,py+bx.y1-bx.y0);
+          x += colW[k]+colGap+(mode==='column' ? pinMax[k]-pinMin[k] : 0);
+        }
         y += rowH+rowGap;
       }
-      bounds.set('widget-result',{x0:b0.x0,y0:b0.y0,x1,y1});
-    }
+      bounds.set(g,{x0:b0.x0,y0:b0.y0,x1,y1});
+    };
+    if (bounds.has('widget-result')) arrange('widget-result', Math.ceil(Math.sqrt(byGroup.get('widget-result').length)), 'row');   // a near-square grid: ceil(sqrt(n)) columns
+    if (bounds.has('widget-control')) arrange('widget-control', Math.ceil(byGroup.get('widget-control').length/6), 'column');   // one column, two from the seventh command on
     const put = (g,x,y) => {
       if (!bounds.has(g)) return;
       const b=bounds.get(g), dx=snapTo(x-b.x0,G), dy=snapTo(y-b.y0,G);
@@ -2465,7 +2495,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       align('control',['power','interface','thermal','mechanical'],'x',['signal']);
       const widgetY=bottom('power','interface','thermal','mechanical','control')+(present('power','interface','thermal','mechanical','control')?gap:0);
       move('widget-control',left,widgetY);
-      move('widget-result',right('widget-control')+(present('widget-control')?gap:0),widgetY);
+      move('widget-result',right('widget-control')+(present('widget-control')?gap+WIDGET_LABEL_ROOM/2:0),widgetY);
       return;
     }
     const left=40, top=60;
@@ -2483,7 +2513,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     put('mechanical',mechX,plantY);
     put('control',left,controlY);
     put('widget-control',left,widgetY);
-    put('widget-result',left+(bounds.has('widget-control')?width('widget-control')+gap:0),widgetY);
+    put('widget-result',left+(bounds.has('widget-control')?width('widget-control')+gap+WIDGET_LABEL_ROOM/2:0),widgetY);
   }
   function fullPlacement(list) {
     const idsList = list.map((c) => c.id), index = new Map(idsList.map((id, i) => [id, i]));

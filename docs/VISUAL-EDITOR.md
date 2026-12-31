@@ -824,6 +824,15 @@ desenho anterior não mudam. O relatório do ensaio de perfis (`hierarchyTrial.c
 
 Capturas (buck-live publicado, hierárquico antes e depois, variantes): `docs/img/canvas-late/pr2-*.png`.
 
+### Colocação tardia de widgets (perfil hierárquico experimental)
+
+
+**Custo e âncora.** `arrange` é linear: uma passagem para o pino-âncora de cada widget, uma para largura e extremos de pino por coluna, uma para as linhas (mais a ordenação por leitura, com o id como desempate). A âncora é a primeira porta de sinal **ligada** (na ordem de declaração; o id desempata), então um widget de várias entradas (XY, osciloscópio) é alinhado por essa e as demais mantêm seus deslocamentos. Medição (pipeline completo, buck-live estendido, mediana de 7 execuções): 0 extras 567 ms, 2+2 620 ms, 6+4 397 ms, 10+8 529 ms; o tempo total não cresce com o painel. Teste de painel cheio: 8 comandos (4 tipos, ids longos; um deles ligado ao XY), 10 resultados incluindo um XY de duas entradas com a primeira desligada, corpos reais (`boxOf`) sem sobreposição, tudo abaixo da faixa de controle, comandos à esquerda dos resultados, sem rotação nem espelho; mais um teste com nomes de **rede** longos (rótulos de ambas as entradas do XY fora dos corpos dos widgets e entre si; zonas de texto estimadas contadas). **Adiado:** a ordem dos widgets por origem/destino do sinal (vale a ordem de leitura com o id como desempate), e o tempo medido é do pipeline completo — não prova o custo isolado da etapa; a medição por fase está na #1041.
+Sob a banda de controle, os **comandos** ficam numa coluna à esquerda (duas colunas a partir do sétimo) e os **instrumentos de resultado** numa grade quase quadrada à direita, nunca girados nem espelhados.
+Cada widget é alinhado pelo seu **pino de sinal**: os pinos de uma linha de resultados têm o mesmo y e os de uma coluna de comandos o mesmo x, para que os rótulos dos sinais fiquem em fileiras
+arrumadas; o espaço entre comandos e resultados e entre colunas (`WIDGET_LABEL_ROOM`) comporta um rótulo ao lado do pino. Captura: `docs/img/canvas-late/pr4-buck-live-hierarquico-widgets.png`.
+Teste: `tests/fastsim-autolayout.test.mjs` (a grade passou a ser medida pelo pino, não pelo canto do símbolo).
+
 ### Shared application shell and figures
 
 The editor shell, mobile controller and stylesheet live in `assets/js/ui/editor-shell.js`, `assets/js/ui/editor-mobile.js` and `assets/css/editor-shell.css`. EEVL Spice and FastSim use them directly (`initDockShell`); each app supplies its own storage key and panel dimensions. Both place the inputs on the left and the results (workspace over figures) on the right, and both side columns fold to a rail. The figure panel and its rendering dependencies live in `assets/js/ui/figures/`, with separate figure-window channels for the two editors. Legacy entry points re-export shared implementations for compatibility. The FastSim numerical engine is unchanged.
