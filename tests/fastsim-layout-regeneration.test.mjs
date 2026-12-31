@@ -271,3 +271,23 @@ test('every click takes its turn in the guard, a refused one too: an earlier res
   assert.equal(s.isCurrent(refusedClick), false);
   assert.equal(s.isCurrent(third), true);
 });
+
+test('aliases: every name chosen for a net survives the regeneration, with the netlist or with the drawing alone', async () => {
+  const {buildDiagram} = await import('../assets/js/fastsim/netlist-diagram.js');
+  const {createFastSimRegistry} = await import('../assets/js/fastsim/submodel.js');
+  const {fromJSON, computeNets} = await import('../assets/js/editor/document.js');
+  const comp = (id, type, ports, params = {}) => ({id, type, params, ports});
+  const nl = [comp('V1', 'vdc', {p: 'vin', n: 'ret'}, {V: 5}), comp('R1', 'resistor', {p: 'vin', n: 'ret'}, {R: 10}), comp('G1', 'ground', {p: 'ret'})];
+  const d = buildDiagram({model: {netlist: {components: nl}}}).diagram;
+  const withAlias = {...d, netNames: [...(d.netNames ?? []), {name: 'alias_for_vin', pin: 'R1.p'}]};
+  const registry = createFastSimRegistry({});
+  for (const model of [{diagram: withAlias, netlist: {components: nl}}, {diagram: withAlias}]) {
+    const g = regenerateLayout(model, {});
+    assert.ok(g.ok && g.valid);
+    for (const p of Object.values(g.profiles)) {
+      assert.ok(p.ok, JSON.stringify(p.differences));
+      const {state} = fromJSON(p.diagram, registry), net = computeNets(state, registry).find((n) => n.ports.some((q) => q.componentId === 'R1' && q.portId === 'p'));
+      assert.ok(['vin', 'alias_for_vin'].every((x) => (net.names ?? []).includes(x)), JSON.stringify(net.names));
+    }
+  }
+});

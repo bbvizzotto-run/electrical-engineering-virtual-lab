@@ -9,7 +9,7 @@ import {fromJSON, computeNets, componentPorts, transformPoint, endpointPosition}
 import {findDcDcConverters} from '../assets/js/editor/routing-topology.js';
 import {converterRelations, ladderWires} from '../assets/js/editor/routing-converters.js';
 import {getSpec} from '../assets/js/editor/domains/fastsim.js';
-import {boxOf} from '../assets/js/editor/auto-layout.js';
+import {boxOf, converterScore} from '../assets/js/editor/auto-layout.js';
 import {regenerateLayout} from '../assets/js/fastsim/layout-regeneration.js';
 import {parseModelText, printModelText} from '../assets/js/fastsim/text-model.js';
 import {FIX, withMeters, LCout, modelOf, renamed} from './helpers/dcdc-fixtures.mjs';
@@ -147,13 +147,13 @@ test('wire relations: a ladder whose return is drawn with independent ground sym
   const gap = converterWireRelations(conv, {pinAt, nets: nets.map((n) => (n === ref ? broken(n) : n)), pathOf, isGround});
   assert.ok(gap.failed.includes('return-rail-continuous') || gap.failed.includes('return-single-net'), JSON.stringify(gap.failed));
   // two reference symbols on the return, and a label on a power net
-  const two = converterWireRelations(conv, {pinAt, nets: nets.map((n) => (n === ref ? {...n, ports: [...n.ports, {componentId: 'GND1', portId: 'p'}, {componentId: 'GND2', portId: 'p'}]} : n)), pathOf, isGround: () => true});
+  const two = converterWireRelations(conv, {pinAt, nets: nets.map((n) => (n === ref ? {...n, ports: [...n.ports, {componentId: 'GND1', portId: 'p'}, {componentId: 'GND2', portId: 'p'}]} : n)), pathOf, isGround: (id) => isGround(id) || id === 'GND1' || id === 'GND2'});
   assert.ok(two.failed.includes('single-reference-symbol'));
   const labelled = converterWireRelations(conv, {pinAt, nets: nets.map((n) => (n === ref ? {...n, labels: [{name: 'x'}]} : n)), pathOf, isGround});
   assert.ok(labelled.failed.includes('no-power-labels'));
   // a return rail drawn ABOVE the ladder pins is not a return below
   const high = converterWireRelations(conv, {pinAt: (id, port) => pinAt(id, port), nets, pathOf: (id) => { const q = pathOf(id); return nets.find((n) => n === ref)?.wires.includes(id) ? q.map((p) => ({...p, y: -5000})) : q; }, isGround});
-  assert.ok(high.failed.length > 0, 'a rail above the ladder fails some relation: ' + JSON.stringify(high.failed));
+  assert.ok(high.failed.includes('return-rail-continuous'), 'a rail above the ladder: ' + JSON.stringify(high.failed));
 });
 
 test('integrated fallback: a ladder rejected by the guards leaves the generic hierarchical drawing to compete, and the reason stays in the report', () => {
@@ -166,6 +166,10 @@ test('integrated fallback: a ladder rejected by the guards leaves the generic hi
   assert.equal(t2.selected, false);
   assert.deepEqual(t2.rejected, ['metrics']);
   assert.deepEqual(t2.genericRejected, ['soundness']);
+  // one attempt when the ladder wins, exactly two (ladder, then generic once) when it loses, and the diagnosis of the ladder is kept
+  assert.equal(t1.attempts, 2); assert.equal(t2.attempts, 2);
+  assert.equal(draw(withMeters(FIX.buck())).stats.hierarchyTrial.attempts, 1);
+  assert.deepEqual(t1.converter.ladderRejected, ['metrics']);
 });
 
 test('names: a ladder keeps every signal name shown and only drops the labels of the power nets it draws with continuous wires', () => {
@@ -178,4 +182,18 @@ test('names: a ladder keeps every signal name shown and only drops the labels of
     assert.equal(h.differences.equal, true, kind);
     assert.deepEqual(h.differences.names, [], kind);
   }
+});
+
+test('frame: a return drawn far below the ladder is not discounted for the extra drops (the ideal rail has a design margin)', () => {
+  const nl = withMeters(FIX.buck()), r = draw(nl), conv = findDcDcConverters(nl, {references: ['0']})[0];
+  const ctx = {registry, netlist: {components: nl}, options: {}};
+  const near = converterScore({document: r.diagram}, ctx, conv);
+  const gnd = r.diagram.components.filter((c) => /ground/.test(c.type)), railY = Math.max(...gnd.map((g) => g.position.y));
+  const far = JSON.parse(JSON.stringify(r.diagram));
+  for (const c of far.components) if (c.position.y >= railY - 1) c.position.y += 600;
+  for (const w of far.wires) w.vertices = (w.vertices ?? []).map((v) => (v.y >= railY - 1 ? {...v, y: v.y + 600} : v));
+  const stretched = converterScore({document: far}, ctx, conv);
+  assert.ok(stretched.frame.measured.length > near.frame.measured.length + 500, 'the stretched return really is longer');
+  assert.equal(stretched.frame.ideal.length, near.frame.ideal.length, 'the ideal does not grow with the chosen height');
+  assert.ok(stretched.frame.length < stretched.frame.measured.length, 'the extra length is charged, not forgiven');
 });
