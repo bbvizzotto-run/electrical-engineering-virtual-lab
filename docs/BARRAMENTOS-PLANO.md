@@ -33,30 +33,38 @@ reconhecimento CC-CC, reserva de medidores, finalização de widgets). B1 pode c
 
 ### B0. Evidências de partida (testes e fixtures, sem mudar código de produção)
 - Fixtures de referência, com netlist e imagem do estado atual: buck-live, boost, buck-boost, conversor síncrono, ponte H com barramento CC, inversor trifásico `inverter_2l`/`npc` (ponto médio `o`), retificador de 12 pulsos, alimentador unifilar com barra.
-- Métricas objetivas para "barramento legível": nº de cruzamentos, rótulos de potência, comprimento total, fios paralelos a menos de 20 px de uma barra, redes de referência com mais de um destino fora do mesmo eixo.
+- Fixtures também do **Spice** (o compartilhamento entre editores é objetivo explícito), além de FastSim; reutilizar `tests/helpers/dcdc-fixtures.mjs` (`FIX.buck()`, `FIX.boost()` etc.).
+- **Casos negativos obrigatórios** (nenhum deve ser classificado como rail): conversor isolado, dupla alimentação, nó comutado, nó de filtro ou derivação comum, referências de domínios ou ilhas distintas e circuito sem terra.
+- Métricas objetivas por fixture, com **baseline próprio** (não há limite universal): rótulos por classe, cruzamentos proibidos (meta zero), curvas, comprimento total, colisões, fios paralelos a menos de 20 px de uma barra, consumo do orçamento; registrar também os candidatos recusados.
 - **Aceitação:** `npm test` verde, baseline numérico registrado em `tests/` e imagens em `docs/img/`; zero mudança de comportamento.
 
 ### B1. Reconhecimento puro de barramentos e referências
-- Novo `assets/js/editor/routing-rails.js`: dada a lista de componentes e redes, devolve `rails` (rede de potência com 3 ou mais pinos de potência de ramos distintos, com papel `positive`, `negative`/`return`, `phase`, `neutral`) e `references` (redes de terra/referência, mantidas separadas se a netlist as separa).
-- Reutiliza `findPowerBridges`, `findPassiveBranches` e `findDcDcConverters` (que já recebem `references`); sem duplicar o reconhecimento de ramos.
-- Saída determinística, ordenada por identificador, com motivo de recusa explícito (por exemplo, rede com um só ramo).
-- **Aceitação:** classificação correta nas fixtures de B0, invariante a renomear componentes e a reordenar a lista; nenhuma chamada fora de testes e do modo de desenvolvimento. **Riscos:** baixo.
+- Novo `assets/js/editor/routing-rails.js`, em duas camadas separadas:
+  1. **Candidatos por incidência de ramos:** redes de potência e seus ramos, sem atribuir função. O grau do nó não basta: um nó de grau 3 ou mais pode ser nó comutado, nó de filtro ou derivação comum. Aceita rails de **dois pinos** (`in` do buck tem só `Vs.p` e `Sx.d`; o do boost, `Vs.p` e `Lx.p`) quando a função for justificada pela camada 2.
+  2. **Reconhecimento funcional**, a partir da topologia e da função reconhecida (`findDcDcConverters`, `findPowerBridges`, `findPassiveBranches`), com papel `supply`, `return`, `reference`, `negative-pole`, `midpoint`, `phase`, `neutral` ou **`unknown`**. Um retorno pode estar flutuante; a saída do buck-boost inversor é negativa em relação ao retorno mesmo se desenhada acima dele. **A posição escolhida no desenho não impõe polaridade física.**
+- Evidência explícita por papel; caso ambíguo vira `unknown`, nunca por heurística de nomes. Referências de domínios ou ilhas distintas ficam separadas.
+- Saída determinística, ordenada por correspondência de terminais (não por identificadores literais), com motivo de recusa.
+- **Aceitação:** classificação correta nas fixtures positivas e recusa nas negativas de B0; invariância testada por **renomeação e permutação de componentes pela correspondência de terminais**, não por igualdade de IDs (a ordem em `findPowerBridges`, `routing-topology.js`, usa a ordem dos terminais disponíveis e, sem evidência de fase, conserva a ordem original dos dispositivos: a invariância não vem de graça pela reutilização); nenhuma chamada fora de testes e do modo de desenvolvimento. **Riscos:** baixo.
 
 ### B2. Barramento CC e retorno comum no posicionamento (dev only)
 - Usa B1 para reservar a faixa superior para o rail positivo e a inferior para retorno/referência comum, alinhando os ramos entre elas (convenções do plano da #1035: fonte à esquerda, carga à direita, fluxo horizontal, retorno abaixo).
-- Entra como mais um candidato do mecanismo de comparação da regeneração, sob as mesmas guardas e o mesmo orçamento; mostra o candidato efetivo e o motivo da recusa.
+- Entra como mais um candidato do mecanismo de comparação da regeneração, sob as mesmas guardas e o mesmo orçamento; mostra o candidato efetivo e o motivo da recusa. Reutiliza as guardas existentes de `converterWireRelations` (retorno contínuo, referência única quando aplicável, ausência de rótulos de potência na escada) para não promover alternativa inferior; em caso de recusa, mantém o fallback e o circuito original.
 - **Aceitação:** em buck-live, boost, buck-boost e síncrono, o retorno fica contínuo e abaixo, sem rótulos de potência a mais e sem cruzamentos novos; netlist e nomes idênticos antes e depois. **Riscos:** médio (calibração).
 
 ### B3. Barramentos trifásicos e pontes
-- Faixas A/B/C (e neutro) como corredores paralelos entre fonte/rede, conversor e carga, com ordem de fases estável; generaliza o desenho já existente de retificadores em série e do inversor simples, em vez de criar um segundo.
+- Faixas A/B/C (e neutro) como corredores paralelos entre fonte/rede, conversor e carga; generaliza o desenho já existente de retificadores em série e do inversor simples, em vez de criar um segundo.
+- **Identidade de condutor, não só posição:** a ordem ABC/N/CC vem dos metadados de grupo e de permutações; sem evidência de fase, a ordem é **indeterminada** e o desenho conserva a original. Testes por renomeação e permutação via correspondência de terminais.
 - Ponto médio do NPC (`o`) como corredor próprio; barramento CC do inversor compartilhado entre braços.
-- **Aceitação:** inversor 2L, NPC, retificador de 6 e de 12 pulsos sem cruzamento além do mínimo teórico (K3,3 já documentado) e sem regressão nos tetos de `editor-wire-quality`. **Riscos:** médio-alto (diagramas com muitos fios).
+- **Aceitação:** inversor 2L, NPC, retificador de 6 e de 12 pulsos com cruzamentos proibidos = 0 e, nos demais, no baseline de B0 por fixture, sem regressão nos tetos de `editor-wire-quality`. O K3,3 de `VISUAL-EDITOR.md` vale **apenas** para a montagem de duas pontes retificadoras em série; não é limite universal. **Riscos:** médio-alto (diagramas com muitos fios).
 
 ### B4. SEP/unifilar: barras (entrega própria)
 - Posicionamento de `busbar` dentro da região SEP: alinhar barras da mesma tensão-base, ramais perpendiculares, ligação de 10 em 10 px, regra `BAR_CLEARANCE` (20 px) como critério de aceite.
-- **Não** insere nem remove barras sozinho: barra é só desenho; só reposiciona as existentes, preservando associação de membros, `Vbase`, resultados e referência angular.
+- **Não** insere nem remove barras sozinho: barra é só desenho; só reposiciona as existentes, preservando associação de membros, resultados e referência angular.
+- **Condutores e identidade:** preservar a associação de cada pino oculto `U<n>t|b` e de cada condutor, e os conjuntos `ABC[N]`, `PN`, `PR`, `PMN` já suportados pelo SEP. Mesma Vbase **não** implica mesma rede ou zona: barras de mesma tensão permanecem distintas, e transformadores, ilhas, permutação de fases e AC/CC são testados. Preservar os dados `bases` ancorados em pinos físicos (`busbar-base.js`).
+- **Escopo inicial:** só barras **CA** são reposicionadas; as CC (HVDC) ficam intocadas até haver decisão e suporte de análise.
+- `BAR_CLEARANCE` é critério de legibilidade e **não** substitui as verificações de conectividade e colisão.
 - Depende de B1 (reconhecimento) e das decisões de região em [SEP-REGION-CANVAS.md](SEP-REGION-CANVAS.md) e [plano de representação unifilar](evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md).
-- **Aceitação:** alimentador e IEEE 30 barras redesenhados sem alterar resultados do fluxo de carga e do curto (igualdade numérica), `tests/bar-clearance.test.mjs` ampliado. **Riscos:** alto (núcleo compartilhado com o SEP).
+- **Aceitação:** alimentador e IEEE 30 barras redesenhados com **equivalência de partição das redes por condutor, parâmetros e referências** e resultados do fluxo de carga e do curto iguais dentro de tolerância documentada; sem exigir curto em fixtures HVDC cuja análise não é suportada; `tests/bar-clearance.test.mjs` ampliado. **Riscos:** alto (núcleo compartilhado com o SEP).
 
 ### B5. Validação final e promoção
 - Comparação antes/depois no navegador (desktop e celular), escala (mais de 100 componentes), determinismo e latência; decisão de ativar ou não em produção.
@@ -73,7 +81,7 @@ reconhecimento CC-CC, reserva de medidores, finalização de widgets). B1 pode c
 
 ## 5. Critérios de aceitação gerais
 
-- Netlist, nomes e conectividade idênticos; para SEP, resultados numéricos idênticos.
+- Netlist, nomes e conectividade idênticos; para SEP, partição das redes idêntica e resultados numéricos iguais dentro de tolerância documentada.
 - Sem aumento dos tetos de legibilidade; sem desenho manual alterado; mesmo resultado em execuções repetidas.
 - Testes unitários dos módulos puros, regressão do roteamento, verificação visual no navegador e `npm test` completo.
 - Documentação e ROADMAP atualizados em cada PR; cada PR sem merge automático.
