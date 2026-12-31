@@ -9,6 +9,15 @@ const MOST = 100;
 /** How far the formula can be from the script: nothing that a grade or an option could show, `step`, and never less than the noise of the last digits. */
 const close = (a, b, step) => Math.abs(a - b) <= Math.abs(b) * 1e-14 + Math.min(Math.abs(b) * 1e-9, step / 1000);
 const flat = outputs => outputs.flatMap(value => (typeof value === 'object' && value !== null && value.re === undefined ? [...value] : [value]));
+/**
+ * If two options could have the same digits there. Near the half between two numbers, the last digit depends on who does the calculation and how it is rounded:
+ * PHP writes 2.405 as 2.41, and JavaScript as 2.40. So each option counts with all the texts that it could have.
+ */
+function alike(values, digits) {
+  const margin = 1e-12 + 2 * Math.min(1e-9, 10 ** -digits / 1000);
+  const texts = values.map(value => new Set([value * (1 - margin), value, value * (1 + margin)].map(near => near.toExponential(digits - 1))));
+  return new Set(texts.flatMap(own => [...own])).size < texts.reduce((total, { size }) => total + size, 0);
+}
 
 /** All the sets of values when Moodle can have them all, or null. */
 function everySet(parameters) {
@@ -38,9 +47,10 @@ async function read(content, scripts, options) {
   // The translation is not trusted: the script says what is right, for each set of the file.
   const step = value => (choice ? Math.abs(value) * 10 ** -data.digits : Math.max(data.gaps[0].absolute, data.gaps[0].relative * Math.abs(value)));
   if (results.some((values, index) => { const right = flat(values); return right.length !== formulas.length || !formulas.every(({ of }, place) => close(of(sets[index]), right[place], step(right[place]))); })) return { problem: 'calculated-differs' };
-  // Two equal options would be a question that has no answer. Here another set is taken.
-  const ready = sets.map((values, index) => ({ values, results: flat(results[index]) })).filter((_, index) => states[index] === 'ready').slice(0, MOST);
-  return ready.length ? { formulas: formulas.map(({ text }) => text), sets: ready, every: !!all } : { problem: 'calculated-run' };
+  // Two equal options would be a question that has no answer. In the lesson, another set is taken.
+  const drawn = sets.map((values, index) => ({ values, results: flat(results[index]) })).filter((_, index) => states[index] === 'ready');
+  const ready = choice ? drawn.filter(({ results: own }) => !alike(own, data.digits)) : drawn;
+  return ready.length ? { formulas: formulas.map(({ text }) => text), sets: ready.slice(0, MOST), every: !!all && ready.length === drawn.length } : { problem: 'calculated-same' };
 }
 
 /**

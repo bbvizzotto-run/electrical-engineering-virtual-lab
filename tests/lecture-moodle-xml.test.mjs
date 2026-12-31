@@ -140,7 +140,7 @@ test('calculated: what cannot go says why', async () => {
     calculatedChoice('sem', x, 'function [certa, erradas] = resposta(x)\n  certa = x;\n  erradas = x;\nend')]);
   assert.deepEqual(Object.fromEntries(Object.values(found).map(entry => [entry.id, [entry.level, entry.xml, ...entry.notes.map(({ code, values }) => [code, values])]])), {
     duas: ['none', null, ['calculated-fields', {}]], laco: ['none', null, ['calculated-line', { line: 3 }]], erro: ['none', null, ['calculated-line', { line: 2 }]], nan: ['none', null, ['calculated-run', {}]],
-    arredonda: ['none', null, ['calculated-line', { line: 2 }]], sem: ['none', null, ['calculated-run', {}]] });
+    arredonda: ['none', null, ['calculated-line', { line: 2 }]], sem: ['none', null, ['calculated-same', {}]] });
   // Without the test there is no file, and a formula that is not what the script does stops here.
   assert.deepEqual(codes(convert(one('q', '  y = x;'))[0], 'none'), ['calculated-run']);
   const wrong = { compile: async () => ({}), run: async (_compiled, sets) => sets.map(([value]) => [value + (value === 7 ? 1e-6 : 0)]) };
@@ -190,10 +190,20 @@ test('the formula is compared as it is written, and not as a better one', async 
     [[], ['calculated-differs'], [], ['calculated-differs']]);
 });
 
+test('two options that could be the same in Moodle do not go', async () => {
+  const found = await scripted(CALCULATED);
+  // Only 0.155 is near: the lesson has it, and the file does not. So the list is not the whole one.
+  assert.deepEqual([found.vizinhas.sets.map(({ values }) => values[0]), codes(found.vizinhas, 'info')], [[.15, .16], ['calculated-some']]);
+  const two = (id, right, wrong, digits = '3') => calculatedChoice(id, [['a', '0.155', '0.155', '1'], ['b', '2.4', '2.4', '1']], `function [certa, errada] = resposta(a, b)\n  certa = ${right};\n  errada = ${wrong};\nend`, { 'data-digits': digits });
+  const list = await scripted([two('revisao', 'hypot(a, b)', '2.405'), two('meio', '2.405', '2.41 + 0*(a + b)'), two('negativas', '-hypot(a, b)', '-2.405'), two('sinais', 'hypot(a, b)', '-2.405'), two('ordem', '24.05', '2.405'), two('zero', '0*a', '2.405'), two('dez', '2.405', '2.405000001', '10'), two('onze', '2.405', '2.4050000001', '10')]);
+  assert.deepEqual(Object.fromEntries(Object.values(list).map(entry => [entry.id, entry.level === 'none' ? codes(entry, 'none').join() : entry.level])),
+    { revisao: 'calculated-same', meio: 'calculated-same', negativas: 'calculated-same', sinais: 'same', ordem: 'same', zero: 'same', dez: 'same', onze: 'calculated-same' });
+});
+
 test('each reason has its text in the three languages', () => {
   const source = readFileSync(new URL('../assets/js/lecture/moodle-xml.js', import.meta.url), 'utf8');
   const problems = readFileSync(new URL('../assets/js/lecture/moodle-calculated.js', import.meta.url), 'utf8').match(/calculated-[a-z]+(?=')/g).filter(code => code !== 'calculated-choice');
-  assert.equal(new Set(problems).size, 6);
+  assert.equal(new Set(problems).size, 7);
   const used = new Set([...problems, ...[...source.matchAll(/note\((?:files \? |all \? )?'([a-z-]+)'(?: : '([a-z-]+)')?/g)].flatMap(([, first, second]) => [first, second]).filter(Boolean)]);
   assert.ok(used.size > 20 && used.has('gap-image'));
   for (const code of used) assert.equal(messages[`moodle-xml-${code}`]?.filter(Boolean).length, 3, code);

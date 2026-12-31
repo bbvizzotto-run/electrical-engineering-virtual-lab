@@ -67,7 +67,8 @@ for (const { id } of CALCULATED) calculated.get(id).sets.forEach(({ results }, i
   const { gaps } = read[id], variant = index + 1;
   if (!gaps) {
     assert.equal(lectureAnswers.solve(read[id], [results[0], results.slice(1)]), 'ready');
-    const texts = read[id].options.map(({ content }) => content[0]);
+    // At the half between two numbers, the last digit can be any of the two.
+    const texts = read[id].options.map(({ content }, place) => [Number(content[0]), ...[1 - 1e-12, 1 + 1e-12].map(near => Number((results[place] * near).toPrecision(read[id].digits)))]);
     results.forEach((_, place) => { add(id, place, { choice: place }); Object.assign(cases.at(-1), { variant, values: calculated.get(id).sets[index].values, texts }); });
     return;
   }
@@ -121,8 +122,9 @@ cases.forEach((test, index) => {
     assert.deepEqual([general, hints], [`<p>Com ${shown[1]} nF e \\(\\frac{R }{2}\\).</p>`, [`<p>São ${shown[0]} Ω.</p>`]]);
   } else assert.ok(text.startsWith(`<p>Com ${read[test.id].parameters.map(({ name }, place) => `${name} = ${shown[place]}; `).join('')}`), `${at}: ${text}`);
   if (test.texts) {
-    // Moodle writes the same number, and not always in the same way.
-    options.forEach((option, place) => assert.ok(Math.abs(digits(option) - Number(test.texts[place])) <= 1e-9 * Math.abs(test.texts[place]), `${at}: ${option}, ${test.texts[place]}`));
+    // Moodle writes the same number, and not always in the same way. Never two equal ones.
+    assert.equal(new Set(options.map(digits)).size, options.length, `${at}: ${options.join(', ')}`);
+    options.forEach((option, place) => assert.ok(test.texts[place].some(text => Math.abs(digits(option) - text) <= 1e-9 * Math.abs(text)), `${at}: ${option}, ${test.texts[place]}`));
   } else {
     options.forEach(option => assert.ok(Math.abs(option - test.value) <= 1e-9 * Math.abs(test.value), `${at}: ${option}, ${test.value}`));
     // The right answer that Moodle shows is right.

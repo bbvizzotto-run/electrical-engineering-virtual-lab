@@ -80,11 +80,11 @@ Exemplo: `w = 1/(R*C*1e-9);` e `fc = w/(2*pi);` viram `1/({R}*{C}*1e-9)/(2*pi())
 
 Dois exemplos: `hypot(x, y)` vai como `sqrt(pow({x},2)+pow({y},2))`, que dá zero ou infinito com valores extremos, como 1e-170, e aí a questão não vai. `round(x)` vai como `floor({x}+0.5)`, porque o `round` do PHP arredonda antes de arredondar: para `0.285*100`, que é 28,499999999999996, ele dá 29, e o script, 28. Num meio negativo, como −2,5, as duas contas diferem, e a questão não vai.
 
-**Valores.** Vão todos, quando são até 100. Quando são mais, vão 100, e a janela avisa. Ficam de fora os que dariam duas alternativas iguais, que aqui também são descartados. Cada valor é um curinga `{R}` do Moodle, no enunciado, nas pistas e na solução. Numa equação, a letra continua letra: `\frac{R}{2}` vai com um espaço, `\frac{R }{2}`, porque o Moodle trocaria `{R}` pelo número. No comentário geral ele não põe os valores, e o comentário que tem um fica de fora.
+**Valores.** Vão todos, quando são até 100. Quando são mais, vão 100, e a janela avisa. Ficam de fora os que dariam duas alternativas iguais, que aqui também são descartados, e os que poderiam dar no Moodle. Cada valor é um curinga `{R}` do Moodle, no enunciado, nas pistas e na solução. Numa equação, a letra continua letra: `\frac{R}{2}` vai com um espaço, `\frac{R }{2}`, porque o Moodle trocaria `{R}` pelo número. No comentário geral ele não põe os valores, e o comentário que tem um fica de fora.
 
 **Tolerância.** A relativa e a absoluta vão como estão. Com as duas, vão duas respostas com a mesma fórmula, uma para cada, porque aqui vale a maior.
 
-**Alternativas.** São o mesmo número, com os mesmos algarismos significativos. O Moodle passa para potência de dez antes: `1.59e4` em vez de `15900`. A janela avisa.
+**Alternativas.** São o mesmo número, com os mesmos algarismos significativos. Bem no meio entre dois números, o último algarismo pode ser outro: 2,405 com três algarismos é `2.40` aqui e `2.41` lá. Por isso um conjunto em que esse algarismo deixaria duas alternativas iguais não vai. O Moodle passa para potência de dez antes: `1.59e4` em vez de `15900`. A janela avisa.
 
 **Criar outros valores no Moodle** usa a mesma fórmula, mas sorteia na faixa inteira, só com o número de casas decimais, e não com o passo da aula. Isso não foi testado.
 
@@ -106,8 +106,8 @@ node scripts/check-lecture-moodle-xml-browser.mjs
 node scripts/benchmarks/lecture-moodle-xml/moodle.mjs <pasta do Moodle de testes>
 ```
 
-O terceiro importa 34 questões, dos nove tipos, pelo importador do próprio Moodle, responde a cada uma numa tentativa inteira e compara a nota com a da aula. São 14.089 respostas, certas, parciais, erradas, com partes em branco, com número ilegível, com espaço duplo e tabulação, nos limites da tolerância e com cada unidade, em inglês e com o separador do português. **As notas foram iguais em todas as questões do primeiro grupo.** Nas do segundo, a nota diferiu só nos casos avisados, e o peso, só nas questões com aviso de peso, sempre com o valor que a janela mostra. Ele também confere textos, equações, imagens, comentários e categoria no banco de dados. [Saída completa](../scripts/benchmarks/lecture-moodle-xml/results/moodle.txt).
+O terceiro importa 35 questões, dos nove tipos, pelo importador do próprio Moodle, responde a cada uma numa tentativa inteira e compara a nota com a da aula. São 14.093 respostas, certas, parciais, erradas, com partes em branco, com número ilegível, com espaço duplo e tabulação, nos limites da tolerância e com cada unidade, em inglês e com o separador do português. **As notas foram iguais em todas as questões do primeiro grupo.** Nas do segundo, a nota diferiu só nos casos avisados, e o peso, só nas questões com aviso de peso, sempre com o valor que a janela mostra. Ele também confere textos, equações, imagens, comentários e categoria no banco de dados. [Saída completa](../scripts/benchmarks/lecture-moodle-xml/results/moodle.txt).
 
-Das calculadas são 12 questões, respondidas em cada conjunto de valores do arquivo. Além da nota, ele confere em cada um o enunciado com os valores, o resultado da fórmula, as alternativas e a resposta certa que o Moodle mostra.
+Das calculadas são 13 questões, respondidas em cada conjunto de valores do arquivo. Além da nota, ele confere em cada um o enunciado com os valores, o resultado da fórmula, as alternativas e a resposta certa que o Moodle mostra.
 
 **Não foi conferido:** Moodle institucional, outras versões, outro LMS, o desenho das equações na tela do Moodle, a edição da questão depois de importada e o comportamento com várias tentativas. Do pacote de idioma português, foi usado só o separador, e não o pacote oficial.

@@ -81,6 +81,8 @@ export const CALCULATED = [
     el('div', { 'data-part': 'feedback', 'data-when': 'correct' }, p('Isso.')), el('div', { 'data-part': 'feedback', 'data-when': 'incorrect' }, p('Eram ', drawn('R'), ' Ω.'))),
   // With 0 and 2 the options are the same.
   calculatedChoice('iguais', [['x', '0', '12', '1']], 'function [certa, errada] = resposta(x)\n  certa = 2*x;\n  errada = x^2;\nend', { 'data-digits': '1' }),
+  // With 0.155 the second one is 2.4050000000000002 in the script and 2.405 in a formula: here 2.41 and 2.40, there the same.
+  calculatedChoice('vizinhas', [['a', '0.15', '0.16', '0.005'], ['b', '2.4', '2.4', '1']], 'function [certa, errada] = resposta(a, b)\n  certa = hypot(a, b);\n  errada = 2.405 + 100*(a - 0.155);\nend'),
   calculatedChoice('lista', [['x', '-3', '3', '0.25']], 'function [certa, erradas] = resposta(x)\n  certa = x/3;\n  erradas = 2*[x - 1; x + 1]/3 + 10;\nend', { 'data-digits': '10' }),
 ];
 export const CALCULATED_NEAR = { unica: ['practice'], parecidas: ['units'] };

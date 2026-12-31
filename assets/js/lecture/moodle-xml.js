@@ -118,7 +118,7 @@ function convert(object, lang, calculated) {
   const notes = [];
   let mark = null;
   const LEVELS = { algorithm: 'none', grades: 'none', 'image-path': 'none', 'gap-image': 'none', 'gap-units': 'none', 'units-scale': 'none', 'pairs-rich': 'none', 'pairs-long': 'none', 'pairs-same': 'none',
-    ...Object.fromEntries(['sealed', 'fields', 'line', 'formula', 'run', 'differs'].map(name => [`calculated-${name}`, 'none'])),
+    ...Object.fromEntries(['sealed', 'fields', 'line', 'formula', 'run', 'differs', 'same'].map(name => [`calculated-${name}`, 'none'])),
     all: 'near', negative: 'near', units: 'near', crop: 'near', spaces: 'near', 'gap-number': 'near', essay: 'near',
     // The same grade, of another total.
     practice: 'near', 'cloze-weight': 'near' };
