@@ -23,7 +23,8 @@ const SOFT = ['wires', 'crossingsTotal', 'crossingsNearPin', 'uTurns', 'bends', 
 const REFUSED = {'distribution-feeder': 'unsupported-drawing'};   // regeneration refuses busbars and SEP regions today (stage B4); the stored drawing is measured instead
 
 const statusOf = (r) => (!r.evaluated ? (r.reasons.includes('not-evaluated') || r.requested === 'conventional' ? 'not-evaluated' : `skipped:${r.trial?.skipped ?? '?'}`) : r.trial?.selected ? 'selected' : r.trial?.skipped ? `skipped:${r.trial.skipped}` : 'rejected');
-const record = (r) => ({components: r.components, effective: r.effective, status: statusOf(r), rejected: r.trial?.rejected ?? [], candidate: r.trial && r.trial.candidateCrossings !== undefined ? {crossings: r.trial.candidateCrossings, bends: r.trial.candidateBends} : null,
+const record = (r) => ({components: r.components, effective: r.effective, status: statusOf(r), rejected: r.trial?.rejected ?? [], candidate: r.trial && r.trial.candidateCrossings !== undefined ? {crossings: r.trial.candidateCrossings, bends: r.trial.candidateBends, labels: r.trial.candidateLabels ?? null, quality: r.trial.candidateQuality ?? null,
+    interface: r.trial.interfaceTrial ? {selected: !!r.trial.interfaceTrial.selected, crossings: r.trial.interfaceTrial.candidateCrossings ?? null, bends: r.trial.interfaceTrial.candidateBends ?? null, labels: r.trial.interfaceTrial.candidateLabels ?? null} : null} : null,
   topology: r.topologyTrial ? {groups: r.topologyTrial.groups, selected: !!r.topologyTrial.selected, error: r.topologyTrial.error ?? null} : null,
   labels: r.labels, ...Object.fromEntries(SOFT.map((k) => [k, r[k]]))});
 const measure = (model, profiles = ['conventional', 'hierarchical']) => {
@@ -45,14 +46,18 @@ for (const f of fixtures) {
     for (const [k, r] of Object.entries(reports)) {
       for (const h of HARD) assert.equal(r[h], 0, `${f.id} ${k}: ${h}`);
       const w = want[k];
-      for (const s of SOFT) assert.ok(r[s] <= w[s], `${f.id} ${k} ${s}: ${r[s]} > ceiling ${w[s]}`);
+      for (const s of SOFT) { assert.ok(Number.isFinite(r[s]), `${f.id} ${k} ${s} is not available (null passes any ceiling)`); assert.ok(r[s] <= w[s], `${f.id} ${k} ${s}: ${r[s]} > ceiling ${w[s]}`); }
       for (const [cls, n] of Object.entries(r.labels)) assert.ok(n <= (w.labels[cls] ?? 0), `${f.id} ${k} labels ${cls}: ${n} > ${w.labels[cls] ?? 0}`);
       assert.ok(['conventional', 'hierarchical'].includes(r.effective));
       const got = record(r);
       assert.equal(got.status, w.status, `${f.id} ${k} candidate status (a deliberate change updates the baseline)`);
       assert.deepEqual(got.rejected, w.rejected, `${f.id} ${k} rejection reasons`);
       assert.deepEqual(got.topology, w.topology, `${f.id} ${k} topology trial`);
-      if (w.candidate) { assert.ok(got.candidate, `${f.id} ${k} candidate metrics`); for (const x of ['crossings', 'bends']) assert.ok(got.candidate[x] <= w.candidate[x], `${f.id} ${k} candidate ${x}: ${got.candidate[x]} > ${w.candidate[x]}`); }
+      if (w.candidate) {
+        assert.ok(got.candidate, `${f.id} ${k} candidate metrics`);
+        for (const x of ['crossings', 'bends']) assert.ok(got.candidate[x] <= w.candidate[x], `${f.id} ${k} candidate ${x}: ${got.candidate[x]} > ${w.candidate[x]}`);
+        for (const [cls, n] of Object.entries(got.candidate.labels ?? {})) assert.ok(n <= (w.candidate.labels?.[cls] ?? 0), `${f.id} ${k} candidate labels ${cls}: ${n}`);
+      }
     }
     assert.equal(reports.conventional.components, want.conventional.components, `${f.id} components`);
   });
@@ -61,6 +66,8 @@ for (const f of fixtures) {
 test('the rejected hierarchical candidates are recorded with their own measures: inverter-motor, and the fallbacks of the synchronous converters', () => {
   if (UPDATE) return;
   const want = stored.positive;
+  assert.ok(want['inverter-motor'].hierarchical.candidate.labels && want['inverter-motor'].hierarchical.candidate.quality, 'the candidate keeps its labels and quality');
+  assert.equal(want['inverter-motor'].hierarchical.candidate.interface.selected, false, 'and the outcome of its interface trial');
   assert.equal(want['inverter-motor'].hierarchical.status, 'rejected');
   assert.ok(want['inverter-motor'].hierarchical.candidate.bends > want['inverter-motor'].conventional.bends, 'the rejected candidate is worse than the fallback, and that is why');
   assert.equal(want['dcdc-buckSync'].hierarchical.status, 'rejected');
@@ -120,7 +127,8 @@ test('negative and ambiguous fixtures: regenerable, layout measured, expectation
     if (UPDATE) continue;
     for (const [k, r] of Object.entries(reports)) {
       for (const h of HARD) assert.equal(r[h], 0, `${f.id} ${k}: ${h}`);
-      for (const s of SOFT.filter((x) => x !== 'expansions')) assert.ok(r[s] <= stored.negative[f.id][k][s], `${f.id} ${k} ${s}: ${r[s]} > ${stored.negative[f.id][k][s]}`);
+      for (const s of SOFT) { assert.ok(Number.isFinite(r[s]), `${f.id} ${k} ${s} is not available`); assert.ok(r[s] <= stored.negative[f.id][k][s], `${f.id} ${k} ${s}: ${r[s]} > ${stored.negative[f.id][k][s]}`); }
+      for (const [cls, n] of Object.entries(r.labels)) assert.ok(n <= (stored.negative[f.id][k].labels[cls] ?? 0), `${f.id} ${k} labels ${cls}: ${n}`);
       assert.equal(r.labels.power ?? 0, 0, `${f.id} ${k} power labels`);
     }
   }
