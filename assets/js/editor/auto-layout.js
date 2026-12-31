@@ -1137,11 +1137,22 @@ function searchLayout(args) {
         // A ladder draws the power nets with continuous wires, so a name that the baseline showed on a label may stay on the net without one: the identity of every
         // name (logical, primary, never moved to another pin) and the partition are still compared as before; only the visible-label comparison is left out.
         // The visible-label comparison is left out ONLY for the names of the power nets of the converter (which a continuous wire carries); every other name, the signals above all, must still be shown.
-        const powerNets = conv ? new Set([...conv.nets, ...conv.reference, ...Object.values(conv.shunts).flat(2).flatMap(p => [p.top, p.bottom]), ...conv.chain.flatMap(e => [e.from, e.to])].map(String)) : new Set();
+        // Policy of the maintainer (decision of 2026-12-31): in the hierarchical profile the VISIBLE name of a power net is not required, because the profile draws the power nets as
+        // continuous wires. It applies to every electrical power net (all its pins of the power class), of a converter or not; the names of signals, mechanical and thermal nets, the
+        // identity of every name (logical, primary, never moved to another pin) and the partition are still compared exactly as before.
+        const powerNets = new Set(conv ? [...conv.nets, ...conv.reference, ...Object.values(conv.shunts).flat(2).flatMap(p => [p.top, p.bottom]), ...conv.chain.flatMap(e => [e.from, e.to])].map(String) : []);
+        {
+          // the class of every net is read on the DRAWN baseline (components with their complete parameters), by the classes of its pins: only nets whose pins are all of the power class
+          const st = fromJSON(base.document, args.registry).state, byId = new Map(st.components.map(c => [c.id, c]));
+          for (const n of computeNets(st, args.registry)) {
+            const classes = new Set(n.ports.map(r => { const c = byId.get(r.componentId), pt = c && componentPorts(args.registry, c).find(q => q.id === r.portId); return pt && pt.kind !== 'any' ? portClass(pt) : null; }).filter(Boolean));
+            if (classes.size === 1 && classes.has('power')) for (const name of [...(n.labels ?? []).map(l => l.name), ...(n.names ?? [])]) if (name) powerNets.add(String(name));
+          }
+        }
         const nameChecks = (sg, ladder) => {
           const c = hierarchyNameChecks(baseSignature, sg);
           // the entries are [pin, net name]: the ones of the power nets are not compared, every other one must be shown again
-          if (ladder) c.names = [...baseSignature.names].filter(n => { try { return !powerNets.has(String(JSON.parse(n)[1])); } catch { return true; } }).every(n => sg.names.has(n));
+          c.names = [...baseSignature.names].filter(n => { try { return !powerNets.has(String(JSON.parse(n)[1])); } catch { return true; } }).every(n => sg.names.has(n));
           return c;
         };
         // Why a candidate is not sound, PER CANDIDATE (never in a variable shared between attempts): the partition, the name comparisons that failed, the names lost and the first
@@ -1153,7 +1164,7 @@ function searchLayout(args) {
           const isPower = n => { try { return powerNets.has(String(JSON.parse(n)[1])); } catch { return false; } };
           const missing = [...baseSignature.names].filter(n => !sg.names.has(n));
           return {stage, ladder, partition: partitionOk, names: Object.keys(checks).filter(k => !checks[k]), lost: newlyLost.slice(0, 8), lostCount: newlyLost.length,
-            unshown: missing.filter(n => !(ladder && isPower(n))).slice(0, 6), relievedNames: ladder ? missing.filter(isPower).length : 0};
+            unshown: missing.filter(n => !isPower(n)).slice(0, 6), relievedNames: missing.filter(isPower).length};
         };
         // ONE place decides the fallback: evaluateHierarchy evaluates a single candidate (the ladder or the generic bands, never both). If the ladder is not selected for any
         // reason (not drawn, relations failed, soundness, metrics, guards) the generic hierarchical drawing competes ONCE on its own merits, only while the profile budget of the
