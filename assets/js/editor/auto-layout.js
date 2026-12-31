@@ -887,14 +887,21 @@ function* stubVariants(st,registry,{w,helpers,bodyOf,grid,tick}) {
 
 /** Repair labels/grounds which are newly generated one-wire leaves. Sliding a helper can
  * remove a detour that is impossible to repair with both wire endpoints held fixed. */
-/** Identity of every defect of a drawing: the ids of the wires, pins and components it involves (no coordinates), so two drawings can be compared defect by defect. */
-export function defectIds(s,registry,bodyOf) {
-  const r=analyzeWires(s,registry,{bodyOf}),b=branchReport(s,registry), ids=new Set();
+/**
+ * Every defect of a drawing as a MULTISET of identities: kind + the ids of the wires, pins and components it involves. A defect that does not involve the wire being
+ * repaired (`free`) also carries its place (the point of a crossing, the length of an overlap), so it cannot be exchanged for another one of the same pair; one that involves
+ * `free` may slide with it, but not multiply. Returns Map(identity -> times).
+ */
+export function defectIds(s,registry,bodyOf,{free=null}={}) {
+  const r=analyzeWires(s,registry,{bodyOf}),b=branchReport(s,registry), ids=new Map();
+  const place=rec=>JSON.stringify(Object.keys(rec).sort().filter(k=>typeof rec[k]==='number'||(rec[k]&&typeof rec[k]==='object'&&!Array.isArray(rec[k]))).map(k=>[k,rec[k]]));
   const strip=rec=>JSON.stringify(Object.keys(rec).sort().filter(k=>typeof rec[k]==='string'||(Array.isArray(rec[k])&&rec[k].every(x=>typeof x==='string'))).map(k=>[k,rec[k]]));
+  const involves=rec=>free!==null&&(rec.wire===free||(rec.wires??[]).includes(free)||rec.on===free);
   for(const [kind,list] of [...Object.entries({pinsOnWire:r.pinsOnWire,bodyOverlaps:r.bodyOverlaps,throughBody:r.throughBody,overlaps:r.overlaps,crossingsNearPin:r.crossingsNearPin,crossings:r.crossings,uTurns:r.uTurns}),...Object.entries({touches:b.touches,bOverlaps:b.overlaps,strayDots:b.strayDots})])
-    for(const rec of list) ids.add(kind+strip(rec));
+    for(const rec of list){ const k=kind+strip(rec)+(involves(rec)?'':place(rec)); ids.set(k,(ids.get(k)??0)+1); }
   return ids;
 }
+export const defectsWithin=(cand,base)=>{ for(const [k,n] of cand) if(n>(base.get(k)??0)) return false; return true; };
 function stubReport(s,registry,bodyOf) {
   const r=analyzeWires(s,registry,{bodyOf}),b=branchReport(s,registry);
   return {r,b,key:[r.pinsOnWire.length,r.bodyOverlaps.length,r.throughBody.length,r.overlaps.length,b.touches.length,b.overlaps.length,b.strayDots.length,r.crossingsNearPin.length,r.crossings.length,r.uTurns.length,r.bends,r.length]};
@@ -910,35 +917,45 @@ function stubReport(s,registry,bodyOf) {
  */
 export function repairLabelsOnText(state0,registry,{helpers,bodyOf,textItems,grid,valid=()=>true,partition,budget=TEXT_REPAIR_EVALS}) {
   const shared=typeof budget==='number'?{left:budget}:budget;
+  const why={fewer:0,counts:0,defects:0,invalid:0,partition:0,overlap:0};   // refusals by kind; `overlap` = proposals dropped by the generator before they were built
+  if(shared.left<=0) return {state:state0,before:null,after:null,moved:0,tried:0,refused:0,why,exhausted:true,skipped:true};   // no budget: no sweep, no analysis
   const pairsOf=s=>new Set(labelsOnText(s,textZones(s,registry,{bodyOf,textItems,grid}),helpers,bodyOf).map(h=>h.label+'>'+h.text));
-  const original=partition(state0), baseKey=stubReport(state0,registry,bodyOf).key, baseDefects=defectIds(state0,registry,bodyOf);
+  const original=partition(state0), baseKey=stubReport(state0,registry,bodyOf).key;
   let st=state0, pairs=pairsOf(st); const start=pairs.size;
   let moved=0, tried=0, refused=0, exhausted=false;
   const tick=()=>{ if(shared.left<=0){exhausted=true;return false;} shared.left--; tried++; if(shared.tried!==undefined) shared.tried++; return true; };
+  const refuse=k=>{refused++;why[k]++;};
   for(let round=0;round<2&&pairs.size>0&&!exhausted;round++){
     const targets=[...new Set([...pairs].map(p=>p.split('>')[0]))].slice(0,16);
     let progressed=false;
     for(const id of targets){
       const w=st.wires.find(x=>[x.from,x.to].some(e=>e.componentId===id)); if(!w) continue;
-      let best=null, local=0;
-      const own=()=>local++<12&&tick();
+      const baseDefects=defectIds(st,registry,bodyOf,{free:w.id});
+      let best=null, local=0, proposed=0, yielded=0;
+      const own=()=>{ if(local++>=12) return false; proposed++; return tick(); };
       for(const cand of stubVariants(st,registry,{w,helpers,bodyOf,grid,tick:own})){
+        yielded++;
         const cp=pairsOf(cand);
-        if(cp.size>=pairs.size||![...cp].every(p=>pairs.has(p))) {refused++;continue;}   // strictly fewer, and none that was not there
+        if(cp.size>=pairs.size||![...cp].every(p=>pairs.has(p))) {refuse('fewer');continue;}   // strictly fewer, and none that was not there
         const k=stubReport(cand,registry,bodyOf).key;
-        if(k[10]>baseKey[10]+2||k[11]>baseKey[11]+8*grid) {refused++;continue;}
-        if(![...defectIds(cand,registry,bodyOf)].every(d=>baseDefects.has(d))) {refused++;continue;}   // no defect that the entry drawing did not have
+        // the counts of every defect never grow (against the drawing that entered the pass), AND no defect is new by identity
+        if(k.slice(0,10).some((v,j)=>v>baseKey[j])) {refuse('counts');continue;}
+        if(k[10]>baseKey[10]+2||k[11]>baseKey[11]+8*grid) {refuse('counts');continue;}
+        if(!defectsWithin(defectIds(cand,registry,bodyOf,{free:w.id}),baseDefects)) {refuse('defects');continue;}
         if(best&&(cp.size>best.n||(cp.size===best.n&&(k[10]*1000+k[11])>=best.cost))) continue;
-        if(!valid(cand)||partition(cand)!==original) {refused++;continue;}
+        if(!valid(cand)) {refuse('invalid');continue;}
+        if(partition(cand)!==original) {refuse('partition');continue;}
         best={cand,n:cp.size,cost:k[10]*1000+k[11],pairs:cp};
       }
+      // proposals the generator dropped before building them (overlap with another body): counted, not silent
+      if(proposed>yielded){ refused+=proposed-yielded; why.overlap+=proposed-yielded; }
       if(best){st=best.cand;pairs=best.pairs;moved++;progressed=true;}
       if(exhausted) break;
     }
     if(!progressed) break;
   }
   if(shared.refused!==undefined) shared.refused+=refused;
-  return {state:st,before:start,after:pairs.size,moved,tried,refused,exhausted};
+  return {state:st,before:start,after:pairs.size,moved,tried,refused,why,exhausted};
 }
 function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid,maxLeaves=16}) {
   let st=state,moved=0;
@@ -1264,8 +1281,8 @@ function searchLayout(args) {
     const budget={get left(){return work.textProposals;},set left(v){work.textProposals=v;},get tried(){return work.textTried;},set tried(v){work.textTried=v;},get refused(){return work.textRefused;},set refused(v){work.textRefused=v;}};
     const repaired=repairLabelsOnText(winner.document,registry,{helpers,bodyOf,textItems,grid:G,valid,partition,budget});
     const {state:st,before:start,after:now,moved}=repaired;
-    if(!moved) { winner.stats.lateText={before:start,after:start,moved:0,tried:repaired.tried,refused:repaired.refused,exhausted:repaired.exhausted,budgetLeft:work.textProposals}; return winner; }
-    const stats={...winner.stats,lateText:{before:start,after:now,moved,tried:repaired.tried,refused:repaired.refused,exhausted:repaired.exhausted,budgetLeft:work.textProposals}};
+    if(!moved) { winner.stats.lateText={before:start,after:start,moved:0,tried:repaired.tried,refused:repaired.refused,why:repaired.why,exhausted:repaired.exhausted,budgetLeft:work.textProposals,totalTried:work.textTried,totalRefused:work.textRefused}; return winner; }
+    const stats={...winner.stats,lateText:{before:start,after:now,moved,tried:repaired.tried,refused:repaired.refused,why:repaired.why,exhausted:repaired.exhausted,budgetLeft:work.textProposals,totalTried:work.textTried,totalRefused:work.textRefused}};
     measureLayout(fromJSON(st,registry).state,registry,bodyOf,G,stats,winner.warnings,stats.shaftsOpen,true);
     return {...winner,document:st,stats};
   }
