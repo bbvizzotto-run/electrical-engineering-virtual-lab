@@ -27,6 +27,7 @@ import {analyzeWires, hasUTurn, isLateRoutingSymbol} from './wire-quality.js?v=1
 import {clearPinsFromWires, reorientRepair} from './wire-clearance.js?v=1.1.183';
 
 const G_DEFAULT = 10;
+const RETURN_MARGIN = 8; // grid steps that the return rail of a ladder may sit below its lowest pin before the extra drops stop counting as frame
 /**
  * Routing profiles of the bounded candidates (docs/VISUAL-EDITOR.md "Auto-layout"). All of them obey the domain policy (routing order, forbidden
  * crossings, straight shafts); they differ in how the soft costs are balanced:
@@ -714,7 +715,7 @@ function wirePolyline(state, registry, w) {
  * (eight relations) and what only the wires tell (a common return net with a continuous rail, one reference symbol, continuous trunks, no label on a power net).
  * `frame` is what the power nets of the converter cost in this drawing (bends and length of their wires), measured, never assumed.
  */
-function converterScore(result, {registry, netlist, options = {}}, conv) {
+export function converterScore(result, {registry, netlist, options = {}}, conv) {
   const size = options.sizeOf ?? defaultSize(registry), state = fromJSON(result.document, registry).state, byId = new Map(state.components.map(c => [c.id, c]));
   const pinAt = (id, port) => { const c = byId.get(id), p = componentPorts(registry, c).find(q => q.id === port); return transformPoint(p.offset, c.rotation ?? 0, !!c.mirror, c.position); };
   const inLadder = new Set([...conv.chain.map(e => e.id), ...Object.values(conv.shunts).flat(2).map(p => p.id), ...conv.taps.map(t => t.id)]);
@@ -740,7 +741,9 @@ function converterScore(result, {registry, netlist, options = {}}, conv) {
         if (i > 1 && (pts[i].x - pts[i - 1].x === 0) !== (pts[i - 1].x - pts[i - 2].x === 0)) measured.bends++;
       }
     }
-    const railLine = wire.railY ?? Math.max(...bottoms.map(q => q.y));
+    // the ideal rail is a DESIGN margin below the lowest ladder pin, not the height the candidate happened to choose: a return drawn farther away is not discounted for the extra drops
+    const lowest = Math.max(...bottoms.map(q => q.y)), gridStep = options.grid ?? G_DEFAULT;
+    const railLine = Math.min(wire.railY ?? lowest, lowest + RETURN_MARGIN * gridStep);
     const ideal = {bends: 2, length: bottoms.length ? Math.max(...bottoms.map(q => q.x)) - Math.min(...bottoms.map(q => q.x)) + bottoms.reduce((n, q) => n + Math.max(0, railLine - q.y), 0) : 0};
     const frame = {bends: Math.min(measured.bends, ideal.bends), length: Math.min(measured.length, ideal.length), measured, ideal};
     // bends of the stubs of the net labels: measured, so that the labels the policy lets the ladder add are charged what their wires really cost
@@ -850,7 +853,7 @@ export function hierarchyNameChecks(base, found) {
  * The ways of moving a generated one-wire leaf (a label or a ground symbol): rotated and slid along the line of its anchor, with a straight or a one-bend stub,
  * never onto another body. Yields complete candidate states; the caller decides which one to keep.
  */
-function* stubVariants(st,registry,{w,helpers,bodyOf,grid}) {
+function* stubVariants(st,registry,{w,helpers,bodyOf,grid,tick}) {
   const end=[w.from,w.to].find(e=>helpers.has(e.componentId)), other=end===w.from?w.to:w.from;
   if (!end || st.wires.filter(x=>[x.from,x.to].some(e=>e.componentId===end.componentId)).length!==1) return;
   const c=st.components.find(x=>x.id===end.componentId), port=componentPorts(registry,c).find(p=>p.id===end.portId);
@@ -868,6 +871,7 @@ function* stubVariants(st,registry,{w,helpers,bodyOf,grid}) {
     // A one-bend stub can move a crowded label sideways without moving the real component.
     const offsets=straight?[[2,0],[3,0],[4,0],[6,0],[8,0],[10,0],[14,0],[18,0],[22,0]]:[[1,2],[2,2],[3,2],[4,2],[6,2],[2,3],[4,3]];
     for(const [n,m] of offsets) {
+      if(tick&&!tick()) return;   // a proposal is counted BEFORE it is built and validated
       const elbow={x:anchor.x+d[0]*n*grid,y:anchor.y+d[1]*n*grid};
       const at={x:elbow.x-ex.dir[0]*m*grid,y:elbow.y-ex.dir[1]*m*grid};
       q.position={x:at.x-ex.pos.x,y:at.y-ex.pos.y};
@@ -883,37 +887,49 @@ function* stubVariants(st,registry,{w,helpers,bodyOf,grid}) {
 
 /** Repair labels/grounds which are newly generated one-wire leaves. Sliding a helper can
  * remove a detour that is impossible to repair with both wire endpoints held fixed. */
+/** Identity of every defect of a drawing: the ids of the wires, pins and components it involves (no coordinates), so two drawings can be compared defect by defect. */
+export function defectIds(s,registry,bodyOf) {
+  const r=analyzeWires(s,registry,{bodyOf}),b=branchReport(s,registry), ids=new Set();
+  const strip=rec=>JSON.stringify(Object.keys(rec).sort().filter(k=>typeof rec[k]==='string'||(Array.isArray(rec[k])&&rec[k].every(x=>typeof x==='string'))).map(k=>[k,rec[k]]));
+  for(const [kind,list] of [...Object.entries({pinsOnWire:r.pinsOnWire,bodyOverlaps:r.bodyOverlaps,throughBody:r.throughBody,overlaps:r.overlaps,crossingsNearPin:r.crossingsNearPin,crossings:r.crossings,uTurns:r.uTurns}),...Object.entries({touches:b.touches,bOverlaps:b.overlaps,strayDots:b.strayDots})])
+    for(const rec of list) ids.add(kind+strip(rec));
+  return ids;
+}
 function stubReport(s,registry,bodyOf) {
   const r=analyzeWires(s,registry,{bodyOf}),b=branchReport(s,registry);
   return {r,b,key:[r.pinsOnWire.length,r.bodyOverlaps.length,r.throughBody.length,r.overlaps.length,b.touches.length,b.overlaps.length,b.strayDots.length,r.crossingsNearPin.length,r.crossings.length,r.uTurns.length,r.bends,r.length]};
 }
 /**
  * The generated one-wire labels that sit on the text of ANOTHER component are moved or turned (docs/VISUAL-EDITOR.md, "Colocação tardia de rótulos").
- * One budget for the whole pass (`TEXT_REPAIR_EVALS` candidates over every target, round and variant), and one IMMUTABLE baseline: a candidate must keep
- * the defect counts and stay within `bends +2` / `length +8 grid` of the drawing that entered the pass, so the cost cannot accumulate target after target.
- * A pair {label, text} is identified by ids: a step is accepted only if its pairs are a STRICT subset of the pairs before it (nothing new collides).
- * @returns {{state, before:number, after:number, moved:number, evals:number, exhausted:boolean}}
+ * - ONE budget of proposals for the whole call of the layout (`budget.left`, shared by every candidate: ladder, generic, aligned), counted BEFORE a proposal is built and
+ *   validated; at most two rounds, 16 targets and 12 proposals per target (the limits of the plan).
+ * - ONE immutable baseline (the drawing that entered the pass): bends +2 and length +8 grid in total, never per target.
+ * - Pairs {label, text} AND every defect are compared by identity (ids of wires, pins, components): a step is accepted only if its pairs and its defects are a strict subset /
+ *   a subset of what was there, so a defect cannot be swapped for another one with the same count.
+ * @returns {{state, before:number, after:number, moved:number, tried:number, refused:number, exhausted:boolean}}
  */
 export function repairLabelsOnText(state0,registry,{helpers,bodyOf,textItems,grid,valid=()=>true,partition,budget=TEXT_REPAIR_EVALS}) {
+  const shared=typeof budget==='number'?{left:budget}:budget;
   const pairsOf=s=>new Set(labelsOnText(s,textZones(s,registry,{bodyOf,textItems,grid}),helpers,bodyOf).map(h=>h.label+'>'+h.text));
-  const original=partition(state0), baseKey=stubReport(state0,registry,bodyOf).key;
+  const original=partition(state0), baseKey=stubReport(state0,registry,bodyOf).key, baseDefects=defectIds(state0,registry,bodyOf);
   let st=state0, pairs=pairsOf(st); const start=pairs.size;
-  let moved=0, evals=0, exhausted=false;
-  for(let round=0;round<3&&pairs.size>0&&!exhausted;round++){
-    const targets=[...new Set([...pairs].map(p=>p.split('>')[0]))];
+  let moved=0, tried=0, refused=0, exhausted=false;
+  const tick=()=>{ if(shared.left<=0){exhausted=true;return false;} shared.left--; tried++; if(shared.tried!==undefined) shared.tried++; return true; };
+  for(let round=0;round<2&&pairs.size>0&&!exhausted;round++){
+    const targets=[...new Set([...pairs].map(p=>p.split('>')[0]))].slice(0,16);
     let progressed=false;
     for(const id of targets){
       const w=st.wires.find(x=>[x.from,x.to].some(e=>e.componentId===id)); if(!w) continue;
-      let best=null;
-      for(const cand of stubVariants(st,registry,{w,helpers,bodyOf,grid})){
-        if(evals>=budget){exhausted=true;break;}
-        evals++;
+      let best=null, local=0;
+      const own=()=>local++<12&&tick();
+      for(const cand of stubVariants(st,registry,{w,helpers,bodyOf,grid,tick:own})){
         const cp=pairsOf(cand);
-        if(cp.size>=pairs.size||![...cp].every(p=>pairs.has(p))) continue;   // strictly fewer, and none that was not there
+        if(cp.size>=pairs.size||![...cp].every(p=>pairs.has(p))) {refused++;continue;}   // strictly fewer, and none that was not there
         const k=stubReport(cand,registry,bodyOf).key;
-        if(k.slice(0,10).some((v,j)=>v>baseKey[j])||k[10]>baseKey[10]+2||k[11]>baseKey[11]+8*grid) continue;
+        if(k[10]>baseKey[10]+2||k[11]>baseKey[11]+8*grid) {refused++;continue;}
+        if(![...defectIds(cand,registry,bodyOf)].every(d=>baseDefects.has(d))) {refused++;continue;}   // no defect that the entry drawing did not have
         if(best&&(cp.size>best.n||(cp.size===best.n&&(k[10]*1000+k[11])>=best.cost))) continue;
-        if(!valid(cand)||partition(cand)!==original) continue;
+        if(!valid(cand)||partition(cand)!==original) {refused++;continue;}
         best={cand,n:cp.size,cost:k[10]*1000+k[11],pairs:cp};
       }
       if(best){st=best.cand;pairs=best.pairs;moved++;progressed=true;}
@@ -921,7 +937,8 @@ export function repairLabelsOnText(state0,registry,{helpers,bodyOf,textItems,gri
     }
     if(!progressed) break;
   }
-  return {state:st,before:start,after:pairs.size,moved,evals,exhausted};
+  if(shared.refused!==undefined) shared.refused+=refused;
+  return {state:st,before:start,after:pairs.size,moved,tried,refused,exhausted};
 }
 function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid,maxLeaves=16}) {
   let st=state,moved=0;
@@ -987,7 +1004,7 @@ export function autoLayout(args) {
 }
 function searchLayout(args) {
   const legacy = args.options?.priority === false;
-  const work = {expansions: 0};   // of the whole call
+  const work = {expansions: 0, textProposals: TEXT_REPAIR_EVALS, textTried: 0, textRefused: 0};   // of the whole call: the budget of the late-label pass is one for every candidate (ladder, generic, aligned)
   const once = (orient, shaftSlack = 0, routingProfile = 'base', extra = {}) => autoLayoutOnce({...args, options: {...args.options, orient, shaftSlack, routingProfile, relaxed: false, bendShafts: false, ...extra, work}});
   const score = r => r.stats.routingCost * 10 + 1000 * r.warnings.length + 600 * (r.stats.pinsOnWire ?? 0) + 8000 * (r.stats.shaftsOpen ?? 0);
   // Orientation only concerns components that this call places.
@@ -1112,21 +1129,24 @@ function searchLayout(args) {
         };
         const sound = r => { const sg = hierarchySignature(r,args,groups);
           return sg.partition === baseSignature.partition && Object.values(nameChecks(sg, !!r.stats.converterKind)).every(Boolean) && [...lost(r)].every(n => oldLost.has(n)); };
-        // The ladder competes first; if it is not selected for any reason (soundness, metrics, guards), the generic hierarchical drawing competes on its own merits, within the
-        // budget of the call, and the reason the ladder was refused stays in the report.
+        // ONE place decides the fallback: evaluateHierarchy evaluates a single candidate (the ladder or the generic bands, never both). If the ladder is not selected for any
+        // reason (not drawn, relations failed, soundness, metrics, guards) the generic hierarchical drawing competes ONCE on its own merits, only while the profile budget of the
+        // call has not been spent; the reason the ladder lost, the generic one's too and the number of attempts stay in the report.
         const tryHierarchy = (alignInterfaces = false, withLadder = !!conv) => {
           const first = evaluateHierarchy(alignInterfaces, withLadder);
-          if (!withLadder || !conv || first.report.selected || first.report.converter?.refused || work.expansions > ROUTING_BUDGET) return first;
+          first.report.attempts = 1;
+          if (!withLadder || !conv || first.report.selected) return first;
+          if (work.expansions > ROUTING_BUDGET) { first.report.genericSkipped = 'budget'; return first; }
           const generic = evaluateHierarchy(alignInterfaces, false);
-          const why = {ladder: false, ladderRejected: first.report.rejected, ladderFailure: first.report.failure};
+          const why = {ladder: false, ladderRejected: first.report.rejected, ladderFailure: first.report.failure, ladderRefused: first.report.converter?.refused ?? null};
+          generic.report.attempts = 2;
           if (generic.report.selected) { generic.report.converter = {...(generic.report.converter ?? {kind: conv.kind, synchronous: conv.synchronous}), ...why}; return generic; }
-          first.report.genericRejected = generic.report.rejected;
+          first.report.genericRejected = generic.report.rejected; first.report.genericFailure = generic.report.failure; first.report.attempts = 2;
           return first;
         };
         const evaluateHierarchy = (alignInterfaces = false, withLadder = !!conv) => {
           const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
           const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces, ...(withLadder ? {converter: conv} : {})});
-          if (!raw && withLadder) return tryHierarchy(alignInterfaces, false);   // the ladder could not be drawn: the hierarchical bands still compete without it
           const found = raw && sound(raw) ? textRepair(lateRepair(refine(raw))) : null;
           const signature = found && hierarchySignature(found,args,groups);
           const hopeless = !!raw && !found;
@@ -1135,9 +1155,9 @@ function searchLayout(args) {
           const candidateScore = found && conv && withLadder ? convScore(found) : null;
           // The treatment of a ladder is only for a drawing that satisfies every relation, positions and wires: otherwise it is the generic hierarchical drawing, with no allowance
           if (candidateScore && candidateScore.failed.length) {
-            const generic = tryHierarchy(alignInterfaces, false);
-            generic.report.converter = {...(generic.report.converter ?? {kind: conv.kind, synchronous: conv.synchronous}), ladder: false, refused: candidateScore.failed};
-            return generic;
+            return {found: null, report: {selected: false, baselinePenalty, candidatePenalty, droppedEarly: false, baselineLabels: base.stats.labelsAddedByClass ?? {}, candidateLabels: null,
+              candidateQuality: null, candidateCrossings: null, candidateBends: null, failure: null, rejected: ['ladder-relations'],
+              converter: {kind: conv.kind, synchronous: conv.synchronous, ladder: false, refused: candidateScore.failed, total: baseScore.total, baseline: baseScore.score, baselineFailed: baseScore.failed, candidate: candidateScore.score, candidateFailed: candidateScore.failed}}};
           }
           const ladderBetter = !!candidateScore && candidateScore.score > baseScore.score && candidatePenalty <= baselinePenalty;
           const checks = found ? {
@@ -1241,10 +1261,11 @@ function searchLayout(args) {
     const only=new Set(winner.document.wires.map(w=>w.id));
     const valid=candidate=>{try{assertDomainGeometry(candidate,registry,only);return true;}catch{return false;}};
     const partition=s=>computeNets(s,registry).map(n=>n.ports.map(p=>p.componentId+'.'+p.portId).sort().join('|')).sort().join(';');
-    const repaired=repairLabelsOnText(winner.document,registry,{helpers,bodyOf,textItems,grid:G,valid,partition});
+    const budget={get left(){return work.textProposals;},set left(v){work.textProposals=v;},get tried(){return work.textTried;},set tried(v){work.textTried=v;},get refused(){return work.textRefused;},set refused(v){work.textRefused=v;}};
+    const repaired=repairLabelsOnText(winner.document,registry,{helpers,bodyOf,textItems,grid:G,valid,partition,budget});
     const {state:st,before:start,after:now,moved}=repaired;
-    if(!moved) { winner.stats.lateText={before:start,after:start,moved:0,evals:repaired.evals,exhausted:repaired.exhausted}; return winner; }
-    const stats={...winner.stats,lateText:{before:start,after:now,moved,evals:repaired.evals,exhausted:repaired.exhausted}};
+    if(!moved) { winner.stats.lateText={before:start,after:start,moved:0,tried:repaired.tried,refused:repaired.refused,exhausted:repaired.exhausted,budgetLeft:work.textProposals}; return winner; }
+    const stats={...winner.stats,lateText:{before:start,after:now,moved,tried:repaired.tried,refused:repaired.refused,exhausted:repaired.exhausted,budgetLeft:work.textProposals}};
     measureLayout(fromJSON(st,registry).state,registry,bodyOf,G,stats,winner.warnings,stats.shaftsOpen,true);
     return {...winner,document:st,stats};
   }

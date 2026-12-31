@@ -55,7 +55,7 @@ test('buck-live: the signal pin of the last column of the ladder faces the free 
 // ---- the pass itself: one budget, an immutable baseline, pairs by id ----
 import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';
 import {fromJSON, computeNets} from '../assets/js/editor/document.js';
-import {repairLabelsOnText, boxOf} from '../assets/js/editor/auto-layout.js';
+import {repairLabelsOnText, defectIds, boxOf} from '../assets/js/editor/auto-layout.js';
 import {getSpec} from '../assets/js/editor/domains/fastsim.js';
 import {analyzeWires} from '../assets/js/editor/wire-quality.js';
 
@@ -78,7 +78,7 @@ test('many targets: one budget for the whole pass, the result never has a pair t
   let last = null;
   for (const budget of [40, 3, 0]) {
     const o = repairLabelsOnText(ctx.state, registry, {...ctx, bodyOf: bodyOfC, grid: 10, partition: partitionOf, budget});
-    assert.ok(o.evals <= budget, `evals ${o.evals} within ${budget}`);
+    assert.ok(o.tried <= budget, `tried ${o.tried} within ${budget}`);
     assert.equal(partitionOf(o.state), original, 'same pin partition');
     const after = pairs(o.state, ctx);
     assert.ok([...after].every((p) => before.has(p)), 'no new label/text pair');
@@ -125,4 +125,30 @@ test('a manual or previous drawing is never moved by the late label pass', async
   const pos = (d) => JSON.stringify(d.components.map((c) => [c.id, c.position, c.rotation, c.mirror]).sort());
   assert.equal(pos(again.diagram), pos(first.diagram));
   assert.equal(again.stats.hierarchyTrial?.lateText ?? null, null);
+});
+
+test('the repair really repairs: a deterministic fixture with a valid variant moves labels off the text, and the result is checked defect by defect', () => {
+  const ctx = drawn(), before = pairs(ctx.state, ctx);
+  const o = repairLabelsOnText(ctx.state, registry, {...ctx, bodyOf: bodyOfC, grid: 10, partition: partitionOf});
+  assert.ok(o.moved > 0 && o.after < o.before, `before ${o.before} after ${o.after} moved ${o.moved}`);
+  const moved = ctx.state.components.filter((c) => {
+    const n = o.state.components.find((x) => x.id === c.id);
+    return JSON.stringify([c.position, c.rotation]) !== JSON.stringify([n.position, n.rotation]);
+  });
+  assert.ok(moved.length > 0 && moved.every((c) => ctx.helpers.has(c.id)), 'only generated labels changed place');
+  assert.ok([...defectIds(o.state, registry, bodyOfC)].every((d) => defectIds(ctx.state, registry, bodyOfC).has(d)), 'no defect that was not there before (by identity)');
+  assert.equal(partitionOf(o.state), partitionOf(ctx.state));
+  assert.ok([...pairs(o.state, ctx)].every((p) => before.has(p)));
+});
+
+test('one budget for the whole call: the second candidate gets what the first left, and an empty budget does no work at all', () => {
+  const ctx = drawn(), shared = {left: 10, tried: 0, refused: 0};
+  const a = repairLabelsOnText(ctx.state, registry, {...ctx, bodyOf: bodyOfC, grid: 10, partition: partitionOf, budget: shared});
+  const b = repairLabelsOnText(ctx.state, registry, {...ctx, bodyOf: bodyOfC, grid: 10, partition: partitionOf, budget: shared});
+  assert.equal(a.tried + b.tried, shared.tried);
+  assert.ok(shared.tried <= 10 && shared.left === 10 - shared.tried);
+  assert.equal(shared.left, 0, 'the budget is spent across both');
+  assert.equal(b.tried, 10 - a.tried);
+  const none = repairLabelsOnText(ctx.state, registry, {...ctx, bodyOf: bodyOfC, grid: 10, partition: partitionOf, budget: {left: 0}});
+  assert.equal(none.tried, 0); assert.equal(none.moved, 0); assert.equal(none.state, ctx.state);
 });

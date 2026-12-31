@@ -93,6 +93,24 @@ function nameDifferences(nlNetlist, diagram, registry) {
 }
 
 /**
+ * Every name the person chose is kept pin by pin: the text netlist gives one name per net, so the other names of the same net (aliases, `netNames`, labels, ports) are
+ * written back to the regenerated diagram as `netNames` anchored at the same pins. What cannot be kept (or would join two nets) is reported as a names difference,
+ * never dropped in silence. Returns the diagram to publish and the lost names.
+ */
+function restoreChosenNames(wanted, diagram, registry) {
+  if (!wanted || !wanted.size) return {diagram, lost: []};
+  const have = chosenNamesOfDiagram(diagram, registry), add = [], seen = new Set((diagram.netNames ?? []).map((x) => `${x.pin}|${x.name}`));
+  for (const [pin, names] of wanted) {
+    if (!have.has(pin)) continue;
+    for (const name of names) if (!REFERENCES[name] && !have.get(pin).has(name) && !seen.has(`${pin}|${name}`)) { add.push({name, pin}); seen.add(`${pin}|${name}`); }
+  }
+  const next = add.length ? {...diagram, netNames: [...(diagram.netNames ?? []), ...add]} : diagram;
+  const after = chosenNamesOfDiagram(next, registry), lost = [];
+  for (const [pin, names] of wanted) if (have.has(pin)) for (const name of names) if (!REFERENCES[name] && !(after.get(pin)?.has(name))) lost.push(`${pin}: ${name}`);
+  return {diagram: next, lost};
+}
+
+/**
  * Canonical connectivity of a model, in text names. The wires of a drawing are the source when there is no netlist; when both exist and give different circuits
  * nothing is chosen silently: the result carries `diverge` with the differences.
  */
@@ -137,14 +155,18 @@ export function regenerateLayout(model, opts = {}) {
   const canonical = {...copy, netlist: {components: source.components}};
   delete canonical.diagram; delete canonical.layout; delete canonical.wiring; delete canonical.drawings;
   const published = copy.diagram ? {metrics: measure(copy.diagram, registry), diagram: copy.diagram} : null;
+  let wantedNames = null;
+  try { wantedNames = copy.diagram?.components?.length ? chosenNamesOfDiagram(copy.diagram, registry) : null; } catch { wantedNames = null; }
   const profiles = {};
   for (const name of opts.profiles ?? ['conventional', 'hierarchical']) {
     const t = Date.now();
     try {
-      const r = buildDiagram({model: clone(canonical), subs: clone(subs), hierarchy: name === 'hierarchical'});
+      const built = buildDiagram({model: clone(canonical), subs: clone(subs), hierarchy: name === 'hierarchical'});
+      const restored = restoreChosenNames(wantedNames, built.diagram, registry), r = {...built, diagram: restored.diagram};
       timings[name] = Date.now() - t;
       const back = textNetlist({...clone(canonical), netlist: undefined, diagram: r.diagram});
       const differences = connectivityDifferences(withParams(withReference(source), registry), withParams(withReference(withFlags(back, flagMap(r.diagram.components ?? []))), registry), {references: REFERENCE_DOMAINS});
+      if (restored.lost.length) { differences.names = [...(differences.names ?? []), ...restored.lost]; differences.equal = false; }
       const verdict = profileVerdict(name, r.stats.hierarchyTrial ?? null);
       const errors = r.diagnostics.filter((d) => d.severity === 'error');
       profiles[name] = {ok: differences.equal && !errors.length, differences, verdict, diagnostics: r.diagnostics, warnings: r.warnings, metrics: measure(r.diagram, registry),
