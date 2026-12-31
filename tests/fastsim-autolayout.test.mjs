@@ -773,3 +773,19 @@ test('hierarchy widgets, long NET names: the label texts of the XY input net are
   const [id0, wb0] = wboxes[0], moved = {...yLabels[0], position: {x: (wb0.x0 + wb0.x1) / 2, y: (wb0.y0 + wb0.y1) / 2}};
   assert.ok(hit(textOf(moved), wb0), `a label on ${id0} is detected`);
 });
+
+test('hierarchy widgets: the commands are ordered by the part they DRIVE (band, then reading position), not by their order in the file', () => {
+  // buck-live declares the duty knob KD (it drives the PWM, in the control band) BEFORE the switch command SX (it drives the gate of the power switch, in the power band)
+  const {model} = parseExample('buck-live.evlm');
+  const m = JSON.parse(JSON.stringify(model));
+  delete m.layout; delete m.wiring; delete m.drawings;
+  const decl = m.netlist.components.map((c) => c.id);
+  assert.ok(decl.indexOf('KD') < decl.indexOf('SX'), 'the fixture declares the duty knob first');
+  const {d, state} = widgetState(m);
+  assert.equal(d.stats.hierarchyTrial.selected, true);
+  const y = (id) => state.components.find((c) => c.id === id).position.y;
+  assert.ok(y('SX') < y('KD'), `the command of the power switch (${y('SX')}) is above the duty knob (${y('KD')})`);
+  // the drivers are found by connectivity: the net of each command has a signal INPUT of a non-widget part
+  const nets = computeNets(state, createFastSimRegistry({}));
+  for (const [id, part] of [['SX', 'S1'], ['KD', 'PW1']]) assert.ok(nets.some((n) => n.ports.some((p) => p.componentId === id) && n.ports.some((p) => p.componentId === part)), `${id} drives ${part}`);
+});

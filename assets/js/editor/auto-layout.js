@@ -2414,9 +2414,35 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     // keep their offsets from it, and the order of the members is reading order with the id as the tie-break (the whole layout follows the order of the netlist: no independence from the order of the input is claimed).
     const connectedPorts = new Set();
     for (const n of nets.values()) if (n.pins.length > 1 || n.reference) for (const p of n.pins) connectedPorts.add(p.comp.id+'.'+p.port.id);
+    // The order of the members follows the signals (docs/VISUAL-EDITOR.md, "Ordenação funcional dos widgets"): a command is placed by the part it DRIVES, a result by the part it
+    // READS, both found through the nets by connectivity, never by name. The key is the band of that part (the order the bands are laid out: power, interface, thermal,
+    // mechanical, control), then its reading position inside the band; a widget with several connected inputs takes the earliest of its ports; a widget with no part on its
+    // nets (a one-pin net, or only other widgets) has no key and keeps the reading order after the ones that have one. The id is the last tie-break.
+    const BAND_ORDER = ['power','interface','thermal','mechanical','control','signal'];
+    const widgetEnds = new Map(), endsOrder = (a, b) => a[0]-b[0] || a[1]-b[1] || a[2]-b[2];
+    for (const n of nets.values()) {
+      const pins = n.pins.filter(p => !String(groups.get(p.comp.id)).startsWith('widget-'));
+      if (!pins.length) continue;
+      for (const w of n.pins) {
+        const wg = groups.get(w.comp.id);
+        if (!String(wg).startsWith('widget-') || !String(w.port.kind).startsWith('signal')) continue;
+        const wanted = pins.filter(p => w.port.kind === 'signal-out' ? p.port.kind === 'signal-in' : p.port.kind === 'signal-out');
+        for (const p of (wanted.length ? wanted : pins)) {
+          const q = placement.get(p.comp.id), band = BAND_ORDER.indexOf(groups.get(p.comp.id));
+          const key = [band < 0 ? BAND_ORDER.length : band, q.y, q.x];
+          const old = widgetEnds.get(w.comp.id);
+          if (!old || endsOrder(key, old) < 0) widgetEnds.set(w.comp.id, key);
+        }
+      }
+    }
+    const byEnds = (m,n) => {
+      const a = widgetEnds.get(m.id), b = widgetEnds.get(n.id);
+      if (a && b) return endsOrder(a, b);
+      return a ? -1 : b ? 1 : 0;
+    };
     const arrange = (g, cols, mode) => {
       if (!bounds.has(g)) return;
-      const members = [...byGroup.get(g)].sort((m,n) => placement.get(m.id).y-placement.get(n.id).y || placement.get(m.id).x-placement.get(n.id).x || (m.id < n.id ? -1 : m.id > n.id ? 1 : 0));
+      const members = [...byGroup.get(g)].sort((m,n) => byEnds(m,n) || placement.get(m.id).y-placement.get(n.id).y || placement.get(m.id).x-placement.get(n.id).x || (m.id < n.id ? -1 : m.id > n.id ? 1 : 0));
       const colGap = snapTo(WIDGET_LABEL_ROOM,G), rowGap = snapTo(100,G), n = members.length;
       const boxes = new Array(n), pin = new Array(n);
       for (let i = 0; i < n; i++) {
