@@ -1143,8 +1143,13 @@ function searchLayout(args) {
           if (ladder) c.names = [...baseSignature.names].filter(n => { try { return !powerNets.has(String(JSON.parse(n)[1])); } catch { return true; } }).every(n => sg.names.has(n));
           return c;
         };
+        // `soundWhy` keeps WHY the last candidate was not sound (for the report of the profile trial): the partition, the failed name checks, the names lost
+        let soundWhy = null;
         const sound = r => { const sg = hierarchySignature(r,args,groups);
-          return sg.partition === baseSignature.partition && Object.values(nameChecks(sg, !!r.stats.converterKind)).every(Boolean) && [...lost(r)].every(n => oldLost.has(n)); };
+          const partitionOk = sg.partition === baseSignature.partition, checks = nameChecks(sg, !!r.stats.converterKind), newlyLost = [...lost(r)].filter(n => !oldLost.has(n));
+          soundWhy = partitionOk && Object.values(checks).every(Boolean) && !newlyLost.length ? null
+            : {partition: partitionOk, names: Object.keys(checks).filter(k => !checks[k]), lost: newlyLost.slice(0, 8), lostCount: newlyLost.length, unshown: [...baseSignature.names].filter(n => !sg.names.has(n)).slice(0, 6)};
+          return !soundWhy; };
         // ONE place decides the fallback: evaluateHierarchy evaluates a single candidate (the ladder or the generic bands, never both). If the ladder is not selected for any
         // reason (not drawn, relations failed, soundness, metrics, guards) the generic hierarchical drawing competes ONCE on its own merits, only while the profile budget of the
         // call has not been spent; the reason the ladder lost, the generic one's too and the number of attempts stay in the report.
@@ -1211,6 +1216,7 @@ function searchLayout(args) {
             ...(conv ? {converter: {kind: conv.kind, synchronous: conv.synchronous, ladder: withLadder && !!found?.stats.converterKind, total: baseScore.total, baseline: baseScore.score, baselineFailed: baseScore.failed,
               candidate: candidateScore?.score ?? null, candidateFailed: candidateScore?.failed ?? null,
                 ...(candidateScore ? {frame: {candidate: candidateScore.frame, baseline: baseScore.frame}} : {})}} : {}), failure: raw ? null : (error !== errorBefore ? error?.code : null) ?? 'layout',
+            ...(hopeless && soundWhy ? {soundnessDetail: soundWhy} : {}),
             rejected: checks ? Object.keys(checks).filter(k => !checks[k]) : hopeless ? ['soundness'] : null}};
         };
         let {found, report} = tryHierarchy();
