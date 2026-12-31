@@ -131,6 +131,34 @@ try {
   for (const id of ['circuit', 'figure', 'workspace', 'params']) assert.equal(await kp(id), 5, `${id}: the question of the part opened later changed nothing`);
   console.log('PASS  a parameter changed in one part reaches the others; a run in one part shows its result in all, also in a part opened later');
 
+  // The picture for the PDF (lesson-picture.js) waits for all the parts that the lesson counted. Two of them, played by the host: the first says that it has
+  // nothing, and the state of the second comes much later than the time that a still page takes to be pictured.
+  const waits = (id) => inFrame(id, "d.documentElement.dataset.picture === 'wait'");
+  const pause = (time) => ev(`new Promise(r => setTimeout(r, ${time}))`);
+  const asks = async (id, group) => {
+    await ev(`__lesson.peers('${group}')`);
+    await ev(`__lesson.open('${id}', ${JSON.stringify(`${app}&part=params&group=`)} + '${group}', 420, 300)`);
+    await ready(id);
+    await ev(`__lesson.start('${id}', ${JSON.stringify(saved)}, 2)`);
+    return wait(() => ev(`__lesson.asked('${group}')`), `${id} asks`);
+  };
+  const changed = {...saved, model: saved.model.replace(/Kp = param\([^)]*/, 'Kp = param(7')};
+  assert.notEqual(changed.model, saved.model);
+  const two = await asks('two', 'slide8');
+  await ev(`__lesson.say('slide8', {type: 'same', to: '${two}', from: 'a'})`);
+  await pause(1200);
+  assert.equal(await waits('two'), true, 'one that has nothing does not end the wait for the other');
+  await ev(`__lesson.say('slide8', {type: 'state', to: '${two}', state: ${JSON.stringify(changed)}})`);
+  await wait(async () => !(await waits('two')) && /Kp = param\(7\b/.test(await inFrame('two', 't.modelEvlmText()')), 'the late state is shown, and the wait ends');
+  const none = await asks('none', 'slide9');
+  for (const from of ['a', 'a']) await ev(`__lesson.say('slide9', {type: 'same', to: '${none}', from: '${from}'})`);
+  await pause(400);
+  assert.equal(await waits('none'), true, 'the same part twice is one');
+  await ev(`__lesson.say('slide9', {type: 'same', to: '${none}', from: 'b'})`);
+  await wait(async () => !(await waits('none')), 'nobody has anything new');
+  assert.match(await inFrame('none', 't.modelEvlmText()'), /Kp = param\(2\b/, 'it shows the start');
+  console.log('PASS  the picture of a part opened later waits for every other part, also when the first one has nothing to send');
+
   // Back to the start in the circuit part: all of them go back.
   await inFrame('circuit', "(d.getElementById('lesson-restore').click(), true)");
   for (const id of Object.keys(parts)) {

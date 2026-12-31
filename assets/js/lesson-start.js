@@ -4,7 +4,7 @@
 // The lesson keeps where the simulation starts: the model and the figures already simulated, so that the slide opens with the graph
 // on the screen. The application and the lesson talk by messages, because the start is too large for the address:
 //   application -> lesson  {type: 'eevl-lesson-ready', parts}   it can take a start; the parts that it offers
-//   lesson -> application  {type: 'eevl-lesson-start', state, others}   where to start (and where Back to the start goes); `others`: another part is open
+//   lesson -> application  {type: 'eevl-lesson-start', state, others}   where to start (and where Back to the start goes); `others`: how many parts of it are open
 //   application -> lesson  {type: 'eevl-lesson-save', state}    the teacher saves what is on the screen as the start of the slide
 // What is changed in the slide during the class stays in the application: only the teacher's save reaches the lesson.
 // Used by EEVL FastSim and EEVL Scripts. See docs/LESSON-START.md.
@@ -84,7 +84,7 @@ export function validLessonStart(state) {
 }
 
 /**
- * Talks to the lesson around the frame. `apply(state, {others})` opens a start (`others`: another part of the simulation is open in the lesson); `capture()` gives what is on the screen as a start. Messages are
+ * Talks to the lesson around the frame. `apply(state, {others})` opens a start (`others`: how many other parts of the simulation are open in the lesson, when it says so); `capture()` gives what is on the screen as a start. Messages are
  * taken only from the window that holds this frame, or from a window around that one: the editor of a lesson presents it in a frame
  * of its own page and gives the start from its own window (a message comes from the page whose code sends it). A window around the
  * frame can already send it to another address, so its start gives it nothing new. -> {start (last start received), ready(), restore(), save()}
@@ -98,7 +98,7 @@ export function connectLesson({host = globalThis, apply, capture}) {
     const state = validLessonStart(event.data.state);
     if (!state) return;
     start = state;
-    apply(state, {others: event.data.others === true});
+    apply(state, {others: Number.isInteger(event.data.others) && event.data.others >= 0 ? event.data.others : undefined});
   });
   // The lesson may be a file of the computer or a page of Moodle: its origin is not known here, and what goes to it is the teacher's model.
   const send = (message) => lesson?.postMessage(message, '*');
@@ -131,7 +131,7 @@ export function connectLesson({host = globalThis, apply, capture}) {
  *   {type: 'restore'}       Back to the start of the slide
  *   {type: 'ask', id}       a part that opens later (on another slide) asks for what the others show; one answers with
  *                           {type: 'state', state, to: id}, which only that part takes
- *   {type: 'same', to: id}  nothing to send: this part shows the start, or a run is in progress. It counts for no order: a state still wins
+ *   {type: 'same', to: id, from}  nothing to send: `from`, a part, shows the start, or a run is in progress. It counts for no order: a state still wins
  * Each message also carries `at`, the moment it was sent.
  * `onMessage(message)` gets the messages of the other frames, never this frame's own. -> {send(message), touch(), close()}; null without a group.
  */
@@ -152,6 +152,48 @@ export function joinLessonGroup(group, onMessage, {Channel = globalThis.Broadcas
     /** Something changed here that is not sent yet (an edit while the person types): what was sent before this moment is left out. */
     touch() { latest = Math.max(now(), latest); },
     close() { channel.close(); },
+  };
+}
+/**
+ * The question of a part that opens after others (a message 'ask'), and what it waits for. While it does not know what the others show, the page is marked for
+ * the picture of the PDF of the lesson (lesson-picture.js): until one sends its state, or each one of the parts that the lesson counted said that it has
+ * nothing to send. One that is closed or does not answer holds it for `wait` ms. `send(message)` goes to the group.
+ */
+export function createLessonAsk({send, wait = 15000, mark = (waiting) => { const {dataset} = document.documentElement; if (waiting) dataset.picture = 'wait'; else delete dataset.picture; }}) {
+  const own = Math.random().toString(36).slice(2), said = new Set();
+  let id = '', asked = false, known = true, count, waiting = [];
+  const settle = () => {
+    known = true;
+    mark(false);
+    const all = waiting;
+    waiting = [];
+    for (const answer of all) answer();
+  };
+  const end = () => { id = ''; if (!known) settle(); };
+  return {
+    /** At each start. The first one asks; the next ones are Back to the start, and a late answer no longer counts. Without `others`, only the time ends it, and nothing is marked. */
+    start(others) {
+      if (asked) { end(); return; }
+      asked = true;
+      const mine = id = Math.random().toString(36).slice(2);
+      count = others;
+      known = others === 0;
+      if (others > 0) mark(true);
+      send({type: 'ask', id});
+      setTimeout(() => { if (id === mine) end(); }, wait);
+    },
+    /** A message with `to`: true when it is the state that this part asked for, which it takes once. */
+    takes(message) {
+      if (!id || message.to !== id) return false;
+      if (message.type !== 'same') { end(); return true; }
+      if (typeof message.from === 'string') said.add(message.from);
+      if (!known && said.size >= count) settle();
+      return false;
+    },
+    /** Another part asks. One that also just opened answers when it knows: `changed`, it already shows something else than the start. */
+    answer(changed, run) { if (changed || known) run(); else waiting.push(run); },
+    /** Nothing to send to the part that asked with this `to`. */
+    same(to) { send({type: 'same', to, from: own}); },
   };
 }
 const lessonClock = () => (globalThis.performance?.timeOrigin ?? 0) + (globalThis.performance?.now() ?? Date.now());

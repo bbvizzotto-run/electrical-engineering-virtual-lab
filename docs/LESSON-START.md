@@ -39,7 +39,7 @@ O início é grande demais para o endereço, então a aula e o aplicativo conver
 | De | Para | Mensagem |
 | --- | --- | --- |
 | Aplicativo | Aula | `{type: 'eevl-lesson-ready', parts}`: pode receber um início. `parts` lista as partes que o aplicativo oferece, para o editor da aula (no FastSim, `circuit`, `figure`, `workspace` e `params`; no Scripts, `code`, `figure` e `workspace`) |
-| Aula | Aplicativo | `{type: 'eevl-lesson-start', state, others}`: onde começar, e para onde **Voltar ao início** leva. `others` só vem, como `true`, quando outra parte da mesma simulação já está aberta na aula |
+| Aula | Aplicativo | `{type: 'eevl-lesson-start', state, others}`: onde começar, e para onde **Voltar ao início** leva. `others` é o número de outras partes da mesma simulação já abertas na aula |
 | Aplicativo | Aula | `{type: 'eevl-lesson-save', state}`: o professor salvou o que está na tela como início do slide |
 
 Para o PDF, a aula também pede [um retrato do quadro](LESSON-VIEW.md#o-retrato-para-o-pdf).
@@ -68,7 +68,9 @@ As partes de um grupo conversam por um `BroadcastChannel` (`eevl-lesson-<grupo>`
 | `{type: 'live', model, figures}` | Uma simulação ao vivo está em andamento numa parte: as figuras dela, até quatro vezes por segundo. As outras só trocam as figuras, se estiverem com o mesmo modelo; a workspace delas muda quando a simulação termina ou é parada |
 | `{type: 'restore'}` | **Voltar ao início** numa parte: todas voltam |
 | `{type: 'ask', id}` | Uma parte abriu depois das outras, por exemplo num slide adiante: pede o que elas mostram agora. Uma parte que já mudou desde o início responde com `{type: 'state', state, to: id}`, e só a que perguntou aplica a primeira resposta, que pode demorar até 15 s no FastSim |
-| `{type: 'same', to: id}` | Resposta de uma parte que não tem o que mandar: mostra o início ou está simulando. Não muda a ordem das mensagens, e uma resposta com `state` ainda vale. Quem perguntou com `others` marca a página com `data-picture="wait"` até uma das duas, para o [retrato do PDF](LESSON-VIEW.md#o-retrato-para-o-pdf) não sair antes do resultado |
+| `{type: 'same', to: id, from}` | Resposta da parte `from`, que não tem o que mandar: mostra o início ou está simulando. Não muda a ordem das mensagens, e uma resposta com `state` ainda vale |
+
+Enquanto não sabe o que as outras mostram, a parte que perguntou marca a página com `data-picture="wait"`, para o [retrato do PDF](LESSON-VIEW.md#o-retrato-para-o-pdf) não sair antes do resultado. Ela sabe quando chega um `state`, ou quando as `others` partes responderam `same`, cada uma contada uma vez. Uma que fechou ou não responde segura a marca por no máximo 15 s no FastSim e 32 s no EEVL Scripts, e o retrato, por no máximo 15 s. Uma parte que ainda não sabe só responde às outras depois. A regra é `createLessonAsk`, em [`lesson-start.js`](../assets/js/lesson-start.js).
 
 Só a parte em que se aperta ▶ simula.
 

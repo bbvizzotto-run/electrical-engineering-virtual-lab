@@ -286,9 +286,9 @@ export function mountLectureSimulation(element, site, paths) {
       const own = frame;
       listen = event => {
         if (!own.contentWindow || event.source !== own.contentWindow || event.data?.type !== 'eevl-lesson-ready') return;
-        // With another part of the simulation open, this one waits for what it shows before a picture of it is taken.
-        const others = Array.from(document.querySelectorAll('[data-sim]')).some(other => other !== element && other.dataset.sim === element.dataset.sim && other.dataset.appState === 'open');
-        own.contentWindow.postMessage({ type: 'eevl-lesson-start', state: start, ...(others && { others }) }, origin);
+        // How many parts of the simulation are open: this one waits for what all of them say before a picture of it is taken.
+        const others = Array.from(document.querySelectorAll('[data-sim]')).filter(other => other !== element && other.dataset.sim === element.dataset.sim && other.dataset.appState === 'open').length;
+        own.contentWindow.postMessage({ type: 'eevl-lesson-start', state: start, others }, origin);
         if (current() && element.dataset.appState === 'loading') { element.dataset.appState = 'open'; status.remove(); }
         // Open, the frame keeps its listener while it is in the page (the stage may move it, which keeps it connected); once the
         // stage drops it, the listener goes too, with the start that it holds.

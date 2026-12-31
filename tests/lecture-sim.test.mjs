@@ -388,7 +388,7 @@ test('Lecture simulações: as partes abrem uma depois da outra, no mesmo grupo,
   page.say(first.contentWindow, { type: 'eevl-lesson-ready' });
   assert.equal(circuit.dataset.appState, 'open');
   // The message was made in the context of the page: compared as data.
-  assert.deepEqual(JSON.parse(JSON.stringify(first.contentWindow.posted)), [{ message: { type: 'eevl-lesson-start', state }, origin: 'https://example.org' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(first.contentWindow.posted)), [{ message: { type: 'eevl-lesson-start', state, others: 0 }, origin: 'https://example.org' }]);
   await flush();
   assert.equal(page.of('img').length, 2, 'the next part opens');
   page.of('img')[1].fire('load');
@@ -396,7 +396,7 @@ test('Lecture simulações: as partes abrem uma depois da outra, no mesmo grupo,
   const asked = new URL(second.src).searchParams;
   assert.deepEqual([asked.get('part'), asked.get('figure'), asked.get('group')], ['figure', '2', query.get('group')], 'same group as the circuit');
   page.say(second.contentWindow, { type: 'eevl-lesson-ready' });
-  assert.equal(second.contentWindow.posted[0].message.others, true, 'the circuit is open: this one waits for what it shows');
+  assert.equal(second.contentWindow.posted[0].message.others, 1, 'the circuit is open: this one waits for what it says');
   await flush();
   page.of('img')[2].fire('load');
   const third = page.of('iframe')[2];
@@ -530,7 +530,7 @@ test('Lecture simulações: uma parte do EEVL Scripts abre o Scripts do site, co
   assert.equal(first.src.split('?')[0], `${site}experiments/scripts/`);
   assert.equal(new URL(first.src).searchParams.get('part'), 'code');
   page.say(first.contentWindow, { type: 'eevl-lesson-ready', parts: ['code', 'figure', 'workspace'] });
-  assert.deepEqual(JSON.parse(JSON.stringify(first.contentWindow.posted)), [{ message: { type: 'eevl-lesson-start', state }, origin: 'https://example.org' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(first.contentWindow.posted)), [{ message: { type: 'eevl-lesson-start', state, others: 0 }, origin: 'https://example.org' }]);
   await flush();
   page.of('img')[1].fire('load');
   const second = page.of('iframe')[1];

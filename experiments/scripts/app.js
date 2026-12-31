@@ -41,7 +41,7 @@ import { indexProjectDirectory, projectNameConflict, listVisibleDirectory, image
 import { saveProject, createProjectSaveGuard } from '../../assets/js/project-files.js';
 import { createPresenterControls } from './presenter-host.js?v=1.1.107';
 import { createMirrorCapture } from './presenter-mirror.js?v=1.1.90';
-import { connectLesson, joinLessonGroup, lessonFigures, readLessonStart } from '../../assets/js/lesson-start.js?v=1.1.183';
+import { connectLesson, createLessonAsk, joinLessonGroup, lessonFigures, readLessonStart } from '../../assets/js/lesson-start.js?v=1.1.184';
 import { SCRIPTS_LESSON_PARTS, lessonFigureAt, lessonNotation, lessonPartOf, lessonWorkspaceRows, workspaceFromLesson } from './lesson-core.js';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
 document.getElementById('col-right').append(figures.panel); // computador: Figuras na coluna direita, abaixo do Workspace (no celular a coluna é transparente)
@@ -56,9 +56,10 @@ let lesson = null, lessonGroup = null, lessonCode = null, lessonQuiet = false, l
 // sent); a run shares its result only when none came between its start and its end, and only with the code that it ran.
 let lessonRev = 0, lessonRunRev = -1, lessonRunCode = null, lessonEditPending = false, lessonRuns = 0;
 // lessonChanged: the part shows something else than the start. lessonAsk: the question of a part opened after the others.
-let lessonChanged = false, lessonAsk = '', lessonAsked = false;
+let lessonChanged = false;
 // How long a part opened later takes an answer: the others may answer only once a run or an edit ends (up to 60 tries, 0.5 s apart).
 const LESSON_ASK_TRIES = 60, LESSON_ASK_WAIT = LESSON_ASK_TRIES * 500 + 2000;
+const lessonAsk = createLessonAsk({ send: (message) => lessonGroup.send(message), wait: LESSON_ASK_WAIT });
 // The code whose results the part shows (null before a start): the figures and the workspace are older than an edit of the code.
 const LESSON_STALE = Object.freeze({});
 let lessonShownCode = null;
@@ -2825,7 +2826,6 @@ $('problems-toggle').addEventListener('click', () => {
  * the code, a run and Back to the start in one part reach the others. In the editor of the lesson (setup=1) the whole application
  * stays, and Save as the start of the slide gives the lesson what is on the screen. What changes in the class never reaches the lesson.
  */
-function endLessonAsk() { lessonAsk = ''; delete document.documentElement.dataset.picture; }
 function setupLessonStart() {
   const root = document.documentElement;
   root.dataset.lessonStart = '';
@@ -2837,19 +2837,11 @@ function setupLessonStart() {
     edit(text) { if (cm) cm.editText(text); else { editor.value = text; editor.dispatchEvent(new Event('input', { bubbles: true })); } },
   };
   lesson = connectLesson({
-    apply(state, { others = false } = {}) {
+    apply(state, { others } = {}) {
       applyLessonState(state);
       lessonChanged = false;
-      // Back to the start: a late answer to the question asked at the first start no longer counts.
-      if (lessonAsked) endLessonAsk();
       // The first start: a part that opens after the others (on a later slide) asks them what they show now.
-      if (lessonGroup && !lessonAsk && !lessonAsked) {
-        lessonAsked = true;
-        const id = lessonAsk = Math.random().toString(36).slice(2);
-        if (others) root.dataset.picture = 'wait'; // the picture for the PDF of the lesson waits for the answer (lesson-picture.js)
-        lessonGroup.send({ type: 'ask', id });
-        setTimeout(() => { if (lessonAsk === id) endLessonAsk(); }, LESSON_ASK_WAIT);
-      }
+      if (lessonGroup) lessonAsk.start(others);
     },
     capture: lessonCapture,
   });
@@ -2899,10 +2891,7 @@ function setupLessonStart() {
       if (message.type === 'restore') { clearTimeout(lessonEditTimer); lessonEditPending = false; if (running) stopBtn.click(); lesson.restore(); return; }
       // The answer to a question of a part opened later: only that part takes it, once, if nothing changed in it meanwhile.
       if (message.to !== undefined) {
-        if (message.to !== lessonAsk) return;
-        if (message.type === 'same') { delete root.dataset.picture; return; }
-        endLessonAsk();
-        if (lessonChanged) return;
+        if (!lessonAsk.takes(message) || lessonChanged) return;
       }
       // A result or a code of another part does not cover an edit being typed here: the edit goes first.
       if (lessonEditPending && flushLessonEdit()) return;
@@ -2928,15 +2917,15 @@ function lessonSnapshot() {
 /** A part opened later asks what the others show: one that shows something else than the start answers (soon, so that the parts that
  *  took the same state do not all answer at once; the first answer goes). */
 function answerLessonAsk(id) {
-  // One with nothing to send says so, unless it also just opened and asks.
-  if (!lesson?.start || typeof id !== 'string' || !id || (lessonAsk && !lessonChanged)) return;
+  // One with nothing to send says so.
+  if (!lesson?.start || typeof id !== 'string' || !id) return;
   let tries = 0;
   const answer = () => {
     // A run or an edit being typed: the answer waits for its end, even a run that fails or is stopped without sharing anything.
-    if (running || lessonEditPending) { if (!tries) lessonGroup.send({ type: 'same', to: id }); if (++tries < LESSON_ASK_TRIES) setTimeout(answer, 500); return; }
-    lessonGroup.send(lessonChanged ? { type: 'state', state: lessonSnapshot(), to: id } : { type: 'same', to: id });
+    if (running || lessonEditPending) { if (!tries) lessonAsk.same(id); if (++tries < LESSON_ASK_TRIES) setTimeout(answer, 500); return; }
+    if (lessonChanged) lessonGroup.send({ type: 'state', state: lessonSnapshot(), to: id }); else lessonAsk.same(id);
   };
-  setTimeout(answer, Math.random() * 200);
+  lessonAsk.answer(lessonChanged, () => setTimeout(answer, Math.random() * 200));
 }
 /** The script of the lesson in the editor, keeping the place of the cursor. */
 function setLessonCode(text) {
