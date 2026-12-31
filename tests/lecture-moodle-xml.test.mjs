@@ -5,7 +5,11 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { lectureMoodleQuestions, lectureMoodleXml } from '../assets/js/lecture/moodle-xml.js';
 import { messages } from '../experiments/lecture-l2/messages.js';
-import { answers, el, feedback, gap, item, lessonOf, math, NEAR, options, p, part, PNG, question, QUESTIONS, statement } from '../scripts/lib/lecture-moodle-questions.mjs';
+import { readLectureCalculated } from '../assets/js/lecture/moodle-calculated.js';
+import { lectureMoodleFormula } from '../assets/js/lecture/moodle-formula.js';
+import { createLectureScripts } from '../assets/js/lecture/script-run.js';
+import { answers, CALCULATED, calculated, calculatedChoice, CALCULATED_NEAR, el, feedback, gap, item, lessonOf, math, NEAR, options, p, part, PNG, question, QUESTIONS, statement } from '../scripts/lib/lecture-moodle-questions.mjs';
+import { LECTURE_ENGINE, withWorker } from '../scripts/lib/lecture-script-worker.mjs';
 
 const convert = (...objects) => lectureMoodleQuestions(lessonOf(objects));
 const one = (...args) => convert(question('q', ...args))[0];
@@ -96,9 +100,78 @@ test('the file has the category of the lesson and only the questions chosen', ()
   assert.deepEqual([...file.matchAll(/<question type="([a-z]+)">/g)].map(([, type]) => type), ['category', 'shortanswer', 'essay']);
 });
 
+/** The questions of these objects, with their scripts tested as the editor does. */
+async function scripted(objects, scripts = createLectureScripts(async () => LECTURE_ENGINE)) {
+  const lesson = lessonOf(objects);
+  let list;
+  await withWorker(async () => { const found = await readLectureCalculated(lesson, scripts); list = lectureMoodleQuestions(lesson, found).map(entry => ({ ...entry, ...found.get(entry.id) })); });
+  return Object.fromEntries(list.map(entry => [entry.id, entry]));
+}
+
+test('calculated: the script goes as a formula, with the values that were tested', async () => {
+  const found = await scripted(CALCULATED);
+  assert.deepEqual(Object.values(found).filter(({ level }) => level === 'none'), []);
+  assert.deepEqual(Object.fromEntries(Object.values(found).filter(({ level }) => level === 'near').map(entry => [entry.id, codes(entry, 'near')])), CALCULATED_NEAR);
+  assert.deepEqual(['filtro', 'sinais', 'potencia', 'lista'].map(id => found[id].formulas), [['1/({R}*{C}*1e-9)/(2*pi())'], ['(-pow({x},2))-(-{x})-pow((-{x}),{n})*(-2)'], ['{R}*pow({I},2)', '{R}*{I}', '{R}/{I}', 'pow({R},2)*{I}'], ['{x}/3', '2*({x}-1)/3+10', '2*({x}+1)/3+10']]);
+  // All the values when they fit, and never two equal options.
+  assert.deepEqual(['filtro', 'sinais', 'unica', 'iguais'].map(id => [found[id].sets.length, codes(found[id], 'info').filter(code => /every|some/.test(code))]), [[100, ['calculated-some']], [84, ['calculated-every']], [1, ['calculated-every']], [11, ['calculated-every']]]);
+  const { xml } = found.filtro, text = decoded(decoded(xml));
+  assert.match(xml, /^<question type="calculated">.*<defaultgrade>2<.*<tolerance>0\.02<\/tolerance><tolerancetype>1<.*<multiplier>0\.001<\/multiplier><unit_name>kHz</);
+  assert.equal([...xml.matchAll(/<dataset_item><number>/g)].length, 200);
+  // Only the value of the lesson is a value there: not the letter of an equation, nor what the teacher wrote between braces.
+  assert.ok(text.includes('R = {R} Ω e C = {C} nF, em \\(f_c = \\frac{1}{2\\pi {R }{C }} = \\sqrt{R } { =2}\\), &#123;R} e &#123;=1+1}?'), text);
+  assert.ok(text.includes('São {R} Ω.') && text.includes('Com {C} nF e \\(\\frac{R }{2}\\).'));
+  // With the two tolerances, one answer for each, in the order that does not take a unit for another.
+  const tolerances = ({ xml: own }) => [...own.matchAll(/<tolerance>([^<]+)<\/tolerance><tolerancetype>(\d)/g)].map(([, ...pair]) => pair);
+  assert.deepEqual([tolerances(found.sinais), tolerances(found.larga)], [[['0.1', '1'], ['0.05', '2']], [['5', '2'], ['0.01', '1']]]);
+  // Moodle does not put values in these comments: the one that has a value stays.
+  assert.ok(codes(found.potencia, 'info').includes('calculated-comments') && found.potencia.xml.includes('Isso.') && !found.potencia.xml.includes('Eram'));
+  assert.match(decoded(found.potencia.xml), /<p>\{=\{R\}\*pow\(\{I\},2\)\} W<\/p>/);
+  assert.match(found.pequena.xml, /<name><text>C<\/text><\/name>.*?<minimum><text>1e-7<\/text><\/minimum><maximum><text>0\.000001<\/text><\/maximum><decimals><text>7<.*<minimum><text>1\.5<\/text>.*<decimals><text>2</);
+});
+
+test('calculated: what cannot go says why', async () => {
+  const x = [['x', '1', '9', '1']], one = (id, body, field = {}) => calculated(id, x, `function y = resposta(x)\n${body}\nend`, field);
+  const two = calculated('duas', x, 'function [a, b] = resposta(x)\n  a = x; b = x;\nend', {});
+  two.content.children.find(({ attrs }) => attrs['data-part'] === 'answers').children = ['a', 'b'].map(name => item({ 'data-name': name }, p(name)));
+  const locked = one('senha', '  y = x;');
+  locked.content.children = locked.content.children.map(child => (child.attrs['data-part'] === 'script' ? el('p', { 'data-part': 'script' }) : child));
+  const found = await scripted([two, one('laco', '  y = 0;\n  for k = 1:x\n    y = y + k;\n  end'), one('erro', '  y = (x;'), one('nan', '  y = 0/(x - 3);'), one('arredonda', '  y = mod(x, 4);'),
+    calculatedChoice('sem', x, 'function [certa, erradas] = resposta(x)\n  certa = x;\n  erradas = x;\nend')]);
+  assert.deepEqual(Object.fromEntries(Object.values(found).map(entry => [entry.id, [entry.level, entry.xml, ...entry.notes.map(({ code, values }) => [code, values])]])), {
+    duas: ['none', null, ['calculated-fields', {}]], laco: ['none', null, ['calculated-line', { line: 3 }]], erro: ['none', null, ['calculated-line', { line: 2 }]], nan: ['none', null, ['calculated-run', {}]],
+    arredonda: ['none', null, ['calculated-line', { line: 2 }]], sem: ['none', null, ['calculated-run', {}]] });
+  // Without the test there is no file, and a formula that is not what the script does stops here.
+  assert.deepEqual(codes(convert(one('q', '  y = x;'))[0], 'none'), ['calculated-run']);
+  const wrong = { compile: async () => ({}), run: async (_compiled, sets) => sets.map(([value]) => [value + (value === 7 ? 1e-6 : 0)]) };
+  assert.deepEqual(codes((await scripted([one('q', '  y = x;')], wrong)).q, 'none'), ['calculated-differs']);
+  const stops = { compile: async () => { throw Object.assign(new Error('x'), { kind: 'unavailable' }); } };
+  assert.deepEqual(codes((await scripted([one('q', '  y = x;')], stops)).q, 'none'), ['calculated-run']);
+  // With a password nothing is read.
+  const lesson = { slides: [{ objects: [locked] }] };
+  assert.deepEqual([...await readLectureCalculated(lesson, wrong)], [['q', { problem: 'calculated-sealed' }]].map(([, value]) => ['senha', value]));
+});
+
+test('a script is a formula only when each step is one value from the others', () => {
+  const read = (body, first = 'function y = resposta(a, b)') => lectureMoodleFormula(`${first}\n${body}\nend`, ['R', 'C']);
+  const value = body => { const { outputs: [output] } = read(body); return [output.text, output.of([3, 4])]; };
+  assert.deepEqual(value('y = a - (b - 1) - a/(b*2)/(a/b);'), ['{R}-({C}-1)-{R}/({C}*2)/({R}/{C})', -.5]);
+  assert.deepEqual(value('y = -a^-b;'), ['(-pow({R},(-{C})))', -(3 ** -4)]);
+  assert.deepEqual(value('y = 2^3^a;'), ['pow(pow(2,3),{R})', 512]);
+  assert.deepEqual(value('a = a + 1; y = a*a;'), ['({R}+1)*({R}+1)', 16]);
+  assert.deepEqual(value('pi = 3; y = pi*b;'), ['3*{C}', 12]);
+  assert.deepEqual([-2.5, -2.4, 2.5].map(number => read('y = round(a);').outputs[0].of([number])), [-3, -2, 3]);
+  for (const [body, line] of [['y = a;\nif b > 1\n y = b;\nend', 3], ['y = a > b;', 2], ['y = [a b; b a];', 2], ['y = 1:a;', 2], ['y = 2i*a;', 2], ['y = a(1);', 2], ['int y = a;', 2], ['[y, k] = max(a);', 2], ['y = [a b]*[a b];', 2], ['y = [a b]^2;', 2], ['y = 1/[a b];', 2], ['y = c;', 2], ['y = @(x) x;', 2], ["y = 'a';", 2], ['z = a;', 1], ['disp(a)\ny = a;', 2]]) assert.deepEqual(read(body), { line }, body);
+  for (const source of ['function y = resposta(a, b)\n y = dobro(a);\nend\nfunction z = dobro(x)\n z = 2*x;\nend', 'function y = outra(a, b)\n y = a;\nend', 'function y = resposta(a)\n y = a;\nend', 'x = 1;', '']) assert.equal(lectureMoodleFormula(source, ['R', 'C']).outputs, undefined, source);
+  // A step that repeats the one before it twice would grow without end.
+  assert.deepEqual(read(`y = a;\n${Array.from({ length: 40 }, () => 'y = y*y + y;').join('\n')}`).outputs, undefined);
+});
+
 test('each reason has its text in the three languages', () => {
   const source = readFileSync(new URL('../assets/js/lecture/moodle-xml.js', import.meta.url), 'utf8');
-  const used = new Set([...source.matchAll(/note\((?:files \? )?'([a-z-]+)'(?: : '([a-z-]+)')?/g)].flatMap(([, first, second]) => [first, second]).filter(Boolean));
+  const problems = readFileSync(new URL('../assets/js/lecture/moodle-calculated.js', import.meta.url), 'utf8').match(/calculated-[a-z]+(?=')/g).filter(code => code !== 'calculated-choice');
+  assert.equal(new Set(problems).size, 6);
+  const used = new Set([...problems, ...[...source.matchAll(/note\((?:files \? |all \? )?'([a-z-]+)'(?: : '([a-z-]+)')?/g)].flatMap(([, first, second]) => [first, second]).filter(Boolean)]);
   assert.ok(used.size > 20 && used.has('gap-image'));
   for (const code of used) assert.equal(messages[`moodle-xml-${code}`]?.filter(Boolean).length, 3, code);
 });

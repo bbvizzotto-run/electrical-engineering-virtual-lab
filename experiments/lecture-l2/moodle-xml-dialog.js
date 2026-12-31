@@ -46,10 +46,10 @@ export function createMoodleXmlDialog({ label }) {
   }
 
   return {
-    /** Asks. Resolves with the questions chosen, or null. */
-    choose(lesson) {
+    /** Asks. Resolves with the questions chosen, or null. `calculated` is what readLectureCalculated() found in this lesson. */
+    choose(lesson, calculated) {
       close(null);
-      entries = lectureMoodleQuestions(lesson);
+      entries = lectureMoodleQuestions(lesson, calculated);
       const groups = LEVELS.map(level => [level, entries.map((entry, index) => ({ entry, index })).filter(({ entry }) => entry.level === level)]).filter(([, list]) => list.length);
       get('moodle-xml-summary').textContent = entries.length ? label('moodle-xml-summary') : label('moodle-xml-empty');
       report.replaceChildren(...groups.flatMap(([level, list]) => {

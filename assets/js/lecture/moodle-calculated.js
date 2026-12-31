@@ -1,0 +1,54 @@
+// The calculated questions of a lesson, ready for moodle-xml.js: the formula of each script, tested with the values that go in the file. No DOM here.
+import { lectureMoodleFormula } from './moodle-formula.js';
+import { isLectureScripted, isLectureSealed } from './question.js';
+import { lectureAnswers } from './question-answers.js';
+import { lectureVariants } from './question-test.js';
+
+/** What the window of values of Moodle takes (qtype_calculated::MAX_DATASET_ITEMS). */
+const MOST = 100;
+const close = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
+const flat = outputs => outputs.flatMap(value => (typeof value === 'object' && value !== null && value.re === undefined ? [...value] : [value]));
+
+/** All the sets of values when Moodle can have them all, or null. */
+function everySet(parameters) {
+  if (parameters.reduce((total, { count }) => total * count, 1) > MOST) return null;
+  return parameters.reduce((sets, { count, at }) => sets.flatMap(set => Array.from({ length: count }, (_, place) => [...set, at(place)])), [[]]);
+}
+
+async function read(content, scripts, options) {
+  if (isLectureSealed(content)) return { problem: 'calculated-sealed' };
+  const data = lectureAnswers.read(content), choice = data.type === 'calculated-choice';
+  if (!choice && data.gaps.length > 1) return { problem: 'calculated-fields' };
+  const { outputs, line } = lectureMoodleFormula(data.script, data.parameters.map(({ name }) => name));
+  // Of an answer, what is there after the first one is not used.
+  const wanted = outputs?.slice(0, choice ? 2 : 1);
+  if (!wanted || wanted.length < (choice ? 2 : 1) || Array.isArray(wanted[0])) return { problem: line ? 'calculated-line' : 'calculated-formula', values: line ? { line } : {} };
+  const formulas = wanted.flat(), all = everySet(data.parameters);
+  let sets = all ?? lectureVariants(data, 2 * MOST), results;
+  try {
+    const compiled = await scripts.compile(data.script, options);
+    results = await scripts.run({ ...compiled, outputs: wanted.length }, sets, options);
+  } catch (error) {
+    if (error.kind === 'stopped' || !error.kind) throw error;
+    return { problem: 'calculated-run' };
+  }
+  const states = results.map(values => lectureAnswers.solve(data, values));
+  if (states.includes('invalid')) return { problem: 'calculated-run' };
+  // The translation is not trusted: the script says what is right, for each set of the file.
+  if (results.some((values, index) => { const right = flat(values); return right.length !== formulas.length || !formulas.every(({ of }, place) => close(of(sets[index]), right[place])); })) return { problem: 'calculated-differs' };
+  // Two equal options would be a question that has no answer. Here another set is taken.
+  const ready = sets.map((values, index) => ({ values, results: flat(results[index]) })).filter((_, index) => states[index] === 'ready').slice(0, MOST);
+  return ready.length ? { formulas: formulas.map(({ text }) => text), sets: ready, every: !!all } : { problem: 'calculated-run' };
+}
+
+/**
+ * For each calculated question, by its id: { formulas, sets, every }, or { problem, values }, a reason of moodle-xml.js. `every`: the sets are all the ones that the lesson has.
+ * `scripts` is createLectureScripts(…), that runs the script as the student does.
+ */
+export async function readLectureCalculated({ slides }, scripts, options = {}) {
+  const found = new Map();
+  for (const { id, content } of slides.flatMap(({ objects }) => objects)) {
+    if (isLectureScripted(content) && content.attrs['data-question'] !== 'algorithm') found.set(id, await read(content, scripts, options));
+  }
+  return found;
+}

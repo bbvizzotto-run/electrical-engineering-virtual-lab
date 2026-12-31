@@ -6,17 +6,22 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readLectureCalculated } from '../../../assets/js/lecture/moodle-calculated.js';
 import { lectureMoodleQuestions, lectureMoodleXml } from '../../../assets/js/lecture/moodle-xml.js';
 import { lectureAnswers } from '../../../assets/js/lecture/question-answers.js';
-import { lessonOf, NEAR, QUESTIONS, WEIGHT } from '../../lib/lecture-moodle-questions.mjs';
+import { createLectureScripts } from '../../../assets/js/lecture/script-run.js';
+import { CALCULATED, CALCULATED_NEAR, lessonOf, NEAR, QUESTIONS, WEIGHT } from '../../lib/lecture-moodle-questions.mjs';
+import { LECTURE_ENGINE, withWorker } from '../../lib/lecture-script-worker.mjs';
 
 const [moodle] = process.argv.slice(2);
 if (!moodle) throw new Error('Diga a pasta do Moodle de testes.');
 
-const lesson = lessonOf(QUESTIONS);
-const found = lectureMoodleQuestions(lesson), byId = Object.fromEntries(found.map(entry => [entry.id, entry]));
+const lesson = lessonOf([...QUESTIONS, ...CALCULATED]), DIFFERENT = { ...NEAR, ...CALCULATED_NEAR };
+let calculated;
+await withWorker(async () => { calculated = await readLectureCalculated(lesson, createLectureScripts(async () => LECTURE_ENGINE)); });
+const found = lectureMoodleQuestions(lesson, calculated), byId = Object.fromEntries(found.map(entry => [entry.id, entry]));
 assert.deepEqual(found.filter(({ level }) => level === 'none'), []);
-assert.deepEqual(Object.fromEntries(found.filter(({ level }) => level === 'near').map(({ id, notes }) => [id, notes.filter(({ level }) => level === 'near').map(({ code }) => code)])), NEAR);
+assert.deepEqual(Object.fromEntries(found.filter(({ level }) => level === 'near').map(({ id, notes }) => [id, notes.filter(({ level }) => level === 'near').map(({ code }) => code)])), DIFFERENT);
 
 const read = Object.fromEntries(lesson.slides[0].objects.map(({ id, content }) => [id, lectureAnswers.read(content)]));
 const folder = mkdtempSync(join(tmpdir(), 'eevl-xml-'));
@@ -57,6 +62,27 @@ for (const a of ['um', 'x']) for (const b of ['dois', 'x']) add('treino', { a, b
 for (const a of ['um', 'x']) add('treino-uma', { a }, { gaps: [a] });
 for (const text of ['5', '6', 'abc']) add('numero', { a: { text } }, { gaps: [text] });
 
+// Every set of values of the file, with answers around the limits of the tolerance, and each unit. In the lesson, the key is what the script gave.
+for (const { id } of CALCULATED) calculated.get(id).sets.forEach(({ results }, index) => {
+  const { gaps } = read[id], variant = index + 1;
+  if (!gaps) {
+    assert.equal(lectureAnswers.solve(read[id], [results[0], results.slice(1)]), 'ready');
+    const texts = read[id].options.map(({ content }) => content[0]);
+    results.forEach((_, place) => { add(id, place, { choice: place }); Object.assign(cases.at(-1), { variant, values: calculated.get(id).sets[index].values, texts }); });
+    return;
+  }
+  lectureAnswers.solve(read[id], results);
+  const [{ name, units, absolute, relative }] = gaps, [value] = results, edge = Math.max(absolute, relative * Math.abs(value));
+  const limits = [0, .5, .99999, 1.00001, 2].flatMap(times => [value + times * edge, value - times * edge]);
+  units.length ? units.forEach(one) : one({ factor: 1 }, 0);
+  function one({ name: unit, factor }, place) {
+    for (const number of new Set([...limits, ...limits.map(limit => limit * factor)])) {
+      add(id, { [name]: { text: written(String(number)), unit: place } }, { answer: written(String(number)), ...(units.length > 1 ? { unit } : {}) });
+      Object.assign(cases.at(-1), { variant, values: calculated.get(id).sets[index].values, edge, value });
+    }
+  }
+});
+
   writeFileSync(join(folder, 'questoes.xml'), lectureMoodleXml(lesson, found));
   writeFileSync(join(folder, 'cases.json'), JSON.stringify(cases));
   const output = execFileSync('php', [join(dirname(fileURLToPath(import.meta.url)), 'import.php'), moodle, join(folder, 'questoes.xml'), join(folder, 'cases.json'), language], { encoding: 'utf8', maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -76,13 +102,33 @@ assert.deepEqual(there.lacunas.options, [
   [['passa-baixas ~ 100% = {a} #1 &quot;b&quot; \\x', ''], ['passa-altas', '<p>Não: } ~ # é o contrário.</p>'], ['=nada', '']], [['-20', ''], ['1.0E-7', '']],
   [["d'Alembert", '<p>Boa.</p>'], ['d’Alembert', '<p>Boa.</p>'], ['a}b#c~d', ''], ['\\*', '']], [['<p>\\(\\frac{a}{b} \\left\\{ c \\right\\} \\#\\)</p>', ''], ['<p>\\(x_{1}\\)</p>', '']]]);
 // The total of each question is the one of the lesson, but where it is said that it is not.
-for (const [id, { mark }] of Object.entries(there)) assert.equal(mark === read[id].weight, !(NEAR[id] ?? []).some(code => WEIGHT.includes(code)), `${id}: ${mark}, ${read[id].weight}`);
+for (const [id, { mark }] of Object.entries(there)) assert.equal(mark === read[id].weight, !(DIFFERENT[id] ?? []).some(code => WEIGHT.includes(code)), `${id}: ${mark}, ${read[id].weight}`);
 assert.deepEqual([there.lacunas.mark, there.dividida.mark, there.indivisa.mark, there.pratica.mark, there.treino.mark, there['treino-uma'].mark], [5, 8, 2, 1, 3, 1]);
 // And what the window says that it is there, is.
 for (const { id, mark, notes } of found) {
   assert.equal(there[id].mark, mark, id);
   for (const { values } of notes) if (values.there !== undefined) assert.equal(values.there, there[id].mark, id);
 }
+
+// The calculated ones, as the student reads them: the values in the text and in the solution, and never in an equation.
+const digits = text => Number(text.replace(/^<p>|( \S+)?<\/p>$/g, '').replace(separator, '.'));
+cases.forEach((test, index) => {
+  if (test.variant === undefined) return;
+  const { variants, text, general, hints, answers: options, right } = result.cases[index], shown = test.values.map(value => written(String(value))), at = `${test.id} ${test.variant}`;
+  assert.equal(variants, calculated.get(test.id).sets.length, at);
+  if (test.id === 'filtro') {
+    assert.equal(text, `<p>Corte com R = ${shown[0]} Ω e C = ${shown[1]} nF, em \\(f_c = \\frac{1}{2\\pi {R }{C }} = \\sqrt{R } { =2}\\), &#123;R} e &#123;=1+1}?</p><p>Frequência de corte</p>`);
+    assert.deepEqual([general, hints], [`<p>Com ${shown[1]} nF e \\(\\frac{R }{2}\\).</p>`, [`<p>São ${shown[0]} Ω.</p>`]]);
+  } else assert.ok(text.startsWith(`<p>Com ${read[test.id].parameters.map(({ name }, place) => `${name} = ${shown[place]}; `).join('')}`), `${at}: ${text}`);
+  if (test.texts) {
+    // Moodle writes the same number, and not always in the same way.
+    options.forEach((option, place) => assert.ok(Math.abs(digits(option) - Number(test.texts[place])) <= 1e-9 * Math.abs(test.texts[place]), `${at}: ${option}, ${test.texts[place]}`));
+  } else {
+    options.forEach(option => assert.ok(Math.abs(option - test.value) <= 1e-9 * Math.abs(test.value), `${at}: ${option}, ${test.value}`));
+    // The right answer that Moodle shows is right.
+    assert.ok(Math.abs(Number(right.answer.replace(separator, '.')) - test.value) <= Math.max(test.edge / 5, 1e-8 * Math.abs(test.value)), `${at}: ${right.answer}, ${test.value}`);
+  }
+});
 
 const different = {};
 cases.forEach((test, index) => {
@@ -96,7 +142,7 @@ for (const id of Object.keys(read)) console.log(`${id}: ${cases.filter(test => t
 if (process.env.SHOW) console.log(JSON.stringify(different, null, 1).slice(0, 6000));
 assert.ok(different.lacunas.every(({ response }) => response.gaps[1] === 'abc'), 'Só com o número ilegível');
 // What is said to be the same is the same, and what is said to be different is.
-assert.deepEqual(Object.keys(different).sort(), Object.keys(NEAR).filter(id => NEAR[id].some(code => !WEIGHT.includes(code))).sort());
+assert.deepEqual(Object.keys(different).sort(), Object.keys(DIFFERENT).filter(id => DIFFERENT[id].some(code => !WEIGHT.includes(code))).sort());
 console.log(`OK: ${cases.length} respostas corrigidas pelo Moodle e pela aula.`);
 }
 } finally { rmSync(folder, { recursive: true, force: true }); }

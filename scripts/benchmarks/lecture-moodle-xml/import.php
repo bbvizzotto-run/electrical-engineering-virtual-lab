@@ -1,7 +1,7 @@
 <?php
 // Imports a Moodle XML in the question bank of a new course, as the page of Moodle does, and grades answers with its own code.
 //   php import.php <moodle> <questions.xml> <cases.json> <en or pt_br>
-// The cases are [{ id, response, expected }], with `response` in the names of the fields of each type. Prints a JSON. Only for a Moodle of tests.
+// The cases are [{ id, response, expected, variant }], with `response` in the names of the fields of each type. `variant` is the place of a set of values. Prints a JSON. Only for a Moodle of tests.
 define('CLI_SCRIPT', true);
 [, $moodle, $file, $casesfile, $language] = $argv;
 require($moodle . '/config.php');
@@ -67,7 +67,9 @@ foreach (json_decode(file_get_contents($casesfile)) as $case) {
     $usage = question_engine::make_questions_usage_by_activity('core_question', $context);
     $usage->set_preferred_behaviour('deferredfeedback');
     $slot = $usage->add_question(question_bank::load_question($ids[$case->id]), 1);
-    $usage->start_all_questions();
+    $variant = $case->variant ?? null;
+    if ($variant === null) $usage->start_all_questions();
+    else $usage->start_question($slot, $variant);
     $question = $usage->get_question($slot, false);
     $given = $case->response;
     $response = [];
@@ -93,6 +95,9 @@ foreach (json_decode(file_get_contents($casesfile)) as $case) {
     $usage->process_action($slot, $response);
     $usage->finish_all_questions();
     $fraction = $usage->get_question_fraction($slot);
-    $result['cases'][] = ['id' => $case->id, 'fraction' => $fraction === null ? null : (float) $fraction, 'state' => get_class($usage->get_question_state($slot))];
+    // What the student reads, with the values in their places.
+    $shown = $variant === null ? [] : ['variants' => (int) $question->get_num_variants(), 'text' => $question->questiontext, 'general' => $question->generalfeedback, 'hints' => array_values(array_map(fn($hint) => $hint->hint, $question->hints)),
+        'answers' => array_values(array_map(fn($answer) => $answer->answer, $question->answers)), 'right' => $question->get_correct_response()];
+    $result['cases'][] = $shown + ['id' => $case->id, 'fraction' => $fraction === null ? null : (float) $fraction, 'state' => get_class($usage->get_question_state($slot))];
 }
 echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), "\n";

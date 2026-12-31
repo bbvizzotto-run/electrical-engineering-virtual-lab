@@ -3,7 +3,7 @@ import { createLectureAlgorithm } from './question-algorithm.js';
 import { lectureAnswers } from './question-answers.js';
 
 /** Sets of values that are different, as the students will have them: the first ones of the seeds, or all when there are fewer. */
-function variants(data, count) {
+export function lectureVariants(data, count) {
   const found = new Map();
   for (let seed = 0; seed < count * 10 && found.size < count; seed += 1) {
     const values = lectureAnswers.variant(data, seed);
@@ -38,7 +38,7 @@ export async function testLectureScript(content, scripts, { lang = 'pt-BR', coun
     if (compiled.inputs !== data.parameters.length) return { code: 'script-inputs', detail: String(compiled.inputs), line: null };
     if (compiled.outputs < outputs) return { code: 'script-outputs', detail: String(compiled.outputs), line: null };
     // In an exercise, the cases that the student will have too: the limits are among them.
-    cases = algorithmic ? createLectureAlgorithm(lectureAnswers).cases({ ...data, count }, 0) : variants(data, count);
+    cases = algorithmic ? createLectureAlgorithm(lectureAnswers).cases({ ...data, count }, 0) : lectureVariants(data, count);
     const results = await scripts.run({ ...compiled, outputs }, cases, { lang, signal, ...(algorithmic ? { shaped: true } : {}) });
     const states = results.map(values => (!algorithmic ? lectureAnswers.solve(data, values) : values.every(Boolean) ? 'ready' : 'invalid'));
     const invalid = states.indexOf('invalid');
