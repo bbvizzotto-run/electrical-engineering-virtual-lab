@@ -27,6 +27,9 @@ const REFUSED = {'distribution-feeder': 'unsupported-drawing'};
 // Spice examples (the heuristic is shared between editors): totals of the stored/parsed drawing.
 const SPICE_BASE = {rectifier: {components: 7, wires: 6, bends: 0, length: 160}, 'zener-regulator': {components: 8, wires: 7, bends: 0, length: 200}, switch: {components: 13, wires: 12, bends: 3, length: 420}, transformer: {components: 8, wires: 7, bends: 0, length: 180}};
 
+// Layout of the negative/ambiguous fixtures (stage B2 measurement): wires, crossings, bends, length, both profiles identical today. Ceilings that only go down.
+const NEGATIVE_BASE = {'floating-h-bridge': {wires: 25, crossings: 1, bends: 10, length: 2050}, 'isolated-converter': {wires: 13, crossings: 0, bends: 5, length: 1790}, 'dual-supply': {wires: 11, crossings: 0, bends: 1, length: 810}, 'switched-node': {wires: 16, crossings: 0, bends: 6, length: 2080}, 'filter-node': {wires: 11, crossings: 0, bends: 2, length: 810}, 'distinct-islands': {wires: 4, crossings: 0, bends: 16, length: 1240}, 'no-ground': {wires: 3, crossings: 0, bends: 3, length: 680}};
+
 const measured = (p) => ({components: p.metrics.components, effective: p.verdict.effective, wires: p.metrics.wires, crossings: p.metrics.crossings, bends: p.metrics.bends, length: p.metrics.length, powerLabels: p.metrics.byClass.labels.power});
 const fixtures = POSITIVE.filter((f) => !REFUSED[f.id]);
 
@@ -99,4 +102,16 @@ test('negative and ambiguous fixtures: regenerable, and their expectations are w
   // a local rail needs no reference to ground, and independent networks never share a return
   assert.deepEqual(NEGATIVE.find((f) => f.id === 'floating-h-bridge').expect.rails, ['dcp', 'dcn']);
   assert.deepEqual(NEGATIVE.find((f) => f.id === 'distinct-islands').expect.notGroupable, [['g1', 'g2'], ['a1', 'a2']]);
+});
+
+test('layout baseline of the negative/ambiguous fixtures: the drawing the ladder does not cover, with no power label and no pin on a wire', () => {
+  for (const f of NEGATIVE) {
+    const r = regenerateLayout(modelOf(f.build())), want = NEGATIVE_BASE[f.id];
+    for (const name of ['conventional', 'hierarchical']) {
+      const m = r.profiles[name].metrics;
+      assert.equal(m.pinsOnWire, 0, `${f.id} ${name}`);
+      assert.equal(m.byClass.labels.power ?? 0, 0, `${f.id} ${name} power labels`);
+      for (const k of ['wires', 'crossings', 'bends', 'length']) assert.ok(m[k] <= want[k], `${f.id} ${name} ${k}: ${m[k]} > ${want[k]}`);
+    }
+  }
 });
