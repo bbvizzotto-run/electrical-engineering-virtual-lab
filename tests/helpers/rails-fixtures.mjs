@@ -11,9 +11,27 @@ import {FIX, comp, modelOf} from './dcdc-fixtures.mjs';
 
 const fromExample = (file) => () => (file.endsWith('.json') ? JSON.parse(readFileSync(new URL(`../../experiments/fast-sim/examples/${file}`, import.meta.url), 'utf8')) : evlmView(exampleText(file), {lang: 'en'}).model);
 
-/** Positive FastSim fixtures: `build()` returns a model (netlist-only for the converters, with a stored drawing for the examples). */
+/** One PWM per gate net, all fed by one knob: a drive that leaves no gate dangling. */
+const drive = (...gates) => [...gates.map((g, i) => comp(`PW${i}`, 'pwm', {m: 'duty', g}, {carrier: 'triangle', f: 50000})), comp('K9', 'cmd_knob', {y: 'duty'}, {caption: 'D', min: 0.1, max: 0.9, step: 0.01, initial: 0.5})];
+const leg = (k, top, bottom, mid) => [comp(`S${k}h`, 'mosfet', {d: top, s: mid, g: `g${k}h`}), comp(`S${k}l`, 'mosfet', {d: mid, s: bottom, g: `g${k}l`})];
+/** Three-phase two-level inverter from discrete switches (the library `inverter_2l` expands to the same bridge), RL star load; the DC rails are `dcp` and `0`. */
+const inverter2L = () => [comp('Vs', 'vdc', {p: 'dcp', n: '0'}, {V: 400}), ...['a', 'b', 'c'].flatMap((ph, i) => [...leg(i, 'dcp', '0', ph), comp(`R${ph}`, 'resistor', {p: ph, n: 'star'}, {R: 5}), comp(`L${ph}`, 'inductor', {p: ph, n: ph}, {L: 1e-3})]).filter((c) => c.type !== 'inductor'), ...drive(...[0, 1, 2].flatMap((k) => [`g${k}h`, `g${k}l`]))];
+/** Three-level NPC from discrete parts: two sources in series give the midpoint `o`; each leg has four switches and two clamping diodes to `o`. */
+const inverterNPC = () => [comp('V1', 'vdc', {p: 'dcp', n: 'o'}, {V: 200}), comp('V2', 'vdc', {p: 'o', n: 'dcn'}, {V: 200}),
+  ...['a', 'b', 'c'].flatMap((ph, i) => [comp(`S${i}1`, 'mosfet', {d: 'dcp', s: `n${i}u`, g: `g${i}1`}), comp(`S${i}2`, 'mosfet', {d: `n${i}u`, s: ph, g: `g${i}2`}),
+    comp(`S${i}3`, 'mosfet', {d: ph, s: `n${i}d`, g: `g${i}3`}), comp(`S${i}4`, 'mosfet', {d: `n${i}d`, s: 'dcn', g: `g${i}4`}),
+    comp(`Du${i}`, 'diode', {a: 'o', k: `n${i}u`}), comp(`Dd${i}`, 'diode', {a: `n${i}d`, k: 'o'}), comp(`R${ph}`, 'resistor', {p: ph, n: 'star'}, {R: 5})]),
+  ...drive(...[0, 1, 2].flatMap((k) => [1, 2, 3, 4].map((j) => `g${k}${j}`)))];
+const roles = {  // role expected from B1 (`supply`, `return`, `reference`, `unknown`; `/negative` polarity), by net; `pending` is what a later stage will add
+  buck: {in: 'supply/positive', 0: 'reference', out: 'supply/positive', sw: 'unknown'}, buckSync: {in: 'supply/positive', 0: 'reference', out: 'supply/positive', sw: 'unknown'},
+  boost: {in: 'supply/positive', 0: 'reference', out: 'supply/positive', sw: 'unknown'}, boostSync: {in: 'supply/positive', 0: 'reference', out: 'supply/positive', sw: 'unknown'},
+  buckBoost: {in: 'supply/positive', 0: 'reference', out: 'supply/negative', sw: 'unknown'}, buckBoostNI: {in: 'supply/positive', 0: 'reference', out: 'supply/positive'},
+};
+/** Positive FastSim fixtures: `build()` returns a model (netlist-only for the converters, with a stored drawing for the examples). `roles`: what B1 must report by net. */
 export const POSITIVE = [
-  ...Object.entries({buck: FIX.buck, buckSync: FIX.buckSync, boost: FIX.boost, boostSync: FIX.boostSync, buckBoost: FIX.buckBoost, buckBoostNI: FIX.buckBoostNI}).map(([id, f]) => ({id: `dcdc-${id}`, kind: 'dc-dc', build: () => modelOf(f())})),
+  ...Object.entries({buck: FIX.buck, buckSync: FIX.buckSync, boost: FIX.boost, boostSync: FIX.boostSync, buckBoost: FIX.buckBoost, buckBoostNI: FIX.buckBoostNI}).map(([id, f]) => ({id: `dcdc-${id}`, kind: 'dc-dc', build: () => modelOf(f()), roles: roles[id]})),
+  {id: 'inverter-2l', kind: 'three-phase', build: () => modelOf(inverter2L()), roles: {dcp: 'supply/positive', 0: 'reference', a: 'unknown', b: 'unknown', c: 'unknown'}, pending: {a: 'phase (B3)', b: 'phase (B3)', c: 'phase (B3)', star: 'neutral (B3)'}},
+  {id: 'inverter-npc', kind: 'three-phase', build: () => modelOf(inverterNPC()), roles: {dcp: 'supply/positive', dcn: 'return', o: 'unknown'}, pending: {o: 'midpoint (B3): two sources in series give conflicting evidence today'}},
   {id: 'buck-live', kind: 'dc-dc', build: fromExample('buck-live.evlm')},
   {id: 'dab-battery', kind: 'bridge', build: fromExample('dab-battery.json')},
   {id: 'inverter-motor', kind: 'three-phase', build: fromExample('inverter-motor.json')},
@@ -22,9 +40,9 @@ export const POSITIVE = [
 ];
 /** Spice examples (the sharing of the heuristic between the editors is an explicit goal); text from experiments/circuit-editor/examples.js. */
 export const SPICE_POSITIVE = ['rectifier', 'zener-regulator', 'switch', 'transformer'];
+/** PENDING (B1 adapter): the Spice netlist uses other terminal names and types (`V`, `R`, `D`...); role expectations for Spice rails come with that adapter. */
+export const SPICE_ROLES_PENDING = 'B1 adapter for the Spice terminals';
 
-/** One PWM per gate net, all fed by one knob: a drive that leaves no gate dangling. */
-const drive = (...gates) => [...gates.map((g, i) => comp(`PW${i}`, 'pwm', {m: 'duty', g}, {carrier: 'triangle', f: 50000})), comp('K9', 'cmd_knob', {y: 'duty'}, {caption: 'D', min: 0.1, max: 0.9, step: 0.01, initial: 0.5})];
 const load = (extra = []) => [comp('Cx', 'capacitor', {p: 'out', n: '0'}, {C: 1e-4}), comp('Rx', 'resistor', {p: 'out', n: '0'}, {R: 20}), ...extra];
 /** Negative and ambiguous fixtures (netlists of the FastSim text model). */
 export const NEGATIVE = [
