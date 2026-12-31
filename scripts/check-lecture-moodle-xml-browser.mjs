@@ -13,6 +13,7 @@ const LESSON = lessonOf('Filtro RC &amp; 2ª lei', [
   slide('inicio', '<div data-role="text" id="texto"><p>Só na aula.</p></div>'),
   slide('eq', `<div data-role="text" id="eqs"><p><code data-math="display" id="eq-1" data-number="">V = RI</code></p></div>${question('escolha', 'choice', `${statement('Pela equação <a data-ref="eq-1"></a>, com <code data-math="inline">f &lt; 1</code>?')}${options('100', '')}`)}`),
   slide('perto', question('todas', 'choice', `${statement('Marque duas.')}${options('50', '50', '')}`, ' data-multiple="true"')),
+  slide('treino', question('pratica', 'truefalse', statement('Só para treinar.'), ' data-answer="true" data-weight="0"')),
   slide('fora', question('estranha', 'choice', `${statement('Nota que não existe lá.')}${options('100', '37')}`)),
   slide('calculada', question('dobro', 'calculated', `${statement('Dobro de <span data-parameter="x"></span>?')}<ul data-part="parameters" hidden><li data-name="x" data-min="1" data-max="50" data-step="1"></li></ul>
     <pre data-part="script" hidden><code>function y = resposta(x)\n  y = 2*x;\nend</code></pre><ul data-part="answers" hidden><li data-name="y" data-tolerance="0.01"></li></ul>`)),
@@ -33,12 +34,13 @@ try {
   await openLesson(page, LESSON, 'filtro.html');
   await open();
   const first = await state();
-  assert.deepEqual(first.groups, ['Corrigidas do mesmo jeito no Moodle (2)', 'Corrigidas de outro jeito no Moodle (1)', 'Não podem ir (2)', 'Antes de usar']);
+  assert.deepEqual(first.groups, ['Mesma correção e mesmo peso no Moodle (2)', 'Correção ou peso diferentes no Moodle (2)', 'Não podem ir (2)', 'Antes de usar']);
   // What is graded in another way is not ticked, and what cannot go cannot be ticked.
   assert.deepEqual(first.rows, [
-    ['Pela equação (1), com f < 1?', 'Slide 2 · Múltipla escolha · ID escolha', true, false], ['Verdade?', 'Slide 6 · Verdadeiro ou falso · ID oculta', true, false], ['Marque duas.', 'Slide 3 · Múltipla escolha · ID todas', false, false],
-    ['Nota que não existe lá.', 'Slide 4 · Múltipla escolha · ID estranha', false, true], ['Dobro de […]?', 'Slide 5 · Calculada · ID dobro', false, true]]);
-  assert.match(first.reasons.join('\n'), /Tem alternativa que vale 0%[^]*O Moodle não aceita nota de 37%[^]*calculada ainda não é exportada/);
+    ['Pela equação (1), com f < 1?', 'Slide 2 · Múltipla escolha · ID escolha', true, false], ['Verdade?', 'Slide 7 · Verdadeiro ou falso · ID oculta', true, false], ['Marque duas.', 'Slide 3 · Múltipla escolha · ID todas', false, false],
+    ['Só para treinar.', 'Slide 4 · Verdadeiro ou falso · ID pratica', false, false],
+    ['Nota que não existe lá.', 'Slide 5 · Múltipla escolha · ID estranha', false, true], ['Dobro de […]?', 'Slide 6 · Calculada · ID dobro', false, true]]);
+  assert.match(first.reasons.join('\n'), /Tem alternativa que vale 0%[^]*só prática[^]*O Moodle não aceita nota de 37%[^]*calculada ainda não é exportada/);
   assert.match(await ev("document.querySelector('.moodle-question').textContent"), /Cita algo que fica fora da questão/);
   assert.deepEqual(first.accept, ['Baixar (2)', false]);
   await page.shot('moodle-xml-janela');
@@ -72,7 +74,7 @@ try {
   await page.size(390, 780);
   await open();
   const narrow = await state();
-  assert.equal(narrow.groups[0], 'Se corrigen igual en Moodle (2)');
+  assert.equal(narrow.groups[0], 'Misma corrección y mismo peso en Moodle (2)');
   assert.ok(await ev("(box => box.scrollWidth <= box.clientWidth && document.querySelector('#moodle-xml-dialog').getBoundingClientRect().right <= innerWidth)(document.querySelector('#moodle-xml-report'))"), 'Cabe na tela estreita');
   await page.shot('moodle-xml-estreita');
   await press('moodle-xml-cancel');

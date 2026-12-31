@@ -478,10 +478,10 @@ A exportação seletiva Moodle XML será complementar à integração SCORM 1.2 
 | `choice` | `multichoice`, com `single` e `fraction` | O Moodle soma as porcentagens, sem a regra do conjunto exato: só difere quando há alternativa que vale 0% |
 | `truefalse` | `truefalse` | — |
 | `numeric` | `numerical` | A tolerância é absoluta: exportar `T`, que é um número fixo para cada resposta |
-| `short` | `shortanswer`, com `usecase` | Apóstrofos curvos e retos são diferentes no Moodle: vão as duas formas |
+| `short` | `shortanswer`, com `usecase` | Apóstrofos curvos e retos são diferentes no Moodle: vão as duas formas. Espaços a mais no meio da resposta contam como erro lá |
 | `matching` | `matching` | Item sem par é uma pergunta vazia. A segunda coluna só mostra texto: com imagem ou equação, não vai |
-| `essay` | `essay` | A solução vai como comentário geral e como informação para avaliadores |
-| `cloze` | `cloze` | `choice` só de texto vira `MULTICHOICE`, e com equação ou imagem vira `MULTICHOICE_V`. Lacuna não tem unidade |
+| `essay` | `essay` | A solução vai como comentário geral e como informação para avaliadores. Lá vale 1 ponto; aqui, nada |
+| `cloze` | `cloze` | `choice` só de texto vira `MULTICHOICE`, e com equação ou imagem vira `MULTICHOICE_V`. Lacuna não tem unidade. A questão vale a soma dos pesos das lacunas, e um número ilegível só zera a sua lacuna |
 | `calculated`, `calculated-choice` | Calculadas | Só quando o script é uma fórmula simples |
 | `algorithm` | — | Sem equivalente |
 | `hint`, `solution`, `data-when` | Pistas, `generalfeedback` e comentários combinados | — |

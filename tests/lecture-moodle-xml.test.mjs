@@ -50,12 +50,30 @@ function pairs(...list) { return el('dl', { 'data-part': 'pairs' }, ...list.flat
 
 test('what does not go as it is, is said', () => {
   const noted = (...args) => codes(one(...args), 'info');
-  assert.deepEqual(noted('truefalse', { 'data-answer': 'true', 'data-weight': '0', 'data-reveal': 'never' }, statement(), part('hint', p('p')), part('solution', p('s'))), ['never', 'practice', 'hints']);
+  assert.deepEqual(noted('truefalse', { 'data-answer': 'true', 'data-reveal': 'never' }, statement(), part('hint', p('p')), part('solution', p('s'))), ['never', 'hints']);
   assert.deepEqual(noted('numeric', { 'data-units': 'V' }, statement(), answers(item({ 'data-value': '1' })), el('div', { 'data-part': 'feedback', 'data-when': 'correct' }, p('x'))), ['comments', 'unit']);
-  assert.deepEqual(noted('short', {}, statement(), answers(item({ 'data-value': 'a b' }))), ['spaces']);
   assert.deepEqual(noted('truefalse', { 'data-answer': 'true' }, statement()), []);
-  assert.deepEqual(noted('essay', {}, statement(), part('solution', p('s'))), ['essay']);
-  assert.deepEqual(codes(one('choice', { 'data-multiple': 'true' }, statement(), options(item({ 'data-grade': '100' }, p('a'), feedback('Boa')), item({ 'data-grade': '-100' }, p('b')))), 'near'), []);
+});
+
+test('another weight, or another reading of the answer, is never offered as the same', () => {
+  const near = (...args) => { const entry = one(...args); assert.equal(entry.level, 'near'); return entry.notes.filter(({ level }) => level === 'near').map(({ code, values }) => [code, values]); };
+  const value = text => answers(item({ 'data-value': text })), hole = name => el('span', { 'data-gap': name });
+  assert.deepEqual(near('truefalse', { 'data-answer': 'true', 'data-weight': '0' }, statement()), [['practice', {}]]);
+  assert.deepEqual(near('essay', {}, statement(), part('solution', p('s'))), [['essay', {}]]);
+  assert.deepEqual(near('short', {}, statement(), value('a b')), [['spaces', {}]]);
+  assert.equal(one('short', {}, statement(), value(' ab ')).level, 'same');
+  const two = (attrs, first, second) => ['cloze', attrs, statement(p(hole('a'), hole('b'))), gap('a', 'short', first, value('um')), gap('b', 'short', second, value('dois'))];
+  // The weight that nobody wrote is 1, and the sum of the gaps is 2.
+  assert.deepEqual(near(...two({}, {}, {})), [['cloze-weight', { here: 1, there: 2 }]]);
+  assert.deepEqual(near(...two({ 'data-weight': '3' }, {}, {})), [['cloze-weight', { here: 3, there: 2 }]]);
+  assert.deepEqual(near(...two({ 'data-weight': '0' }, {}, {})), [['practice', {}]]);
+  const weights = (...args) => { const entry = one(...args); assert.equal(entry.level, 'same'); return [...entry.xml.matchAll(/\{(\d+):SHORTANSWER/g)].map(([, weight]) => weight); };
+  assert.deepEqual(weights(...two({ 'data-weight': '2' }, {}, {})), ['1', '1']);
+  assert.deepEqual(weights(...two({ 'data-weight': '9' }, {}, { 'data-weight': '2' })), ['3', '6']);
+  // A number that cannot be read stops the whole question here, and only its gap there. Alone, it is the same.
+  const number = gap('b', 'numeric', {}, value('5'));
+  assert.deepEqual(near('cloze', { 'data-weight': '2' }, statement(p(hole('a'), hole('b'))), gap('a', 'short', {}, value('um')), number), [['gap-number', {}]]);
+  assert.equal(one('cloze', {}, statement(p(hole('b'))), number).level, 'same');
 });
 
 test('the name joins the blocks of the statement with a space', () => {

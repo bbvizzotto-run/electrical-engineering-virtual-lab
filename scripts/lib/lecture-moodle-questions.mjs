@@ -25,7 +25,9 @@ export const QUESTIONS = [
   question('pequeno', 'numeric', { 'data-units': 'F' }, statement(), answers(item({ 'data-value': '1e-7', 'data-tolerance': '1e-9' }), item({ 'data-value': '-0.5', 'data-tolerance': '0.25', 'data-grade': '0' }))),
   question('escala', 'numeric', { 'data-units': 'pF=1 nF=0.001 F=1e-12' }, statement(), answers(item({ 'data-value': '470', 'data-relative-tolerance': '0.05' }))),
   question('misturadas', 'numeric', { 'data-units': 'V=1 mV=1000' }, statement(), answers(item({ 'data-value': '2000', 'data-tolerance': '1', 'data-grade': '0' }), item({ 'data-value': '2', 'data-tolerance': '0.1' }))),
-  question('curta', 'short', {}, statement(), answers(item({ 'data-value': "lei de  d'Alembert" }), item({ 'data-value': 'cap*tor' }), item({ 'data-value': '2\\*x' }), item({ 'data-value': 'tensão', 'data-grade': '50' }), item({ 'data-value': 'a.b|c(d', 'data-grade': '20' }), item({ 'data-value': '"onda"' }))),
+  question('curta', 'short', {}, statement(), answers(item({ 'data-value': "d'Alembert" }), item({ 'data-value': 'cap*tor' }), item({ 'data-value': '2\\*x' }), item({ 'data-value': 'tensão', 'data-grade': '50' }), item({ 'data-value': 'a.b|c(d', 'data-grade': '20' }), item({ 'data-value': '"onda"' }))),
+  question('espacos', 'short', {}, statement(), answers(item({ 'data-value': "lei de  d'Alembert" }))),
+  question('pratica', 'truefalse', { 'data-answer': 'true', 'data-weight': '0' }, statement()),
   question('exata', 'short', { 'data-case': 'true' }, statement(), answers(item({ 'data-value': 'Volt' }))),
   question('pares', 'matching', { 'data-shuffle': 'true' }, statement(), el('dl', { 'data-part': 'pairs' }, el('dt', {}, p('Capacitância ', math('C'))), el('dd', {}, p('farad < 1')), el('dt', {}, p('Indutância'), image), el('dd', {}, p('henry')),
     el('dt', {}, p('Mútua')), el('dd', {}, p('henry')), el('dt', {}), el('dd', {}, p('tesla'))), when('partial', 'Em parte.')),
@@ -35,11 +37,18 @@ export const QUESTIONS = [
     gap('ganho', 'numeric', { 'data-units': 'dB', 'data-weight': '2' }, answers(item({ 'data-value': '-20', 'data-tolerance': '0.5' }), item({ 'data-value': '1e-7', 'data-grade': '50' }))),
     gap('nome', 'short', {}, answers(item({ 'data-value': "d'Alembert" }, feedback('Boa.')), item({ 'data-value': 'a}b#c~d', 'data-grade': '50' }), item({ 'data-value': '\\*' }))),
     gap('eq', 'choice', {}, options(item({ 'data-grade': '100' }, p(math('\\frac{a}{b} \\left\\{ c \\right\\} \\#'))), item({}, p(math('x_{1}')))))),
+  // Gaps of 1, 1 and 2 in a question of 8: 2, 2 and 4.
+  question('dividida', 'cloze', { 'data-weight': '8' }, statement(p(el('span', { 'data-gap': 'a' }), ' ', el('span', { 'data-gap': 'b' }), ' ', el('span', { 'data-gap': 'c' }))),
+    gap('a', 'short', {}, answers(item({ 'data-value': 'um' }))), gap('b', 'choice', {}, options(item({ 'data-grade': '100' }, p('sim')), item({}, p('não')))), gap('c', 'short', { 'data-weight': '2' }, answers(item({ 'data-value': 'dois' }), item({ 'data-value': 'quase', 'data-grade': '50' })))),
+  question('indivisa', 'cloze', { 'data-weight': '3' }, statement(p(el('span', { 'data-gap': 'a' }), ' ', el('span', { 'data-gap': 'b' }))), gap('a', 'short', {}, answers(item({ 'data-value': 'um' }))), gap('b', 'short', {}, answers(item({ 'data-value': 'duas palavras' })))),
+  question('numero', 'cloze', { 'data-weight': '2' }, statement(p(el('span', { 'data-gap': 'a' }))), gap('a', 'numeric', {}, answers(item({ 'data-value': '5' })))),
 ];
 function math2() { return p(math('V = RI', true, { id: 'eq-1', 'data-number': '' })); }
 export function gap(name, type, attrs, list) { return el('div', { 'data-part': 'gap', 'data-gap-type': type, 'data-name': name, ...attrs }, list); }
 
-/** What Moodle grades in another way, and why. */
-export const NEAR = { todas: ['all'], negativa: ['negative'], misturadas: ['units'] };
+/** What Moodle grades or weighs in another way, and why. */
+export const NEAR = { todas: ['all'], negativa: ['negative'], misturadas: ['units'], espacos: ['spaces'], pratica: ['practice'], texto: ['essay'], lacunas: ['cloze-weight', 'gap-number'], indivisa: ['cloze-weight', 'spaces'] };
+/** The reasons that change only the total of the question, and not the part of it that an answer gets. The teacher grades an essay. */
+export const WEIGHT = ['practice', 'cloze-weight', 'essay'];
 
 export const lessonOf = (objects, title = 'Aula 1/2: R & C') => validateLecture({ version: LECTURE_VERSION, lang: 'pt-BR', title, slides: [{ id: 's', title: 'S', objects }] });

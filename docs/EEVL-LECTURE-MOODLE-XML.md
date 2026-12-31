@@ -7,8 +7,8 @@
 ## Para o professor
 
 1. **Escolha.** A janela separa as questões em três grupos:
-   - **Corrigidas do mesmo jeito no Moodle**: já vêm marcadas.
-   - **Corrigidas de outro jeito no Moodle**: vêm desmarcadas, com a diferença escrita. Só vão se o professor marcar.
+   - **Mesma correção e mesmo peso no Moodle**: já vêm marcadas.
+   - **Correção ou peso diferentes no Moodle**: vêm desmarcadas, com a diferença escrita. Só vão se o professor marcar.
    - **Não podem ir**: com o motivo.
 2. **No curso**, abra o banco de questões, escolha **Importar**, o formato **Moodle XML**, e envie o arquivo. As questões entram numa categoria com o título da aula.
 3. **Confira uma** antes de usar num questionário.
@@ -21,14 +21,27 @@ Importar duas vezes cria cópias: o Moodle não atualiza a questão que já est�
 
 As regras saem do código do Moodle 4.5: `question/format/xml/format.php` e o `question.php` de cada tipo.
 
-**Corrigidas de outro jeito**
+**Correção diferente**
 
 | Caso | Aqui | No Moodle |
 | --- | --- | --- |
 | Várias respostas, com alternativa que vale 0% | Marcá-la tira a nota máxima | Não muda nada |
 | Uma resposta, ou lacuna de escolha, com alternativa negativa | A questão nunca vale menos que zero | Tira pontos do questionário |
 | Numérica em que a resposta com a unidade trocada cai em outra resposta | Compara o valor já convertido | Compara também o número sem converter, e pode dar zero a uma resposta certa |
+| Resposta curta, ou lacuna, com espaço no meio | Espaços a mais não contam | Tornam a resposta errada |
+| Duas ou mais lacunas, uma delas numérica, e o aluno escreve algo que não é um número | Nada é corrigido até ele arrumar | Essa lacuna vale zero, e as outras contam |
+| Dissertativa | Não vale nota | O professor corrige |
 | Imagem recortada | Aparece o recorte | Aparece inteira |
+
+**Peso diferente**, com a mesma correção. O professor muda o peso no questionário.
+
+| Caso | Aqui | No Moodle |
+| --- | --- | --- |
+| Só prática (peso 0) | Não conta na nota | Vale 1 ponto |
+| Dissertativa | Não conta na nota | Vale 1 ponto |
+| Lacunas | Vale o peso da questão, que é 1 se ninguém escolheu outro | Vale a soma dos pesos das lacunas, que são inteiros |
+
+O peso da questão com lacunas é repartido entre elas quando a divisão dá números inteiros: com peso 8 e lacunas de 1, 1 e 2, vão 2, 2 e 4, e a questão fica no primeiro grupo.
 
 **Não podem ir**
 
@@ -66,6 +79,6 @@ node scripts/check-lecture-moodle-xml-browser.mjs
 node scripts/benchmarks/lecture-moodle-xml/moodle.mjs <pasta do Moodle de testes>
 ```
 
-O terceiro importa 15 questões, dos sete tipos, pelo importador do próprio Moodle, responde a cada uma numa tentativa inteira e compara a nota com a da aula. São 686 respostas, certas, parciais, erradas, com partes em branco, nos limites da tolerância e com cada unidade, em inglês e com o separador do português. **As notas foram iguais em todas as questões do primeiro grupo.** Nas três do segundo, diferiram exatamente nos casos avisados. Ele também confere textos, equações, imagens, comentários e categoria no banco de dados. [Saída completa](../scripts/benchmarks/lecture-moodle-xml/results/moodle.txt).
+O terceiro importa 20 questões, dos sete tipos, pelo importador do próprio Moodle, responde a cada uma numa tentativa inteira e compara a nota com a da aula. São 809 respostas, certas, parciais, erradas, com partes em branco, com número ilegível, com espaço duplo e tabulação, nos limites da tolerância e com cada unidade, em inglês e com o separador do português. **As notas foram iguais em todas as questões do primeiro grupo.** Nas do segundo, a nota diferiu só nos casos avisados, e o peso, só nas questões com aviso de peso. Ele também confere textos, equações, imagens, comentários e categoria no banco de dados. [Saída completa](../scripts/benchmarks/lecture-moodle-xml/results/moodle.txt).
 
 **Não foi conferido:** Moodle institucional, outras versões, outro LMS, o desenho das equações na tela do Moodle, a edição da questão depois de importada e o comportamento com várias tentativas. Do pacote de idioma português, foi usado só o separador, e não o pacote oficial.
