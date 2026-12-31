@@ -160,7 +160,7 @@ export function settleDiagram({ before, after, ...args }) {   // `before` and `a
   const document = (x) => (x && !x.format ? { format: FORMAT, ...x } : x);
   return settleDrawing({ ...args, before: document(before), after: document(after), options: { sizeOf: bodySize, domain: 'fastsim' } });
 }
-function layoutNetlist({ model, previous = null, router = 'grid', orient = true, priority = true, branches = true, hierarchy = false }, registry, nl, bundles) {
+function layoutNetlist({ model, previous = null, router = 'grid', orient = true, priority = true, branches = true, hierarchy = false, phaseTimes = false }, registry, nl, bundles) {
   let comps = nl.components.map((c) => ({ ...toEditorComponent(c), ...(c.disabled ? { disabled: true } : {}), ...(c.bypass ? { bypass: true } : {}), ...(c.group ? { group: c.group } : {}) }));
   const fromWiring = documentFromWiring(comps, model.layout, model.wiring, registry, model.drawings);
   const sizeOf = bodySize;
@@ -179,6 +179,7 @@ function layoutNetlist({ model, previous = null, router = 'grid', orient = true,
   const run = (kind) => autoLayout({
     registry, netlist: { components: comps }, previous: fromWiring ?? previous, positions: model.layout ?? {},
     options: { sizeOf, groundTypes: GROUND_TYPES, referenceNames: REFERENCE_NAMES, seedPriority, orient, priority, router: kind, domain: 'fastsim', namedNets, branches, textItems,
+      phaseTimes: !!phaseTimes,
       hierarchy: hierarchy && !bundles && !model.wiring && !(model.drawings ?? []).some(c => c.type === 'sep_region'),
       widgetRole: c => isFastSimWidget(c.type) ? (isFastSimCommand(c.type) ? 'widget-control' : 'widget-result') : undefined },
   });

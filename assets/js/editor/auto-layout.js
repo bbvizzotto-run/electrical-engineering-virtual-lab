@@ -1170,12 +1170,17 @@ function searchLayout(args) {
           first.report.genericRejected = generic.report.rejected; first.report.genericFailure = generic.report.failure; first.report.genericSoundnessDetail = generic.report.soundnessDetail ?? null; first.report.attempts = 2;
           return first;
         };
+        // Optional per-phase clock of the trial (`options.phaseTimes`, for the benchmark only: the numbers vary from run to run, so they are never in a report by default).
+        const phaseMs = args.options?.phaseTimes ? {} : null;
+        const timed = (k, fn) => { if (!phaseMs) return fn(); const t0 = performance.now(); try { return fn(); } finally { phaseMs[k] = (phaseMs[k] ?? 0) + performance.now() - t0; } };
         const evaluateHierarchy = (alignInterfaces = false, withLadder = !!conv) => {
           const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
-          const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces, ...(withLadder ? {converter: conv} : {})});
-          const rawDetail = raw ? soundDetail(raw, 'raw') : null;
-          const found = raw && !rawDetail ? textRepair(lateRepair(refine(raw))) : null;
-          const signature = found && hierarchySignature(found,args,groups);   // computed ONCE for the drawing that would be selected, after the late repairs
+          const raw = timed('route', () => attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces, ...(withLadder ? {converter: conv} : {})}));
+          const rawDetail = raw ? timed('soundness', () => soundDetail(raw, 'raw')) : null;
+          const refined = raw && !rawDetail ? timed('refine', () => refine(raw)) : null;
+          const repaired = refined ? timed('lateRepair', () => lateRepair(refined)) : null;
+          const found = repaired ? timed('textRepair', () => textRepair(repaired)) : null;
+          const signature = found && timed('soundness', () => hierarchySignature(found,args,groups));   // computed ONCE for the drawing that would be selected, after the late repairs
           const finalDetail = found ? soundDetail(found, 'final', signature) : null;
           const hopeless = !!raw && !found;
           const candidatePenalty = found ? penalty(found) : null;
@@ -1239,6 +1244,7 @@ function searchLayout(args) {
         winner = report.selected ? found : base;
         if (report.selected && base.stats.branchTrial) found.stats.branchTrial = {...base.stats.branchTrial, selected:false};
         finalized = true;
+        if (phaseMs) report = {...report, phaseMs: Object.fromEntries(Object.entries(phaseMs).map(([k, v]) => [k, Math.round(v * 10) / 10]))};
         winner.stats.hierarchyTrial = report;
       }
     }
