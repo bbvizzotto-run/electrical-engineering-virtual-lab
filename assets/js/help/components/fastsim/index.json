@@ -119,6 +119,7 @@
     "thermal_ground",
     "thermal_resistor",
     "thyristor",
+    "timer",
     "to_file",
     "torque_meter",
     "torque_sensor",

@@ -19,8 +19,9 @@ import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctio
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { widgetSignalNames } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
-import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs } from './blocks.js';
+import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs, timerBlockConfig } from './blocks.js';
 import { isInheritTs, resolveInheritedTs, inheritErrorText } from './inherit-ts.js';
+import {traceTimerCuts} from './timer.js';
 import { createNetwork } from './network.js';
 import { INTERNAL_CURRENT, PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
 import { expandPowerMeters } from './meter-expand.js';
@@ -150,6 +151,10 @@ const defaultParams = (type) => Object.fromEntries(Object.entries(DESC[type]?.pa
 /* ----------------------------- netlist ----------------------------- */
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const normComp = (c) => {
+  if (c.type === 'timer' && (c.params?.domain ?? 'continuous') === 'continuous') {
+    const {Ts, offset, ...params} = c.params ?? {};
+    c = {...c, params};
+  }
   const alias = FASTSIM_ALIASES[c.type];
   const n = alias || isUnifiedBox(c.type) || c.type === 'quantizer' || MEASURE_TYPES.includes(c.type) ? normalizeComponent(c) : { ...c };
   return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {}, ...(c.disabled === true ? { disabled: true } : {}), ...(c.bypass === true ? { bypass: true } : {}), ...(c.group ? { group: c.group } : {}) };
@@ -1107,6 +1112,7 @@ const GROUND_TYPE = { ground: 'e', mech_ground: 'm', thermal_ground: 'th' };
 export function resolvedParams(c, resolved = {}) {
   const params = {}, dflt = defaultParams(c.type);
   for (const k of new Set([...Object.keys(dflt), ...Object.keys(c.params)])) {
+    if (c.type === 'timer' && (c.params.domain ?? 'continuous') === 'continuous' && (k === 'Ts' || k === 'offset')) continue;
     let val = c.expanded ? undefined : resolved.params?.[c.id]?.[k];   // expandFaults already merged them
     if (val === undefined) {
       val = c.params[k] ?? dflt[k];
@@ -1514,6 +1520,10 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
 
   /* 1b) período herdado (Ts = -1): resolvido antes da ordenação, pois a passagem direta de alguns blocos depende de Ts (zpk/rpk, nlss) */
   inheritSampleTimes(blocks, signals);
+  for (const b of blocks) if (b.type === 'timer') {
+    const config = timerBlockConfig(b.params, b.id);
+    if (config.warning) warnings.push(config.warning);
+  }
   for (const b of blocks) if (b.A.includes(EFFECTIVE_TS)) b.A = b.A.map((v) => (v === EFFECTIVE_TS ? Number(b.params.Ts) || 0 : v));
 
   /* 2) ordenação topológica */
@@ -1538,6 +1548,10 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     for (const b of demote) { b.params = { ...b.params, method: 'predictive' }; warnings.push(`${b.id}: integrador em laço de realimentação usa Tustin preditivo (entrada atual estimada por 2u[k-1]-u[k-2]); defina method=predictive ou euler para silenciar`); }
   }
   const sorted = order.map((i) => blocks[i]);
+  const timerTrace = sim.switchingEvents ? traceTimerCuts(sorted).timers : new Set();
+  for (const b of sorted) if (b.type === 'timer' && b.params.domain !== 'discrete' && !timerTrace.has(b.id)) {
+    warnings.push(`${b.id}: Timer contínuo avaliado na grade/cortes aceitos; bordas e vencimentos subpasso não localizados (${sim.switchingEvents ? 'origem não rastreável' : 'eventos desligados'})`);
+  }
 
   /* 3) larguras */
   for (const s of scalarSigs) { signals[s].width = 1; signals[s].dtype = 'real'; }

@@ -625,6 +625,13 @@ const BLOCK = {
   },
   tdelay: ({text}) => text('e⁻ˢᵗ', 'mid', 'mid', 14, {tex: 'e^{-s\\tau_d}'}),
   delayn: ({text}) => text('z⁻ᴺ', 'mid', 'mid', 14, {tex: 'z^{-N}'}),
+  timer: ({path, text, p, W}) => {
+    text(String(p.mode ?? 'ton').toUpperCase(), 'mid', 12, 10);
+    const x = W / 2 - 24;
+    path(`M${x} 24h10v-6h18v6h20`);
+    const mode = p.mode ?? 'ton', on = mode === 'ton' ? 20 : 10, off = mode === 'tof' ? 38 : mode === 'tp' ? 24 : 28;
+    path(`M${x} 35h${on}v-6h${off-on}v6h${48-off}`);
+  },
   deadtime: ({path, p}) => {
     const shift = p.timingMode === 'overlap' ? -5 : 5;
     path(`M16 25H${26+shift}V15H${54-shift}V25H64M16 35H${26-shift}V45H${54+shift}V35H64`);

@@ -9,6 +9,7 @@
  * @module fastsim/engine
  */
 import { minSamplingPeriod } from './min-ts.js';
+import {traceTimerCuts, timerAdvance} from './timer.js';
 import { BLOCKS, WIDGET_SINKS, sigLength, sineFactor, sampleRate, latchNext, pairEdge } from './blocks.js';
 import { solveAugmented } from '../core/matrix.js';
 import { recordingStride } from '../core/recording.js';
@@ -164,7 +165,7 @@ function physicalInputs(plan, inst, sigs, c, sources, trajectories) {
 const timeSlack = (a, b) => 8 * Number.EPSILON * Math.max(Math.abs(a), Math.abs(b));
 const sameTime = (a, b) => Math.abs(a - b) <= timeSlack(a, b);
 const clockKey = ({Ts, offset}) => Ts + ',' + (offset || 0);
-function digitalClocks(blocks, dt) {
+function digitalClocks(blocks, dt, force = false) {
   const clocks = new Map(), owners = new Map();
   let variable = false;
   const aligned = t => sameTime(t, Math.round(t / dt) * dt);
@@ -177,7 +178,7 @@ function digitalClocks(blocks, dt) {
     if (!clocks.has(key)) clocks.set(key, {Ts, offset, index: 0, next: offset, due: offset === 0});
     owners.set(b, clocks.get(key));
   }
-  if (!variable) return null; // keep the integer-grid path for aligned models
+  if (!variable && !force) return null; // keep the integer-grid path unless another event can cut it
   const list = [...clocks.values()];
   return {
     clocks, owners,
@@ -190,6 +191,39 @@ function digitalClocks(blocks, dt) {
           if (!(clock.next > t + timeSlack(t, clock.next))) throw new Error('fastsim: resolução numérica insuficiente para o período de amostragem');
         }
         if (clock.next < next && !sameTime(clock.next, next)) next = clock.next;
+      }
+      return next;
+    },
+  };
+}
+
+// Planifica somente cortes cujas origens foram provadas constantes por
+// trechos. As avaliações usam sinais separados e uma cópia de cada estado;
+// nenhuma chamada provisória modifica os clocks, a rede ou o Timer aceito.
+// Os cortes entram no mesmo laço dos relógios (não numa fila acumulativa).
+function timerCutPlanner(trace, inst, sigs) {
+  if (!trace?.timers.size) return null;
+  const byId = new Map(inst.map(b => [b.pb.id, b]));
+  const shadow = sigs.slice();
+  for (const pb of trace.stages) for (const i of pb.outSig) shadow[i] = new Float64Array(sigs[i].length);
+  const stages = trace.stages.map(pb => ({
+    b: byId.get(pb.id), ins: pb.inSig.map(i => shadow[i]), outs: pb.outSig.map(i => shadow[i]),
+  }));
+  const at = {t: 0, k: 0, dt: 0, dry: true, left: false};
+  return {
+    next(t, end) {
+      at.t = t;
+      let next = end;
+      const offer = time => { if (Number.isFinite(time) && time > t + timeSlack(t, time) && time < next - timeSlack(next, time)) next = time; };
+      for (const {b, ins, outs} of stages) {
+        if (b.type === 'timer') {
+          const state = {...b.state};
+          outs[0][0] = timerAdvance(state, t, ins[0][0]);
+          offer(state.due);
+        } else {
+          b.B.output(b.state, ins, outs, at);
+          if (b.type === 'step') offer(b.state.t0);
+        }
       }
       return next;
     },
@@ -291,7 +325,8 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
   if (plan.mech) mechDec = tuneDecimation(plan.mech.net, 'mechanical', mechDec);
   if (plan.therm) thDec = tuneDecimation(plan.therm.net, 'thermal', thDec);
   const sigs = plan.signals.map((s) => new Float64Array(sigLength(s.width, s.dtype)));
-  const scheduler = sim.switchingEvents ? digitalClocks(plan.blocks, dt) : null;
+  const timerTrace = sim.switchingEvents ? traceTimerCuts(plan.blocks) : null;
+  const scheduler = sim.switchingEvents ? digitalClocks(plan.blocks, dt, !!timerTrace?.timers.size) : null;
   const c = { t: 0, k: 0, dt, prevDt: dt, variable: !!scheduler, dry: false, inputs: new Map() };
   /* commands of the widgets (`commands`: {take(step, t), pending?()}): applied at a step boundary, only to `input` blocks; the log keeps the step and instant really used (not in a continuous run, which has no end and no result: the queue gives its commands, drainLog) */
   const inputIds = new Set(plan.blocks.filter((b) => BLOCKS[b.type]?.isInput).flatMap((b) => BLOCKS[b.type].channels(String(b.id))));
@@ -303,6 +338,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
     const state = B.init(b.params, { id: b.id, dt, tStop: continuous ? Infinity : sim.tStop, clock: scheduler?.owners.get(b), variable: !!scheduler, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost, S0: b.S0, A: b.A, warn: (m) => log(`aviso: ${m}`) });
     return { B, state, ins: b.inSig.map((i) => sigs[i]), outs: b.outSig.map((i) => sigs[i]), type: b.type, pb: b };
   }).filter((b) => b.type !== 'probe' && b.type !== 'to_file' && !WIDGET_SINKS.has(b.type));
+  const timerPlanner = timerCutPlanner(timerTrace, inst, sigs);
   const updaters = inst.filter((b) => b.B.update);
   const ms = createMultiStage(plan, inst, c, log);   // heun / rk4 / rosenbrock over the signal loop (null when no integrator asks for them)
 
@@ -839,17 +875,17 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
   let lastYield = now();
   let lastProg = -1;
   const baseDt = dt;
-  let k = 0, grid = true, next = 0, clockCuts = 0;
+  let k = 0, grid = true, next = 0, clockCuts = 0, timerCuts = 0;
   for (let tick = 0; k <= N; tick++) {
     c.k = tick;
     c.t = grid ? k * baseDt : next;
     const end = (k + 1) * baseDt;
     c.prevDt = c.dt;
     const deadline = scheduler?.advance(c.t, end) ?? end;
-    next = k === N ? end : deadline;
+    next = k === N ? end : (timerPlanner?.next(c.t, deadline) ?? deadline);
     const closesGrid = next === end;
     const dt = c.dt = grid && closesGrid ? baseDt : Math.min(baseDt, next - c.t);
-    if (!closesGrid) clockCuts++;
+    if (!closesGrid) { if (next < deadline) timerCuts++; else clockCuts++; }
     if (tick % 1024 === 0 && signal && signal.aborted) throw abortErr();
     if (yieldMs > 0 && (tick & 255) === 0 && now() - lastYield >= yieldMs) { yield { k, t: c.t }; lastYield = now(); drainInputs = true; }
     if (onProgress && k % every === 0 && k !== lastProg) { lastProg = k; onProgress(Number.isFinite(N) ? k / N : 0); }
@@ -1030,6 +1066,6 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
   let topologies = 0, hits = 0, misses = 0;
   for (const s of Object.values(st)) { const a = s.stats(); topologies += a.topologies; hits += a.cacheHits; misses += a.cacheMisses; }
   const scriptCalls = inst.reduce((a, b) => a + (b.type === 'script' ? b.state.calls : 0), 0);
-  return { t, signals: signalsOut, times, rates, ...(commands ? { inputLog, inputRefused, inputDiscarded: commands.pending?.() ?? 0 } : {}), stats: { ...(steady ? { steadyStart: steady } : {}), minTs: minSamplingPeriod(plan.blocks.map((b) => ({ id: b.id, type: b.type, params: b.params }))), recordingDecimation: dec, mechDecimation: mechDec, thermalDecimation: thDec, steps: N, clockCuts, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources || !!scheduler,
+  return { t, signals: signalsOut, times, rates, ...(commands ? { inputLog, inputRefused, inputDiscarded: commands.pending?.() ?? 0 } : {}), stats: { ...(steady ? { steadyStart: steady } : {}), minTs: minSamplingPeriod(plan.blocks.map((b) => ({ id: b.id, type: b.type, params: b.params }))), recordingDecimation: dec, mechDecimation: mechDec, thermalDecimation: thDec, steps: N, clockCuts, ...(timerPlanner ? {timerCuts} : {}), wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources || !!scheduler,
     diodeLocalization, eventDivisions: evMode ? Math.max(1, Math.round(1 / eventQuant)) : 0, events: nEvents + sourceEvents, sourceEvents, recoverySplits: st.e?.stats().recoverySplits ?? 0, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
 }

@@ -180,3 +180,30 @@ export function timerAdvance(s, t, command, emit, tick) {
 export function timerPreview(s, t, command, tick) {
   return timerAdvance({...s}, t, command, undefined, tick);
 }
+
+/**
+ * Caminhos cujas entradas são constantes por trechos e cujos cortes podem ser
+ * conhecidos antes de avançar a rede. Subconjunto conservador: degraus,
+ * constantes, álgebra pura explicitamente sem memória e cascatas de Timer
+ * contínuo. Não assume que uma senoide, PWM, sensor ou script seja constante.
+ * blocks já estão em ordem topológica; devolve apenas os ancestrais necessários.
+ */
+export function traceTimerCuts(blocks) {
+  const staticTypes = new Set(['constant','step','gain','sum','product','compare','logic','not','datatype','mux','demux']);
+  const known = new Set(), trace = [], timers = new Set();
+  for (const b of blocks) {
+    const timer = b.type === 'timer' && b.params.domain === 'continuous';
+    if (!(timer || staticTypes.has(b.type)) || !b.inSig.every(i => known.has(i))) continue;
+    b.outSig.forEach(i => known.add(i)); trace.push(b);
+    if (timer) timers.add(b.id);
+  }
+  const needed = new Set();
+  const stages = [];
+  for (let j = trace.length - 1; j >= 0; j--) {
+    const b = trace[j];
+    if (!timers.has(b.id) && !b.outSig.some(i => needed.has(i))) continue;
+    stages.push(b);
+    b.inSig.forEach(i => needed.add(i));
+  }
+  return {stages: stages.reverse(), timers};
+}

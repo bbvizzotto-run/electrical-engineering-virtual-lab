@@ -32,6 +32,7 @@ import { createBlackBoxInstance } from './blackbox.js';
 import { adcChannels, dacChannels, adcRead, dacWrite, delaySteps, perChannel } from './dsp-peripherals.js';
 import { createPwmChannel } from './dsp-pwm.js';
 import { isInheritTs } from './inherit-ts.js';
+import {timerConfig, timerState, timerAdvance, timerPreview} from './timer.js';
 import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './transforms.js';
 import { zipConfig } from './zip.js';
 import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, effectiveFrequency, deltaCurrents, requestedPowers, effectivePriority, internalAngle } from './cpl-ac.js';
@@ -113,11 +114,11 @@ export function dspOffset(p) {
  * O `nlss` só herda no domínio discreto.
  */
 export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'pid', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
-  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']));
+  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'timer']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
 export function inheritsTs(type, p) {
   if (!INHERITS_TS.has(type) || !isInheritTs(p?.Ts)) return false;
-  return type !== 'nlss' || String(p.domain ?? 'continuous').toLowerCase() === 'discrete';
+  return !['nlss', 'timer'].includes(type) || String(p.domain ?? 'continuous').toLowerCase() === 'discrete';
 }
 const bcast = (a, b, id) => {
   if (a === b) return a;
@@ -576,6 +577,33 @@ BLOCKS.latch = {
     }
   },
   update: (s) => { s.st.set(s.nx); },
+};
+/** Timer C1: discrete clock or accepted continuous control step. Substep
+ * edge localisation is a separate engine integration; do not promise it here. */
+export function timerBlockConfig(p, id) {
+  return timerConfig({...p, T: scalar(p.T, 'T', id), ...(p.domain === 'discrete' ? {Ts: scalar(p.Ts, 'Ts', id)} : {})}, id);
+}
+BLOCKS.timer = {
+  feedthrough: () => true,
+  sampleTime: p => p.domain === 'discrete' ? Number(p.Ts) : 0,
+  widths: (p, w, c) => {
+    if (w[0] === undefined) return null;
+    if (w[0] !== 1) throw new Error(`fastsim: ${c.id}: comando do Timer deve ser escalar`);
+    return [1];
+  },
+  types: () => ['bool'],
+  init: (p, c) => {
+    const config = timerBlockConfig(p, c.id);
+    return {...timerState(config), ...(config.domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {})};
+  },
+  output: (s, ins, outs, c) => {
+    const y = outs[0];
+    if (c.stage || (s.config.domain === 'discrete' && !hit(s, c.k))) { y[0] = s.y; return; }
+    // clock.index designa o próximo tick depois de advance(); no passo seco
+    // a agenda ainda não avançou. Sem agenda variável, k é a grade inteira.
+    const tick = s.config.domain === 'discrete' ? (s.clock ? (c.dry ? s.clock.index : s.clock.index - 1) : (c.k - s.k0) / s.step) : undefined;
+    y[0] = c.dry ? timerPreview(s, c.t, ins[0][0], tick) : timerAdvance(s, c.t, ins[0][0], undefined, tick);
+  },
 };
 /** backlash (folga): largura `width` da banda morta; a saída só se move quando a entrada vence a folga: y = u − w/2 se u > y + w/2; y = u + w/2 se u < y − w/2; senão mantém. */
 BLOCKS.backlash = {

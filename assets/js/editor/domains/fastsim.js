@@ -1235,6 +1235,12 @@ block('quantizer_s', ['u'], ['y'], {prefix: 'QZ', cat: '_engine', params: {Ts: n
 block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', centre: true, W: 60, params: {op: {type: 'enum', options: OPS, default: '>'}}});
 // NOT: half the size of the other blocks (20 x 40, one pin on each side, leads of one grid step)
 def('not', {prefix: 'NOT', cat: 'logic', W: 40, H: 20, ports: [port('in', 'u', 0, 10), port('out', 'y', 40, 10)]});
+block('timer', ['u'], ['y'], {prefix: 'TM', cat: 'logic', W: 80, params: {
+  mode: {type: 'enum', options: ['ton', 'tof', 'tp'], default: 'ton', pictures: true},
+  domain: {type: 'enum', options: ['continuous', 'discrete'], default: 'continuous', segmented: true},
+  T: num('50e-6', 's'), y0: {type: 'enum', options: ['0', '1'], default: '0'},
+  Ts: {...num('10e-6', 's'), when: {domain: ['discrete']}}, offset: {...OFFSET, when: {domain: ['discrete']}},
+}});
 block('latch', ['s', 'r'], ['q', 'qn'], {prefix: 'LAT', cat: 'logic', params: {priority: {type: 'enum', options: ['reset', 'set'], default: 'reset'}, q0: {type: 'enum', options: ['0', '1'], default: '0'}}});
 const pairTiming = {timingMode: {...MODE(['dead', 'overlap'], 'dead'), since: true}, deadTime: num('0', 's')};
 block('deadtime', ['u'], ['g', 'gn'], {prefix: 'DT', centre: true, cat: 'logic', params: {...pairTiming}});
@@ -1660,14 +1666,14 @@ const derive = (type) => type === 'transformer3ph' ? plateDerive : type === 'tra
 /** Measurement blocks with a sampling period (0 = continuous). */
 export const MEASURE_TYPES = Object.freeze(['rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']);
 /** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
-export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(c.type) || (MEASURE_TYPES.includes(c.type) && c.params?.domain !== 'continuous') || (c.type === 'nlss' && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator' || c.type === 'pid') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
+export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(c.type) || (MEASURE_TYPES.includes(c.type) && c.params?.domain !== 'continuous') || (['nlss', 'timer'].includes(c.type) && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator' || c.type === 'pid') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
 /** Two small lines "fₛ = … Hz" and "ωₛ = … rad/s" for a constant Ts (an expression with model variables gives none: it is known only when the simulation runs). */
 export function rateReadoutLines(component) {
   if (!hasPeriod(component)) return [];
   const r = rateReadout(component.params?.Ts);
   return r ? [`fₛ = ${r.fs}`, `ωₛ = ${r.ws}`] : [];
 }
-const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression', 'nlss', 'tf', 'ss', 'integrator', 'filter', 'pid', ...MEASURE_TYPES]);
+const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression', 'nlss', 'tf', 'ss', 'integrator', 'filter', 'pid', 'timer', ...MEASURE_TYPES]);
 const periodHint = (name, raw, params) => {
   if (name !== 'Ts') return null;
   const r = rateReadout(raw);
