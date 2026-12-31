@@ -115,3 +115,11 @@ test('layout baseline of the negative/ambiguous fixtures: the drawing the ladder
     }
   }
 });
+
+test('recorded: why the topology candidate does not draw the inverter-motor bridge (stage B3 finding)', () => {
+  const r = regenerateLayout(POSITIVE.find((x) => x.id === 'inverter-motor').build(), {profiles: ['conventional']});
+  const t = r.profiles.conventional.topologyTrial;
+  assert.equal(t.groups, 1);
+  assert.equal(t.selected, false);
+  assert.match(t.error, /cruzamento proibido \(thermal\/power/, 'a thermal wire of the IGBT crossing a power wire; update this record when the candidate is accepted');
+});
