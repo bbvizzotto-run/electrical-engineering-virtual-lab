@@ -1145,8 +1145,8 @@ function searchLayout(args) {
         };
         // Why a candidate is not sound, PER CANDIDATE (never in a variable shared between attempts): the partition, the name comparisons that failed, the names lost and the first
         // visible names that were not shown again; `relievedNames` counts what the policy of the ladder legitimately does not require (power nets drawn on a continuous wire).
-        const soundDetail = (r, stage) => {
-          const sg = hierarchySignature(r,args,groups), ladder = !!r.stats.converterKind;
+        const soundDetail = (r, stage, given = null) => {
+          const sg = given ?? hierarchySignature(r,args,groups), ladder = !!r.stats.converterKind;
           const partitionOk = sg.partition === baseSignature.partition, checks = nameChecks(sg, ladder), newlyLost = [...lost(r)].filter(n => !oldLost.has(n));
           if (partitionOk && Object.values(checks).every(Boolean) && !newlyLost.length) return null;
           const isPower = n => { try { return powerNets.has(String(JSON.parse(n)[1])); } catch { return false; } };
@@ -1154,7 +1154,6 @@ function searchLayout(args) {
           return {stage, ladder, partition: partitionOk, names: Object.keys(checks).filter(k => !checks[k]), lost: newlyLost.slice(0, 8), lostCount: newlyLost.length,
             unshown: missing.filter(n => !(ladder && isPower(n))).slice(0, 6), relievedNames: ladder ? missing.filter(isPower).length : 0};
         };
-        const sound = r => !soundDetail(r, 'raw');
         // ONE place decides the fallback: evaluateHierarchy evaluates a single candidate (the ladder or the generic bands, never both). If the ladder is not selected for any
         // reason (not drawn, relations failed, soundness, metrics, guards) the generic hierarchical drawing competes ONCE on its own merits, only while the profile budget of the
         // call has not been spent; the reason the ladder lost, the generic one's too and the number of attempts stay in the report.
@@ -1175,8 +1174,8 @@ function searchLayout(args) {
           const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces, ...(withLadder ? {converter: conv} : {})});
           const rawDetail = raw ? soundDetail(raw, 'raw') : null;
           const found = raw && !rawDetail ? textRepair(lateRepair(refine(raw))) : null;
-          const finalDetail = found ? soundDetail(found, 'final') : null;   // the signature of the drawing that would be selected, after the late repairs
-          const signature = found && hierarchySignature(found,args,groups);
+          const signature = found && hierarchySignature(found,args,groups);   // computed ONCE for the drawing that would be selected, after the late repairs
+          const finalDetail = found ? soundDetail(found, 'final', signature) : null;
           const hopeless = !!raw && !found;
           const candidatePenalty = found ? penalty(found) : null;
           // Every measure is protected on its own: a new defect is never hidden in a sum of costs.
@@ -1184,7 +1183,7 @@ function searchLayout(args) {
           // The treatment of a ladder is only for a drawing that satisfies every relation, positions and wires: otherwise it is the generic hierarchical drawing, with no allowance
           if (candidateScore && candidateScore.failed.length) {
             return {found: null, report: {selected: false, baselinePenalty, candidatePenalty, droppedEarly: false, baselineLabels: base.stats.labelsAddedByClass ?? {}, candidateLabels: null,
-              candidateQuality: null, candidateCrossings: null, candidateBends: null, failure: null, rejected: ['ladder-relations'],
+              candidateQuality: null, candidateCrossings: null, candidateBends: null, failure: null, rejected: ['ladder-relations'], ...(finalDetail ? {soundnessDetail: finalDetail} : {}),
               converter: {kind: conv.kind, synchronous: conv.synchronous, ladder: false, refused: candidateScore.failed, total: baseScore.total, baseline: baseScore.score, baselineFailed: baseScore.failed, candidate: candidateScore.score, candidateFailed: candidateScore.failed}}};
           }
           const ladderBetter = !!candidateScore && candidateScore.score > baseScore.score && candidatePenalty <= baselinePenalty;
