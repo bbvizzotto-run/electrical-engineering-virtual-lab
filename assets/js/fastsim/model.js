@@ -151,10 +151,8 @@ const defaultParams = (type) => Object.fromEntries(Object.entries(DESC[type]?.pa
 /* ----------------------------- netlist ----------------------------- */
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const normComp = (c) => {
-  if (c.type === 'timer' && (c.params?.domain ?? 'continuous') === 'continuous') {
-    const {Ts, offset, ...params} = c.params ?? {};
-    c = {...c, params};
-  }
+  // Preserve inactive editor settings (including Timer Ts/offset) on round trips.
+  // pendingExpressions and resolvedParams ignore them when compiling a continuous Timer.
   const alias = FASTSIM_ALIASES[c.type];
   const n = alias || isUnifiedBox(c.type) || c.type === 'quantizer' || MEASURE_TYPES.includes(c.type) ? normalizeComponent(c) : { ...c };
   return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {}, ...(c.disabled === true ? { disabled: true } : {}), ...(c.bypass === true ? { bypass: true } : {}), ...(c.group ? { group: c.group } : {}) };
@@ -1094,10 +1092,11 @@ export function validateModel(model, library, options) {
  * Expressões não literais de parâmetros numéricos: [{key:'<id>.<param>', id, param, expr}] e dos `states`.
  * O runner as avalia no workspace do init e devolve `resolved`.
  */
+const inactiveTimerParam = (c, k) => c.type === 'timer' && (c.params.domain ?? 'continuous') === 'continuous' && (k === 'Ts' || k === 'offset');
 export function pendingExpressions(flat) {
   const out = [];
   for (const c of flat.components) {
-    for (const [k, v] of Object.entries(c.params)) if (typeof v === 'string' && v.trim() && !STRING_PARAMS.has(k) && !isLiteral(v)) out.push({ id: c.id, param: k, expr: v, scope: c.scope ?? '' });
+    for (const [k, v] of Object.entries(c.params)) if (!inactiveTimerParam(c, k) && typeof v === 'string' && v.trim() && !STRING_PARAMS.has(k) && !isLiteral(v)) out.push({ id: c.id, param: k, expr: v, scope: c.scope ?? '' });
   }
   return out;
 }
@@ -1112,7 +1111,7 @@ const GROUND_TYPE = { ground: 'e', mech_ground: 'm', thermal_ground: 'th' };
 export function resolvedParams(c, resolved = {}) {
   const params = {}, dflt = defaultParams(c.type);
   for (const k of new Set([...Object.keys(dflt), ...Object.keys(c.params)])) {
-    if (c.type === 'timer' && (c.params.domain ?? 'continuous') === 'continuous' && (k === 'Ts' || k === 'offset')) continue;
+    if (inactiveTimerParam(c, k)) continue;
     let val = c.expanded ? undefined : resolved.params?.[c.id]?.[k];   // expandFaults already merged them
     if (val === undefined) {
       val = c.params[k] ?? dflt[k];

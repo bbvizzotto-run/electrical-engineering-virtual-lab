@@ -35,7 +35,7 @@ test('non-grid discrete clock and inherited offset match explicit Ts',async()=>{
 });
 test('continuous fallback has no sampling rate; ignored Ts expression and warning',async()=>{
   const logs=[];
-  const r=await run([cmd,C('TM','timer',{u:'u',y:'y'},{mode:'ton',domain:'continuous',T:2.5e-4,Ts:'unknownUnused'})],{},x=>logs.push(x));
+  const r=await run([cmd,C('TM','timer',{u:'u',y:'y'},{mode:'ton',domain:'continuous',T:2.5e-4,Ts:'unknownUnused',offset:'unknownOffset'})],{},x=>logs.push(x));
   assert.deepEqual(values(r),[0,0,0,0,0,1,1,1,1]);
   assert.ok(!r.rates.y);
   assert.ok(logs.some(x=>x.includes('subpasso')));
@@ -68,6 +68,38 @@ test('text and diagram roundtrip keeps timer mode, domain, T and inherited Ts',a
   const c=toNetlist(diagram,createFastSimRegistry()).components.find(c=>c.id==='TM');
   assert.equal(c.params.mode,'tp');assert.equal(c.params.domain,'discrete');
   assert.equal(Number(c.params.T),0.0003);assert.equal(Number(c.params.Ts),-1);
+});
+
+test('continuous Timer retains inactive Ts and offset when imported and switched to discrete',async()=>{
+  const {parseEvlmModel}=await import('../assets/js/evlm/fastsim-view.js');
+  const {mergeTextIntoModel}=await import('../assets/js/fastsim/text-model.js');
+  const {toNetlist}=await import('../assets/js/fastsim/model.js');
+  const {timerReadoutText}=await import('../experiments/fast-sim/inherit-ts-panel.js');
+  const parsed=parseEvlmModel(`evlm 1
+model timer_ui
+netlist
+ U = step(y=u,t0=0.0001,before=0,after=1)
+ A = sampler(u=u,y=s,Ts=0.000013)
+ TM = timer(u=s,y=y,mode='ton',domain='continuous',T=0.00005,Ts=0.000013,offset=0.000002)
+ P = probe(u=y,name='y')
+end
+simulation = transient(dt=0.00001,tStop=0.001,switchingEvents=true)
+end
+`);
+  assert.ok(parsed.ok,JSON.stringify(parsed.errors));
+  const model=mergeTextIntoModel(null,parsed).model;
+  const timer=model.diagram.components.find(c=>c.id==='TM');
+  assert.equal(Number(timer.params.Ts),13e-6);
+  assert.equal(Number(timer.params.offset),2e-6);
+  timer.params.domain='discrete';
+  const c=toNetlist(model).components.find(c=>c.id==='TM');
+  assert.match(timerReadoutText(c.params.T,c.params.Ts,null,k=>k),/^N = 4/);
+  assert.equal(Number(c.params.offset),2e-6);
+  timer.params.Ts='-1';
+  const {estimateInheritedTs}=await import('../assets/js/fastsim/inherit-ts-estimate.js');
+  const inherited=estimateInheritedTs(model).get('TM');
+  assert.equal(inherited.Ts,13e-6);
+  assert.match(timerReadoutText(timer.params.T,timer.params.Ts,inherited,k=>k),/^N = 4/);
 });
 
 test('continuous timer event cuts switch a physical load for a pulse shorter than dt',async()=>{

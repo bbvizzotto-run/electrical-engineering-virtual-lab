@@ -218,6 +218,7 @@ latch(s?:in, r?:in, q:out, qn:out | priority="reset" {reset|set}, q0="0" {0|1})
 logic(u1:in, u2:in, y:out | n=2, op="and" {and|or|xor|nand|nor})
 not(u:in, y:out | )
 pwm(m:in, c:in, g:out, gn:out | n=1, carrier="external" {external|triangle|sawtooth}, f="10e3" Hz, min="-1", max="1", phase="0" °, timingMode="dead" {dead|overlap}, deadTime="0" s)
+timer(u:in, y:out | mode="ton" {ton|tof|tp}, domain="continuous" {continuous|discrete}, T="50e-6" s, y0="0" {0|1}, Ts="10e-6" s, offset="0" s)
 ```
 
 ### routing
