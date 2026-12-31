@@ -58,12 +58,38 @@ function textNetlist(model) {
   return parsed.model.netlist;
 }
 
-const INTERNAL_NAME = /^n\d+$/i;   // n1, n2, N1...: names the tools invent; every other name is written by a person and observable (signals, widgets, scripts)
-/** Pins whose net carries an explicit name on both sides and a different one: the two sources disagree about something that can be observed. */
-function explicitNameDifferences(a, b) {
-  const pa = pinNets(withReference(a)), pb = pinNets(withReference(b)), out = [];
-  for (const [pin, n] of pa) { const m = pb.get(pin); if (m !== undefined && m !== n && !INTERNAL_NAME.test(n) && !INTERNAL_NAME.test(m)) out.push(`${pin}: ${n} -> ${m}`); }
-  return out;
+/**
+ * The names that a person chose in a drawing, pin by pin: net labels, names kept apart from the drawing (`netNames`) and ports (what `nameDiagramNets` of the text
+ * claims before it invents n1, n2...). The origin decides, not the spelling: a label called "n1" is a chosen name, an invented n1 is not.
+ */
+function chosenNamesOfDiagram(diagram, registry) {
+  const {state} = fromJSON(diagram, registry), pins = new Map();
+  for (const n of computeNets(state, registry)) {
+    const names = new Set([...(n.labels ?? []).map((l) => l.name), ...(n.names ?? [])]);
+    for (const p of n.ports) {
+      const c = state.components.find((x) => x.id === p.componentId);
+      if (c?.type === 'port' && c.params?.name) names.add(String(c.params.name));
+    }
+    for (const p of n.ports) pins.set(`${p.componentId}.${p.portId}`, names);
+  }
+  return pins;
+}
+/**
+ * Names of the netlist (all written by a person) against the names chosen in the drawing, pin by pin: a conflict is a pin whose drawing chose a name and the netlist
+ * has another; `onlyOne` lists the names that one source has and the other does not say (no conflict, but not silent either).
+ */
+function nameDifferences(nlNetlist, diagram, registry) {
+  const chosen = chosenNamesOfDiagram(diagram, registry), conflicts = [], onlyOne = [];
+  for (const c of nlNetlist.components) {
+    if (REFERENCE_NAMES[c.type]) continue;
+    for (const [port, net] of Object.entries(c.ports ?? {})) {
+      const name = String(net), pin = `${c.id}.${port}`, set = chosen.get(pin);
+      if (REFERENCES[name] || !set) continue;
+      if (!set.size) onlyOne.push(`${pin}: ${name} (netlist)`);
+      else if (!set.has(name)) conflicts.push(`${pin}: ${name} (netlist) / ${[...set].join(',')} (drawing)`);
+    }
+  }
+  return {conflicts, onlyOne};
 }
 
 /**
@@ -71,13 +97,15 @@ function explicitNameDifferences(a, b) {
  * nothing is chosen silently: the result carries `diverge` with the differences.
  */
 export function canonicalNetlist(model, registry) {
+  let notes = [];
   if (model.diagram && model.netlist) {
     const d = connectivityDifferences(withParams(withReference(toNetlist({netlist: model.netlist}, registry)), registry), withParams(withReference(toNetlist({diagram: model.diagram}, registry)), registry), {references: REFERENCE_DOMAINS});
-    const explicit = explicitNameDifferences(toNetlist({netlist: model.netlist}, registry), textNetlist({...model, netlist: undefined}));   // the names of the drawing are those that the text shows
-    if (d.partition.length || d.components.length || d.pins.length || d.params.length || d.flags.length || explicit.length) return {netlist: null, source: 'both', diverge: {...d, names: explicit}};
+    const names = nameDifferences(toNetlist({netlist: model.netlist}, registry), model.diagram, registry);
+    if (d.partition.length || d.components.length || d.pins.length || d.params.length || d.flags.length || d.references.length || names.conflicts.length) return {netlist: null, source: 'both', diverge: {...d, names: names.conflicts}};
+    notes = names.onlyOne;
   }
   const netlist = textNetlist(model);   // the same reading for both sources, so that parameters are compared with the same defaults
-  return {netlist, source: model.netlist ? 'netlist' : 'diagram', diverge: null};
+  return {netlist, source: model.netlist ? 'netlist' : 'diagram', diverge: null, notes};
 }
 
 const stateOf = (diagram, registry) => fromJSON(diagram, registry).state;
@@ -128,7 +156,7 @@ export function regenerateLayout(model, opts = {}) {
   timings.total = Date.now() - t0;
   const conv = profiles.conventional, hier = profiles.hierarchical;
   const valid = Object.values(profiles).some((p) => p.ok);   // extraction worked (ok) is not the same as a regeneration that keeps the circuit (valid)
-  return {ok: true, valid, base: canonical, source: canon.source, published, profiles, timings,
+  return {ok: true, valid, nameNotes: canon.notes ?? [], base: canonical, source: canon.source, published, profiles, timings,
     same: !!(conv?.diagram && hier?.diagram) && JSON.stringify(conv.diagram) === JSON.stringify(hier.diagram)};
 }
 
@@ -153,4 +181,17 @@ export function previewModel(result, name) {
   const m = clone(result.base);
   delete m.netlist;
   return {...m, diagram: clone(p.diagram)};
+}
+
+/**
+ * Guard of the asynchronous action of the interface: `begin()` takes the snapshot text (the whole functional state, `read()`) and a sequence number; a result is
+ * current only if no later click began and the state read now is still the one of the snapshot (another document, an edited netlist, a global parameter...).
+ * The delayed preview checks it too, so that an old result never replaces a newer one.
+ */
+export function regenerationSession(read) {
+  let seq = 0;
+  return {
+    begin(snapshot = read()) { return {seq: ++seq, snapshot}; },
+    isCurrent(token) { return token.seq === seq && read() === token.snapshot; },
+  };
 }
