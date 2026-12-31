@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { textZones } from '../assets/js/editor/late-labels.js';
 import { fromJSON, computeNets, componentPorts, transformPoint } from '../assets/js/editor/document.js';
-import { boxOf, layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty, hierarchyStatChecks, hierarchyAnchorShift, hierarchySignature, hierarchyNameChecks, HIERARCHY_SIGNAL_LABELS, HIERARCHY_INTERFACE_LABELS } from '../assets/js/editor/auto-layout.js';
+import { widgetOrderKeys, boxOf, layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty, hierarchyStatChecks, hierarchyAnchorShift, hierarchySignature, hierarchyNameChecks, HIERARCHY_SIGNAL_LABELS, HIERARCHY_INTERFACE_LABELS } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { createFastSimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
@@ -787,5 +787,68 @@ test('hierarchy widgets: the commands are ordered by the part they DRIVE (band, 
   assert.ok(y('SX') < y('KD'), `the command of the power switch (${y('SX')}) is above the duty knob (${y('KD')})`);
   // the drivers are found by connectivity: the net of each command has a signal INPUT of a non-widget part
   const nets = computeNets(state, createFastSimRegistry({}));
-  for (const [id, part] of [['SX', 'S1'], ['KD', 'PW1']]) assert.ok(nets.some((n) => n.ports.some((p) => p.componentId === id) && n.ports.some((p) => p.componentId === part)), `${id} drives ${part}`);
+  const registry = createFastSimRegistry({}), kindOf = (cid, pid) => componentPorts(registry, state.components.find((c) => c.id === cid)).find((q) => q.id === pid)?.kind;
+  for (const [id, part] of [['SX', 'S1'], ['KD', 'PW1']]) {
+    const net = nets.find((n) => n.ports.some((p) => p.componentId === id) && n.ports.some((p) => p.componentId === part));
+    assert.ok(net, `${id} and ${part} share a net`);
+    // the DIRECTION: the command pin is an output and the pin of the part on its net an input
+    assert.equal(kindOf(id, net.ports.find((p) => p.componentId === id).portId), 'signal-out', `${id} is a source`);
+    assert.equal(kindOf(part, net.ports.find((p) => p.componentId === part).portId), 'signal-in', `${part} is driven`);
+  }
+});
+
+// ---- the keys of the order, on their own (the label cap may make a whole candidate be refused, the keys do not depend on it) ----
+const pin = (id, kind) => ({comp: {id}, port: {id: 'x', kind}});
+const netOf = (...pins) => ({pins});
+const keysOf = (nets, where, bands) => widgetOrderKeys(new Map(nets.map((n, i) => [i, n])), (id) => bands[id], (id) => where[id]);
+
+test('widget order keys: a command is keyed by what it DRIVES, a result by what it READS, with the direction of the pins (no source or destination from mere incidence)', () => {
+  const bands = {C1: 'widget-control', R1: 'widget-result', R2: 'widget-result', A: 'power', B: 'control', M: 'mechanical', D: 'control', E: 'power'};
+  const where = {A: {x: 10, y: 50}, B: {x: 30, y: 20}, M: {x: 5, y: 5}, D: {x: 7, y: 9}, E: {x: 1, y: 1}};
+  const k = keysOf([
+    netOf(pin('C1', 'signal-out'), pin('B', 'signal-in'), pin('A', 'signal-in')),      // the command drives B (control) and A (power): the EARLIER band, power, is the key
+    netOf(pin('R1', 'signal-in'), pin('M', 'signal-out'), pin('D', 'signal-out')),     // a result reads M (mechanical) and D (control): mechanical comes first
+    netOf(pin('R2', 'signal-in'), pin('E', 'signal-in')),                              // a result next to an INPUT only: nobody drives it, no key
+  ], where, bands);
+  assert.deepEqual(k.get('C1'), [0, 50, 10], 'driven part in the power band');
+  assert.deepEqual(k.get('R1'), [3, 5, 5], 'read part in the mechanical band');
+  assert.equal(k.has('R2'), false, 'a result with no driver on its net has no key');
+});
+
+test('widget order keys: a multi-port widget takes its smallest valid key; generic pins, other widgets and one-pin nets give none', () => {
+  const bands = {XY: 'widget-result', W2: 'widget-result', A: 'power', B: 'control', L: 'signal', G: 'power'};
+  const where = {A: {x: 0, y: 100}, B: {x: 0, y: 10}, L: {x: 0, y: 0}, G: {x: 0, y: 0}};
+  const k = keysOf([
+    netOf(pin('XY', 'signal-in'), pin('B', 'signal-out')),                              // first port reads the control band
+    netOf(pin('XY', 'signal-in'), pin('A', 'signal-out')),                              // second port reads the power band: the smaller key wins
+    netOf(pin('W2', 'signal-in'), pin('G', 'any'), pin('L', 'signal-in')),             // a label-like generic pin and a plain input: no driver
+    netOf(pin('W2', 'signal-in')),                                                       // one-pin net
+    netOf(pin('W2', 'signal-in'), pin('XY', 'signal-in')),                              // only widgets
+  ], where, bands);
+  assert.deepEqual(k.get('XY'), [0, 100, 0]);
+  assert.equal(k.has('W2'), false);
+});
+
+test('widget order keys: results declared in the opposite order of their sources are ordered by the band of the source; keys do not depend on the order of the nets', () => {
+  const bands = {RA: 'widget-result', RB: 'widget-result', SC: 'control', SP: 'power'};
+  const where = {SC: {x: 0, y: 0}, SP: {x: 0, y: 0}};
+  const nets = [netOf(pin('RA', 'signal-in'), pin('SC', 'signal-out')), netOf(pin('RB', 'signal-in'), pin('SP', 'signal-out'))];   // RA (declared first) reads the control band
+  const forward = keysOf(nets, where, bands), backward = keysOf([...nets].reverse(), where, bands);
+  const order = (k) => ['RA', 'RB'].sort((a, b) => (k.get(a)[0] - k.get(b)[0]) || (a < b ? -1 : 1));
+  assert.deepEqual(order(forward), ['RB', 'RA'], 'the result of the power source comes first');
+  assert.deepEqual([...forward.entries()].sort(), [...backward.entries()].sort(), 'same keys in either order of the nets');
+});
+
+test('widget order keys: the cost is linear in the pins of a net with many widgets and many parts (one pass per net)', () => {
+  const build = (n) => {
+    const bands = {}, where = {}, pins = [];
+    for (let i = 0; i < n; i++) { bands[`W${i}`] = 'widget-result'; pins.push(pin(`W${i}`, 'signal-in')); bands[`P${i}`] = 'power'; where[`P${i}`] = {x: i, y: n - i}; pins.push(pin(`P${i}`, 'signal-out')); }
+    return {bands, where, nets: [netOf(...pins)]};
+  };
+  const time = (n) => { const {bands, where, nets} = build(n), t0 = performance.now(); const k = keysOf(nets, where, bands); return {ms: performance.now() - t0, size: k.size}; };
+  time(500);   // warm up
+  const small = time(2000), big = time(20000);
+  assert.equal(big.size, 20000);
+  // quadratic would cost 100x for 10x the pins; the margin absorbs the noise of a shared machine
+  assert.ok(big.ms < Math.max(small.ms, 1) * 40, `2000 pins ${small.ms.toFixed(1)} ms, 20000 pins ${big.ms.toFixed(1)} ms`);
 });
