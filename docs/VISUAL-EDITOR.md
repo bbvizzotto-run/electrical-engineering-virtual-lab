@@ -983,3 +983,38 @@ O ensaio de perfis (`hierarchyTrial`) diz sempre por que recusou o candidato (`r
 O que vale hoje, nos dois pedidos de perfil: todo medidor em série tem fios retos (0 curvas) e fica **entre** seus dois vizinhos; a leitura em derivação sai da rede por um fio de no máximo uma curva; nenhum fio de medidor é oblíquo ou tem desvio; nenhum fio atravessa corpo, nenhum corpo se sobrepõe (`quality.bodyOverlaps`), nenhum pino cai sobre fio alheio, sem retornos em U; a regeneração dos três casos preserva netlist, nomes e partição nos dois perfis. As medidas de distância são **só relatadas, sem limite**; os negativos mostram que elas percebem a piora: um medidor fora da linha deixa de ser ortogonal, e deslocado *ao longo* da linha (fio ainda reto) o maior trecho e a diferença crescem (e caem se for para o meio).
 
 **Conclusão e o que fica pendente.** Há uma **oportunidade visível, mas não implementada**: no perfil convencional o medidor em série costuma ficar colado a um vizinho e a 15 a 23 células do outro (`Am1` 2/16, `Am2` 15/2, `SM` 7/23), enquanto o perfil hierárquico desenhou o mesmo eixo com 4/4. Centralizar o medidor ou compactar os trechos é decisão de aparência que mexe no algoritmo compartilhado com o Spice e que o dado de hoje (fixtures pequenos, sem comparação com símbolos reais) ainda não mede como ganho de legibilidade; por isso **nada foi mudado** e a etapa de reserva generalizada de espaço do #1035 continua aberta. Também seguem abertos: a comparação visual no navegador com os símbolos reais (a conferência feita usa caixas e fios), os sensores em circuitos grandes (inversor com motor, geradores síncronos) e a decisão de política sobre o nome visível das redes de potência.
+
+### Validação visual e desempenho da regeneração (medido, sem mudar o algoritmo)
+
+Duas ferramentas de desenvolvimento, fora dos testes (os tempos dependem da máquina), medem a regeneração do layout (perfis convencional e hierárquico) nos 31 exemplos do catálogo FastSim:
+
+- `node scripts/bench-layout-regeneration.mjs [--runs 5] [--only nome] [--json]`: mediana, p95 e pior tempo, **separados por tipo de regeneração**: `accepted` (o desenho hierárquico foi selecionado), `trial refused` (o ensaio rodou e o convencional fica: o "hierárquico" desse exemplo **é** o convencional) e `no trial` (o perfil nem foi tentado: sem interface hierárquica, grande demais, ou a regeneração inteira foi recusada). As fases do ensaio (`route`, `soundness`, `refine`, `lateRepair`, `textRepair`) vêm de um relógio opcional (`regenerateLayout(modelo, {phaseTimes: true})`, desligado por padrão: sem ele nada muda e o relatório do ensaio não ganha `phaseMs`).
+- `node scripts/measure-canvas-text.mjs [--only nome] [--json] [--selftest]` (precisa de Chrome: `CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1`): grava o desenho publicado, o convencional e o hierárquico de cada exemplo, abre cada um no aplicativo real e **espera até o canvas mostrar exatamente aquele desenho** (ids e posições dos componentes, ids dos fios) antes de medir; arquivo recusado ou tempo esgotado é linha de **erro** e código de saída diferente de zero, nunca "zero colisões". Conta pares **distintos** texto/texto, texto/corpo e texto/fio. Unidade: cada `text.eev-label` (cada linha de nome/valor de um componente, nomes de rede, rótulos de ligação, que têm `data-owners`) e cada grupo de fórmula (`g.eev-label-math`); um texto não conta contra o corpo do próprio componente. Os fios são os caminhos SVG como desenhados, amostrados ao longo do comprimento real (arcos dos saltos de cruzamento incluídos, transformação do elemento aplicada). Antes de medir, o próprio instrumento roda controles (também com `--selftest`): texto sobre o arco de um salto toca o fio (positivo), o raio do arco não é ponto de fio e texto longe não toca (negativos), carga atrasada é esperada, arquivo recusado é erro.
+
+**Desempenho** (3 execuções por exemplo, perfil hierárquico ligado; tempo da chamada inteira de `regenerateLayout`):
+
+| tipo | exemplos | mediana | p95 | pior |
+|---|---|---|---|---|
+| `accepted` | 1 (`buck-live`) | 966 ms | 1155 ms | 1155 ms |
+| `trial refused` (desenho = convencional) | 10 | 1846 ms | 7258 ms | 7459 ms |
+| `no trial` (14 recusados na regeneração, 6 sem ensaio) | 20 | 0 ms | 1696 ms | 2232 ms |
+
+Fases do ensaio (mediana / p95 / pior, ms): `accepted`: `route` 11 / 15 / 15, `soundness` 4 / 5 / 5, `refine` 2 / 2 / 2, `lateRepair` 1 / 1 / 1, `textRepair` 35 / 38 / 38. `trial refused`: `route` 24 / 927 / 960, `soundness` 3 / 12 / 13, `refine` 9 / 24 / 24, `lateRepair` 1 / 1 / 1, `textRepair` 1 / 72 / 72. Os lentos são os de pontes grandes (`inverter-motor` e `-live` perto de 7 s, `synchronous-generators`, `rectifier-12-pulse-scr`, `dab-battery`); o tempo vai quase todo ao roteamento do perfil convencional e do candidato de topologia, não às fases tardias.
+
+**Texto no navegador real** (pares distintos texto/texto · texto/corpo · texto/fio), 65 desenhos, nenhum erro de abertura: o publicado dos 31 exemplos e, dos 17 que a regeneração aceita, também o convencional e o hierárquico. 1830 textos medidos; nos desenhos do catálogo não há rótulos de ligação nem fórmulas, então esses dois casos só são cobertos pela definição do instrumento, não exercitados por exemplo.
+
+| exemplo | publicado | convencional | hierárquico |
+|---|---|---|---|
+| `buck-live` | 0·0·0 | 0·0·0 | 0·0·0 |
+| `dab-battery` | 0·1·1 | 0·4·0 | 0·4·0 |
+| `inverter-motor` | 0·0·6 | 0·0·4 | 0·0·4 |
+| `inverter-motor-live` | 0·0·6 | 0·0·3 | 0·0·3 |
+| `synchronous-generators` | 0·1·2 | 0·0·1 | 0·0·1 |
+| `pv-generator` | 0·0·1 | 0·0·0 | 0·0·0 |
+| `rectifier-12-pulse-scr` | 0·1·0 | 0·0·0 | 0·0·0 |
+
+Os demais exemplos regeneráveis (`anti-windup`, `buck-submodel`, `nlss-*`, `pendulum-observer`, `pv-generator-live`, `rectifier-12-pulse`, `rl-pi`, `widgets-xy`) ficam em 0·0·0 nos três desenhos. Entre os que só têm o desenho publicado, `ieee30-gd-faltas` tem 5 texto/texto e 7 texto/fio (só o publicado; a regeneração não o aceita). Nenhum desenho regenerado tem texto sobre texto.
+
+Leitura honesta: o `buck-live` hierárquico é o único selecionado do catálogo (1/31) e fica sem nenhuma colisão; nos outros 16 regeneráveis o desenho "hierárquico" é o convencional (o ensaio é recusado), por isso as duas colunas coincidem. A única regressão frente ao publicado que sobra é `dab-battery`: 3 textos a mais sobre corpo (4 contra 1); os demais ficam iguais ou melhores. **Correção de uma medida anterior desta seção:** a primeira versão lia os parâmetros dos arcos dos saltos de cruzamento como pontos de fio e inflava os textos sobre fio (por exemplo 30 em `dab-battery`, 364 em `ieee30`; as "regressões" de `widgets-xy` e `inverter-motor` eram em parte artefato disso). Com o caminho real amostrado, `widgets-xy` fica em zero. Nada foi afrouxado.
+
+**Por que o `inverter-motor` hierárquico é recusado (`domain-geometry`).** O ensaio hierárquico (e os de topologia) produzem um cruzamento proibido térmico/potência: o pino térmico `j` de um IGBT fica cercado por fios de potência e a etiqueta obrigatória do nó térmico não tem trilha livre; o roteador de reserva (`pairWires`) cruza o fio de potência e a verificação final recusa o candidato, corretamente. Recolocar a etiqueta em outros lugares não resolveu (nenhum lugar tem trilha livre) e estourava o orçamento de roteamento do exemplo, então não foi mantido. A correção exige reservar a trilha dos pinos não elétricos antes de rotear a potência, ou orientar os IGBTs do inversor de modo que o pino térmico dê para fora da ponte; fica como pendência.

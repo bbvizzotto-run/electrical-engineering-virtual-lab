@@ -157,7 +157,7 @@ function measure(diagram, registry) {
 
 /**
  * @param {object} model  FastSim model with `diagram` (the drawing on screen) and/or `netlist`. Never modified.
- * @param {{profiles?:string[]}} [opts]
+ * @param {{profiles?:string[], phaseTimes?:boolean}} [opts]  `phaseTimes`: the hierarchy trial reports its internal phases in ms (`hierarchyTrial.phaseMs`), for the benchmark only
  * @returns {{ok:boolean, refused?:object[], source?:string, published?:object, profiles?:object, differences?:object, timings:object}}
  */
 export function regenerateLayout(model, opts = {}) {
@@ -186,7 +186,7 @@ export function regenerateLayout(model, opts = {}) {
   for (const name of opts.profiles ?? ['conventional', 'hierarchical']) {
     const t = Date.now();
     try {
-      const built = buildDiagram({model: clone(canonical), subs: clone(subs), hierarchy: name === 'hierarchical'});
+      const built = buildDiagram({model: clone(canonical), subs: clone(subs), hierarchy: name === 'hierarchical', phaseTimes: !!opts.phaseTimes});
       const restored = restoreChosenNames(wantedNames, built.diagram, registry), r = {...built, diagram: restored.diagram};
       timings[name] = Date.now() - t;
       const back = textNetlist({...clone(canonical), netlist: undefined, diagram: r.diagram});
