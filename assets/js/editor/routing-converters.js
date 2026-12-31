@@ -15,7 +15,7 @@ const orderOf = (branch) => ROLE_ORDER[branch[0].role] ?? 5;
 /**
  * Slots for the parts of a recognized converter.
  * `shapes.h(id, leftPort, rightPort)` -> {rotation, mirror, left:{x,y}, right:{x,y}, box:{x0,y0,x1,y1}} (offsets from the origin of the part, left.y === right.y, left.x < right.x) or null;
- * `shapes.v(id, topPort, bottomPort)` -> {rotation, mirror, top, bottom, box} (top.x === bottom.x, top.y < bottom.y) or null;
+ * `shapes.v(id, topPort, bottomPort, outward)` (`outward`: the last column of the ladder, whose signal pins face the free side to the right) -> {rotation, mirror, top, bottom, box} (top.x === bottom.x, top.y < bottom.y) or null;
  * `shapes.tap(id, port)` -> {rotation, mirror, pin, box} (the pin leaves upwards) or null.
  * @returns {{slots:Map<string,{x:number,y:number,rotation:number,mirror:boolean}>, columns:object[], railY:number, returnY:number}|null}  null when a symbol cannot be oriented: no partial placement
  */
@@ -39,7 +39,8 @@ export function planConverterLadder(conv, shapes, {grid = 10, x = 60, y = 100, s
         bottomMost = Math.max(bottomMost, y + stub - s.pin.y + s.box.y1);
         continue;
       }
-      const shapesOf = it.b.map(p => shapes.v(p.id, p.topPort, p.bottomPort));
+      const outward = net === conv.nets.at(-1) && it === items.filter(q => q.kind === 'branch').at(-1);   // nothing to its right but the taps: its signal pins face that side
+      const shapesOf = it.b.map(p => shapes.v(p.id, p.topPort, p.bottomPort, outward));
       if (shapesOf.some(s => !s)) return false;
       const half = snap(Math.max(...shapesOf.map(s => Math.max(s.top.x - s.box.x0, s.box.x1 - s.top.x))), grid), cx = cursor + gap + half;
       let py = y + stub;

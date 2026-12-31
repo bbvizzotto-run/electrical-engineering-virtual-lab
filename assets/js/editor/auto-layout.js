@@ -22,6 +22,7 @@ import {routeOrthogonal} from './view/wire-route.js?v=1.1.183';
 import {ROUTING_RANK as CLASS_RANK, ROUTING_COST, crossingCost, labelCost, preferLabels, routingClass} from './routing-policy.js?v=1.1.183';
 import {findPowerBridges, findPassiveBranches, passiveBranchSlots, findDcDcConverters} from './routing-topology.js?v=1.1.183';
 import {planConverterLadder, ladderWires, converterRelations, converterWireRelations} from './routing-converters.js?v=1.1.183';
+import {textZones, labelsOnText} from './late-labels.js?v=1.1.183';
 import {analyzeWires, hasUTurn, isLateRoutingSymbol} from './wire-quality.js?v=1.1.183';
 import {clearPinsFromWires, reorientRepair} from './wire-clearance.js?v=1.1.183';
 
@@ -605,6 +606,7 @@ export function clusterLabelPins(pins, positionOf, maxSpan) {
 
 const SMALL_NETLIST = 32;   // components: up to here every profile is tried; beyond, only the widest one (it is also the one that wins on the big examples)
 const GOOD_BENDS = 4;       // a drawing without defects, crossings, U-turns or lost names and with no more bends than this ends the search
+const TEXT_REPAIR_EVALS = 40; // candidates evaluated by the whole late-label pass of one call
 const ROUTING_BUDGET = 4e6; // cells expanded by one call (the examples need up to 1.2e6): beyond it each branch gets SHORT_SEARCH and no more profiles are tried
 const FULL_SEARCH = 20000, SHORT_SEARCH = 2000;
 const FINALISTS = {small: 8, big: 2};   // candidates that get the local repair
@@ -846,12 +848,117 @@ export function hierarchyNameChecks(base, found) {
     misplacedNames: [...found.misplacedNames].every(n => base.misplacedNames.has(n))};
 }
 
+/**
+ * The ways of moving a generated one-wire leaf (a label or a ground symbol): rotated and slid along the line of its anchor, with a straight or a one-bend stub,
+ * never onto another body. Yields complete candidate states; the caller decides which one to keep.
+ */
+function* stubVariants(st,registry,{w,helpers,bodyOf,grid,tick}) {
+  const end=[w.from,w.to].find(e=>helpers.has(e.componentId)), other=end===w.from?w.to:w.from;
+  if (!end || st.wires.filter(x=>[x.from,x.to].some(e=>e.componentId===end.componentId)).length!==1) return;
+  const c=st.components.find(x=>x.id===end.componentId), port=componentPorts(registry,c).find(p=>p.id===end.portId);
+  const anchor=endpointPosition(st,registry,other), owner=st.components.find(x=>x.id===other.componentId);
+  if(!anchor||!port) return;
+  const anchorPort=owner&&componentPorts(registry,owner).find(p=>p.id===other.portId);
+  const rb=owner&&bodyOf(owner);
+  const direction=anchorPort&&rb?portExit(registry,owner,anchorPort,{x0:rb.x,y0:rb.y,x1:rb.x+rb.w,y1:rb.y+rb.h}).dir:null;
+  const dirs=direction?[direction]:DIRS;
+  for(const d of dirs) for(const rotation of [c.rotation,(c.rotation+90)%360,(c.rotation+180)%360,(c.rotation+270)%360]) {
+    const q={...c,rotation,position:{x:0,y:0}};
+    const b=bodyOf(q), ex=portExit(registry,q,port,{x0:b.x,y0:b.y,x1:b.x+b.w,y1:b.y+b.h});
+    const straight=ex.dir[0]===-d[0]&&ex.dir[1]===-d[1], perpendicular=ex.dir[0]*d[0]+ex.dir[1]*d[1]===0;
+    if(!straight&&!perpendicular)continue;
+    // A one-bend stub can move a crowded label sideways without moving the real component.
+    const offsets=straight?[[2,0],[3,0],[4,0],[6,0],[8,0],[10,0],[14,0],[18,0],[22,0]]:[[1,2],[2,2],[3,2],[4,2],[6,2],[2,3],[4,3]];
+    for(const [n,m] of offsets) {
+      if(tick&&!tick()) return;   // a proposal is counted BEFORE it is built and validated
+      const elbow={x:anchor.x+d[0]*n*grid,y:anchor.y+d[1]*n*grid};
+      const at={x:elbow.x-ex.dir[0]*m*grid,y:elbow.y-ex.dir[1]*m*grid};
+      q.position={x:at.x-ex.pos.x,y:at.y-ex.pos.y};
+      if(![q.position.x,q.position.y].every(Number.isSafeInteger))continue;
+      const box=bodyOf(q);
+      if(st.components.some(k=>{if(k.id===c.id)return false;const z=bodyOf(k);return box.x<z.x+z.w+3&&z.x<box.x+box.w+3&&box.y<z.y+z.h+3&&z.y<box.y+box.h+3;}))continue;
+      const cand=clone(st), cc=cand.components.find(k=>k.id===c.id), cw=cand.wires.find(k=>k.id===w.id);
+      Object.assign(cc,{rotation,position:{...q.position}});cw.vertices=m?[elbow]:[];
+      yield cand;
+    }
+  }
+}
+
 /** Repair labels/grounds which are newly generated one-wire leaves. Sliding a helper can
  * remove a detour that is impossible to repair with both wire endpoints held fixed. */
+/**
+ * Every defect of a drawing as a MULTISET of identities: kind + the ids of the wires, pins and components it involves. A defect that does not involve the wire being
+ * repaired (`free`) also carries its place (the point of a crossing, the length of an overlap), so it cannot be exchanged for another one of the same pair; one that involves
+ * `free` may slide with it, but not multiply. Returns Map(identity -> times).
+ */
+export function defectIds(s,registry,bodyOf,{free=null}={}) {
+  const r=analyzeWires(s,registry,{bodyOf}),b=branchReport(s,registry), ids=new Map();
+  const place=rec=>JSON.stringify(Object.keys(rec).sort().filter(k=>typeof rec[k]==='number'||(rec[k]&&typeof rec[k]==='object'&&!Array.isArray(rec[k]))).map(k=>[k,rec[k]]));
+  const strip=rec=>JSON.stringify(Object.keys(rec).sort().filter(k=>typeof rec[k]==='string'||(Array.isArray(rec[k])&&rec[k].every(x=>typeof x==='string'))).map(k=>[k,rec[k]]));
+  const involves=rec=>free!==null&&(rec.wire===free||(rec.wires??[]).includes(free)||rec.on===free);
+  for(const [kind,list] of [...Object.entries({pinsOnWire:r.pinsOnWire,bodyOverlaps:r.bodyOverlaps,throughBody:r.throughBody,overlaps:r.overlaps,crossingsNearPin:r.crossingsNearPin,crossings:r.crossings,uTurns:r.uTurns}),...Object.entries({touches:b.touches,bOverlaps:b.overlaps,strayDots:b.strayDots})])
+    for(const rec of list){ const k=kind+strip(rec)+(involves(rec)?'':place(rec)); ids.set(k,(ids.get(k)??0)+1); }
+  return ids;
+}
+export const defectsWithin=(cand,base)=>{ for(const [k,n] of cand) if(n>(base.get(k)??0)) return false; return true; };
+function stubReport(s,registry,bodyOf) {
+  const r=analyzeWires(s,registry,{bodyOf}),b=branchReport(s,registry);
+  return {r,b,key:[r.pinsOnWire.length,r.bodyOverlaps.length,r.throughBody.length,r.overlaps.length,b.touches.length,b.overlaps.length,b.strayDots.length,r.crossingsNearPin.length,r.crossings.length,r.uTurns.length,r.bends,r.length]};
+}
+/**
+ * The generated one-wire labels that sit on the text of ANOTHER component are moved or turned (docs/VISUAL-EDITOR.md, "Colocação tardia de rótulos").
+ * - ONE budget of proposals for the whole call of the layout (`budget.left`, shared by every candidate: ladder, generic, aligned), counted BEFORE a proposal is built and
+ *   validated; at most two rounds, 16 targets and 12 proposals per target (the limits of the plan).
+ * - ONE immutable baseline (the drawing that entered the pass): bends +2 and length +8 grid in total, never per target.
+ * - Pairs {label, text} AND every defect are compared by identity (ids of wires, pins, components): a step is accepted only if its pairs and its defects are a strict subset /
+ *   a subset of what was there, so a defect cannot be swapped for another one with the same count.
+ * @returns {{state, before:number, after:number, moved:number, tried:number, refused:number, exhausted:boolean}}
+ */
+export function repairLabelsOnText(state0,registry,{helpers,bodyOf,textItems,grid,valid=()=>true,partition,budget=TEXT_REPAIR_EVALS}) {
+  const shared=typeof budget==='number'?{left:budget}:budget;
+  const why={fewer:0,counts:0,defects:0,invalid:0,partition:0,overlap:0};   // refusals by kind; `overlap` = proposals dropped by the generator before they were built
+  if(shared.left<=0) return {state:state0,before:null,after:null,moved:0,tried:0,refused:0,why,exhausted:true,skipped:true};   // no budget: no sweep, no analysis
+  const pairsOf=s=>new Set(labelsOnText(s,textZones(s,registry,{bodyOf,textItems,grid}),helpers,bodyOf).map(h=>h.label+'>'+h.text));
+  const original=partition(state0), baseKey=stubReport(state0,registry,bodyOf).key;
+  let st=state0, pairs=pairsOf(st); const start=pairs.size;
+  let moved=0, tried=0, refused=0, exhausted=false;
+  const tick=()=>{ if(shared.left<=0){exhausted=true;return false;} shared.left--; tried++; if(shared.tried!==undefined) shared.tried++; return true; };
+  const refuse=k=>{refused++;why[k]++;};
+  for(let round=0;round<2&&pairs.size>0&&!exhausted;round++){
+    const targets=[...new Set([...pairs].map(p=>p.split('>')[0]))].slice(0,16);
+    let progressed=false;
+    for(const id of targets){
+      const w=st.wires.find(x=>[x.from,x.to].some(e=>e.componentId===id)); if(!w) continue;
+      const baseDefects=defectIds(st,registry,bodyOf,{free:w.id});
+      let best=null, local=0, proposed=0, yielded=0;
+      const own=()=>{ if(local>=12||!tick()) return false; local++; proposed++; return true; };   // a proposal is counted only once the budget has accepted it
+      for(const cand of stubVariants(st,registry,{w,helpers,bodyOf,grid,tick:own})){
+        yielded++;
+        const cp=pairsOf(cand);
+        if(cp.size>=pairs.size||![...cp].every(p=>pairs.has(p))) {refuse('fewer');continue;}   // strictly fewer, and none that was not there
+        const k=stubReport(cand,registry,bodyOf).key;
+        // the counts of every defect never grow (against the drawing that entered the pass), AND no defect is new by identity
+        if(k.slice(0,10).some((v,j)=>v>baseKey[j])) {refuse('counts');continue;}
+        if(k[10]>baseKey[10]+2||k[11]>baseKey[11]+8*grid) {refuse('counts');continue;}
+        if(!defectsWithin(defectIds(cand,registry,bodyOf,{free:w.id}),baseDefects)) {refuse('defects');continue;}
+        if(best&&(cp.size>best.n||(cp.size===best.n&&(k[10]*1000+k[11])>=best.cost))) continue;
+        if(!valid(cand)) {refuse('invalid');continue;}
+        if(partition(cand)!==original) {refuse('partition');continue;}
+        best={cand,n:cp.size,cost:k[10]*1000+k[11],pairs:cp};
+      }
+      // proposals the generator dropped before building them (overlap with another body): counted, not silent
+      if(proposed>yielded){ refused+=proposed-yielded; why.overlap+=proposed-yielded; }
+      if(best){st=best.cand;pairs=best.pairs;moved++;progressed=true;}
+      if(exhausted) break;
+    }
+    if(!progressed) break;
+  }
+  if(shared.refused!==undefined) shared.refused+=refused;
+  return {state:st,before:start,after:pairs.size,moved,tried,refused,why,exhausted};
+}
 function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid,maxLeaves=16}) {
   let st=state,moved=0;
-  const report=s=>{const r=analyzeWires(s,registry,{bodyOf}),b=branchReport(s,registry);
-    return {r,b,key:[r.pinsOnWire.length,r.bodyOverlaps.length,r.throughBody.length,r.overlaps.length,b.touches.length,b.overlaps.length,b.strayDots.length,r.crossingsNearPin.length,r.crossings.length,r.uTurns.length,r.bends,r.length]};};
+  const report=s=>stubReport(s,registry,bodyOf);
   const partition=s=>computeNets(s,registry).map(n=>n.ports.map(p=>p.componentId+'.'+p.portId).sort().join('|')).sort().join(';');
   const original=partition(st);
   const before=report(st);
@@ -863,37 +970,12 @@ function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid,max
     .sort((a,b)=>Number([b.from,b.to].some(e=>implicated.has(e.componentId)))-Number([a.from,a.to].some(e=>implicated.has(e.componentId)))||Number(bad.has(b.id))-Number(bad.has(a.id))||b.vertices.length-a.vertices.length).slice(0,maxLeaves);
   for(const leaf of leaves) {
     const w=st.wires.find(x=>x.id===leaf.id);
-    const end=[w.from,w.to].find(e=>helpers.has(e.componentId)), other=end===w.from?w.to:w.from;
-    if (!end || st.wires.filter(x=>[x.from,x.to].some(e=>e.componentId===end.componentId)).length!==1) continue;
-    const c=st.components.find(x=>x.id===end.componentId), port=componentPorts(registry,c).find(p=>p.id===end.portId);
-    const anchor=endpointPosition(st,registry,other), owner=st.components.find(x=>x.id===other.componentId);
-    if(!anchor||!port) continue;
-    const anchorPort=owner&&componentPorts(registry,owner).find(p=>p.id===other.portId);
-    const rb=owner&&bodyOf(owner);
-    const direction=anchorPort&&rb?portExit(registry,owner,anchorPort,{x0:rb.x,y0:rb.y,x1:rb.x+rb.w,y1:rb.y+rb.h}).dir:null;
-    const dirs=direction?[direction]:DIRS;
     let best=st, key=report(st).key;
-    for(const d of dirs) for(const rotation of [c.rotation,(c.rotation+90)%360,(c.rotation+180)%360,(c.rotation+270)%360]) {
-      const q={...c,rotation,position:{x:0,y:0}};
-      const b=bodyOf(q), ex=portExit(registry,q,port,{x0:b.x,y0:b.y,x1:b.x+b.w,y1:b.y+b.h});
-      const straight=ex.dir[0]===-d[0]&&ex.dir[1]===-d[1], perpendicular=ex.dir[0]*d[0]+ex.dir[1]*d[1]===0;
-      if(!straight&&!perpendicular)continue;
-      // A one-bend stub can move a crowded label sideways without moving the real component.
-      const offsets=straight?[[2,0],[3,0],[4,0],[6,0],[8,0],[10,0],[14,0],[18,0],[22,0]]:[[1,2],[2,2],[3,2],[4,2],[6,2],[2,3],[4,3]];
-      for(const [n,m] of offsets) {
-        const elbow={x:anchor.x+d[0]*n*grid,y:anchor.y+d[1]*n*grid};
-        const at={x:elbow.x-ex.dir[0]*m*grid,y:elbow.y-ex.dir[1]*m*grid};
-        q.position={x:at.x-ex.pos.x,y:at.y-ex.pos.y};
-        if(![q.position.x,q.position.y].every(Number.isSafeInteger))continue;
-        const box=bodyOf(q);
-        if(st.components.some(k=>{if(k.id===c.id)return false;const z=bodyOf(k);return box.x<z.x+z.w+3&&z.x<box.x+box.w+3&&box.y<z.y+z.h+3&&z.y<box.y+box.h+3;}))continue;
-        const cand=clone(st), cc=cand.components.find(k=>k.id===c.id), cw=cand.wires.find(k=>k.id===w.id);
-        Object.assign(cc,{rotation,position:{...q.position}});cw.vertices=m?[elbow]:[];
-        const k=report(cand).key;
-        if(k.slice(0,10).some((v,j)=>v>key[j])||compareLayoutQuality(k,key)>=0)continue;
-        if(!valid(cand)||partition(cand)!==original)continue;
-        best=cand;key=k;
-      }
+    for(const cand of stubVariants(st,registry,{w,helpers,bodyOf,grid})) {
+      const k=report(cand).key;
+      if(k.slice(0,10).some((v,j)=>v>key[j])||compareLayoutQuality(k,key)>=0)continue;
+      if(!valid(cand)||partition(cand)!==original)continue;
+      best=cand;key=k;
     }
     if(best!==st){st=best;moved++;}
   }
@@ -938,7 +1020,7 @@ export function autoLayout(args) {
 }
 function searchLayout(args) {
   const legacy = args.options?.priority === false;
-  const work = {expansions: 0};   // of the whole call
+  const work = {expansions: 0, textProposals: TEXT_REPAIR_EVALS, textTried: 0, textRefused: 0};   // of the whole call: the budget of the late-label pass is one for every candidate (ladder, generic, aligned)
   const once = (orient, shaftSlack = 0, routingProfile = 'base', extra = {}) => autoLayoutOnce({...args, options: {...args.options, orient, shaftSlack, routingProfile, relaxed: false, bendShafts: false, ...extra, work}});
   const score = r => r.stats.routingCost * 10 + 1000 * r.warnings.length + 600 * (r.stats.pinsOnWire ?? 0) + 8000 * (r.stats.shaftsOpen ?? 0);
   // Orientation only concerns components that this call places.
@@ -1081,7 +1163,7 @@ function searchLayout(args) {
         const evaluateHierarchy = (alignInterfaces = false, withLadder = !!conv) => {
           const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
           const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces, ...(withLadder ? {converter: conv} : {})});
-          const found = raw && sound(raw) ? lateRepair(refine(raw)) : null;
+          const found = raw && sound(raw) ? textRepair(lateRepair(refine(raw))) : null;
           const signature = found && hierarchySignature(found,args,groups);
           const hopeless = !!raw && !found;
           const candidatePenalty = found ? penalty(found) : null;
@@ -1125,7 +1207,7 @@ function searchLayout(args) {
           return {found, report: {selected: chosen, baselinePenalty, candidatePenalty, droppedEarly: hopeless,
             baselineLabels: base.stats.labelsAddedByClass ?? {}, candidateLabels: found?.stats.labelsAddedByClass ?? null,
             candidateQuality: found?.stats.quality ?? null, candidateCrossings: found?.stats.crossings ?? null,
-            candidateBends: found?.stats.bends ?? null,
+            candidateBends: found?.stats.bends ?? null, lateText: found?.stats.lateText ?? null,
             ...(conv ? {converter: {kind: conv.kind, synchronous: conv.synchronous, ladder: withLadder && !!found?.stats.converterKind, total: baseScore.total, baseline: baseScore.score, baselineFailed: baseScore.failed,
               candidate: candidateScore?.score ?? null, candidateFailed: candidateScore?.failed ?? null,
                 ...(candidateScore ? {frame: {candidate: candidateScore.frame, baseline: baseScore.frame}} : {})}} : {}), failure: raw ? null : (error !== errorBefore ? error?.code : null) ?? 'layout',
@@ -1181,6 +1263,27 @@ function searchLayout(args) {
     }
   }
   return winner;
+  }
+  // Late placement of labels: with the circuit drawn, the text of each component is placed as the view does, and a generated label that sits on it is moved or turned.
+  // Only new drawings, only the labels this call generated, never a worse drawing: every defect count stays, and bends and length may grow by a small bounded amount.
+  function textRepair(winner) {
+    const {registry,options={}}=args, textItems=options.textItems;
+    if(!textItems||args.previous||Object.keys(args.positions??{}).length||!winner.document.components.length) return winner;
+    const G=options.grid??G_DEFAULT, sizeOf=options.sizeOf??defaultSize(registry);
+    const bodyOf=c=>{const b=boxOf(c,sizeOf(c));return {x:b.x0,y:b.y0,w:b.x1-b.x0,h:b.y1-b.y0};};
+    const existing=new Set([...args.netlist.components.map(c=>c.id),...Object.keys(args.positions??{})]);
+    const helpers=new Set(winner.document.components.filter(c=>!existing.has(c.id)&&registry.getType(c.type).netLabel).map(c=>c.id));
+    if(!helpers.size) return winner;
+    const only=new Set(winner.document.wires.map(w=>w.id));
+    const valid=candidate=>{try{assertDomainGeometry(candidate,registry,only);return true;}catch{return false;}};
+    const partition=s=>computeNets(s,registry).map(n=>n.ports.map(p=>p.componentId+'.'+p.portId).sort().join('|')).sort().join(';');
+    const budget={get left(){return work.textProposals;},set left(v){work.textProposals=v;},get tried(){return work.textTried;},set tried(v){work.textTried=v;},get refused(){return work.textRefused;},set refused(v){work.textRefused=v;}};
+    const repaired=repairLabelsOnText(winner.document,registry,{helpers,bodyOf,textItems,grid:G,valid,partition,budget});
+    const {state:st,before:start,after:now,moved}=repaired;
+    if(!moved) { winner.stats.lateText={before:start,after:start,moved:0,tried:repaired.tried,refused:repaired.refused,why:repaired.why,exhausted:repaired.exhausted,budgetLeft:work.textProposals,totalTried:work.textTried,totalRefused:work.textRefused}; return winner; }
+    const stats={...winner.stats,lateText:{before:start,after:now,moved,tried:repaired.tried,refused:repaired.refused,why:repaired.why,exhausted:repaired.exhausted,budgetLeft:work.textProposals,totalTried:work.textTried,totalRefused:work.textRefused}};
+    measureLayout(fromJSON(st,registry).state,registry,bodyOf,G,stats,winner.warnings,stats.shaftsOpen,true);
+    return {...winner,document:st,stats};
   }
   // Meters reserve their place in the physical graph; their final orientation and labels'
   // orientation/offset are decided against the completed route, never the user's drawing.
@@ -2254,7 +2357,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     };
     const shapes = {
       h: (id, l, r) => { const b = pick(id, [l, r], ([a, c]) => a.y === c.y && a.x < c.x, ([a], ctl) => ctl.reduce((n, p) => n + (p.y > a.y ? 0 : 4), 0)); return b && {rotation: b.rotation, mirror: b.mirror, left: b.at[0], right: b.at[1], box: b.box}; },
-      v: (id, t, u) => { const b = pick(id, [t, u], ([a, c]) => a.x === c.x && a.y < c.y, ([a], ctl) => ctl.reduce((n, p) => n + (p.x < a.x ? 0 : 4), 0)); return b && {rotation: b.rotation, mirror: b.mirror, top: b.at[0], bottom: b.at[1], box: b.box}; },
+      v: (id, t, u, outward = false) => { const b = pick(id, [t, u], ([a, c]) => a.x === c.x && a.y < c.y, ([a], ctl) => ctl.reduce((n, p) => n + ((outward ? p.x > a.x : p.x < a.x) ? 0 : 4), 0)); return b && {rotation: b.rotation, mirror: b.mirror, top: b.at[0], bottom: b.at[1], box: b.box}; },
       tap: (id, p) => {
         const c = comps.get(id), port = ports(id).find(q => q.id === p);
         let best = null;
