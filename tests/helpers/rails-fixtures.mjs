@@ -1,7 +1,7 @@
 // Fixtures of the busbar / rail / common-return plan (docs/BARRAMENTOS-PLANO.md, stage B0). Data only: no recognition code exists yet (stage B1).
 // POSITIVE: circuits whose drawing is measured by tests/editor-rails-baseline.test.mjs. NEGATIVE: circuits whose rails the recognition of stage B1 must NOT
 // classify wrongly; each declares what it must report, by net name, in `expect`:
-//   rails       nets that are rails (a local rail needs no reference to ground: the two rails of a floating H bridge are both recognized);
+//   rails       nets that are rails (B1: refined from the first draft of B0, a source gives evidence for its two terminals) (a local rail needs no reference to ground: the two rails of a floating H bridge are both recognized);
 //   unknown     nets whose function is ambiguous: reported as `unknown`, never guessed from names;
 //   notGroupable  groups of nets that must NOT be merged into one common return/reference (independent networks, islands, isolated sides).
 import {readFileSync} from 'node:fs';
@@ -39,25 +39,25 @@ export const NEGATIVE = [
     comp('Sx', 'mosfet', {d: 'in', s: 'sw', g: 'gx'}), comp('Dx', 'diode', {a: '0', k: 'sw'}),
     comp('T1', 'transformer', {p1: 'sw', n1: '0', p2: 'sec', n2: 'secg'}),
     comp('Do', 'diode', {a: 'sec', k: 'out'}), comp('Cx', 'capacitor', {p: 'out', n: 'secg'}, {C: 1e-4}), comp('Rx', 'resistor', {p: 'out', n: 'secg'}, {R: 20}), ...drive('gx')],
-   expect: {rails: ['in', '0', 'out', 'secg'], unknown: ['sw', 'sec'], notGroupable: [['0', 'secg']]}},
+   expect: {rails: ['in', '0'], unknown: ['sw', 'sec', 'out', 'secg'], notGroupable: [['0', 'secg']]}},
   {id: 'dual-supply', why: 'two sources feed one load through diodes (OR-ing): the sources do not share a rail identity', build: () => [
     comp('V1', 'vdc', {p: 'in1', n: '0'}, {V: 12}), comp('V2', 'vdc', {p: 'in2', n: '0'}, {V: 12}),
     comp('D1', 'diode', {a: 'in1', k: 'out'}), comp('D2', 'diode', {a: 'in2', k: 'out'}), ...load()],
-   expect: {rails: ['0'], unknown: ['in1', 'in2', 'out'], notGroupable: [['in1', 'in2']]}},
+   expect: {rails: ['0', 'in1', 'in2'], unknown: ['out'], notGroupable: [['in1', 'in2']]}},
   {id: 'switched-node', why: 'a high-degree node (three power pins) that is a switched node, not a DC rail', build: () => [
     comp('Vs', 'vdc', {p: 'in', n: '0'}, {V: 48}),
     comp('Sh', 'mosfet', {d: 'in', s: 'sw', g: 'gh'}), comp('Sl', 'mosfet', {d: 'sw', s: '0', g: 'gl'}),
     comp('Lx', 'inductor', {p: 'sw', n: 'out'}, {L: 1e-4}), ...load(drive('gh', 'gl'))],
-   expect: {rails: ['in', '0', 'out'], unknown: [], notGroupable: [], notRails: ['sw']}},
+   expect: {rails: ['in', '0', 'out'], unknown: ['sw'], notGroupable: [], notRails: ['sw']}},
   {id: 'filter-node', why: 'a node shared by a filter inductor, capacitor and branch: degree 3, not a bus', build: () => [
     comp('Vs', 'vdc', {p: 'in', n: '0'}, {V: 24}), comp('L1', 'inductor', {p: 'in', n: 'mid'}, {L: 1e-3}),
     comp('C1', 'capacitor', {p: 'mid', n: '0'}, {C: 1e-5}), comp('L2', 'inductor', {p: 'mid', n: 'out'}, {L: 1e-4}), ...load()],
-   expect: {rails: ['0'], unknown: ['in', 'mid', 'out'], notGroupable: [], notRails: ['mid']}},
+   expect: {rails: ['in', '0'], unknown: ['mid', 'out'], notGroupable: [], notRails: ['mid']}},
   {id: 'distinct-islands', why: 'two independent circuits with distinct references: no common return', build: () => [
     comp('V1', 'vdc', {p: 'a1', n: 'g1'}, {V: 12}), comp('R1', 'resistor', {p: 'a1', n: 'g1'}, {R: 10}),
     comp('V2', 'vdc', {p: 'a2', n: 'g2'}, {V: 24}), comp('R2', 'resistor', {p: 'a2', n: 'g2'}, {R: 10})],
-   expect: {rails: [], unknown: ['a1', 'g1', 'a2', 'g2'], notGroupable: [['g1', 'g2'], ['a1', 'a2']]}},
+   expect: {rails: ['a1', 'g1', 'a2', 'g2'], unknown: [], notGroupable: [['g1', 'g2'], ['a1', 'a2']]}},
   {id: 'no-ground', why: 'no reference net at all: the return may float, so it is reported unknown', build: () => [
     comp('Vs', 'vdc', {p: 'p', n: 'n'}, {V: 12}), comp('R1', 'resistor', {p: 'p', n: 'x'}, {R: 10}), comp('R2', 'resistor', {p: 'x', n: 'n'}, {R: 10})],
-   expect: {rails: [], unknown: ['p', 'n', 'x'], notGroupable: []}},
+   expect: {rails: ['p', 'n'], unknown: ['x'], notGroupable: []}},
 ];
