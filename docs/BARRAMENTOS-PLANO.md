@@ -87,6 +87,12 @@ reconhecimento CC-CC, reserva de medidores, finalização de widgets). B1 pode c
 
 ### B5. Validação final e promoção
 - Comparação antes/depois no navegador (desktop e celular), escala (mais de 100 componentes), determinismo e latência; decisão de ativar ou não em produção.
+- **Roteiro preparado (sem execução; depende do navegador do Lucas):**
+  1. B1 (`analyzeRails`): nenhum consumidor de interface ainda; nada a validar visualmente.
+  2. B4.2 (`planBusbarAlign`): por decisão do Lucas fica só para desenvolvimento. Validar no editor real apenas se um dia houver comando: abrir `ieee30-gd-faltas`, comparar `BB26` antes/depois (imagem em `docs/img/barramentos/b4-ieee30-antes-depois.png`) e conferir que fluxo de carga e curto dão os mesmos resultados.
+  3. B2/B3: adiada e não implementada, respectivamente; nada a ativar.
+  4. Imagens de referência da B0 (desenhos efetivos por fixture, desktop e celular) e a medição de escala (mais de 100 componentes) e latência ficam para o navegador; `scripts/draw-diagram-svg.mjs` gera a geometria, mas não substitui a renderização do editor.
+  5. **Decisão de ativar:** hoje não há nada a ativar em produção (B1 e B4 são módulos sem consumidor, B2 e B3 sem implementação). A decisão de ativar passa a existir só quando houver um consumidor (por exemplo, o comando da B4.2 ou uma B3 com gabarito térmico).
 - **Aceitação:** critérios da seção 5.
 
 ## 4. Decisões que dependem do Lucas
