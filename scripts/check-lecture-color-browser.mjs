@@ -85,6 +85,11 @@ try {
   for (const [id, outer, inner] of [['azul-vermelho', 'blue', { 'data-color': 'red' }], ['vermelho-azul', 'red', { 'data-color': 'blue' }], ['branco-marcado', 'white', { 'data-highlight': 'yellow' }]]) {
     lesson.slides[0].objects.push({ id, content: { tag: 'div', attrs: { 'data-role': 'text', 'data-color': outer }, children: [{ tag: 'p', attrs: {}, children: [span(inner, link(id))] }] } });
   }
+  // The text of a filled shape: the colour that goes with the fill, or the chosen one.
+  const layout = y => ({ x: 0, y, width: 200, height: 60, layer: 0 });
+  for (const [id, y, color] of [['forma-automatica', 300, {}], ['forma-escolhida', 380, { 'data-color': 'white' }]]) {
+    lesson.slides[0].objects.push({ id, layout: layout(y), content: { tag: 'div', attrs: { 'data-shape': 'box', 'data-fill': '#5fa8ff', ...color }, children: ['texto'] } });
+  }
   const file = join(folder, 'cores.html');
   await writeFile(file, buildLecturePage(lesson));
   await page.cdp('Page.handleJavaScriptDialog', { accept: true }).catch(() => {});
@@ -99,6 +104,8 @@ try {
   assert.equal(await linkColor('azul-vermelho'), 'rgb(211, 47, 47)');
   assert.equal(await linkColor('vermelho-azul'), 'rgb(30, 111, 208)');
   assert.equal(await linkColor('branco-marcado'), 'rgb(17, 17, 17)', 'legível sobre o marca-texto, mesmo em caixa branca');
+  assert.equal(await style('#forma-automatica .shape-label', 'color'), 'rgb(17, 17, 17)');
+  assert.equal(await style('#forma-escolhida .shape-label', 'color'), 'rgb(255, 255, 255)');
   assert.deepEqual(page.runtimeErrors, []);
   console.log('OK: o arquivo salvo mostra as cores, com texto legível sobre o marca-texto.');
 } finally {

@@ -124,6 +124,11 @@ try {
   assert.match(await ev(`document.querySelector('${field('text-1')}').value`), /com \$\\tau = L\/R\$ e \[guia\]\(https:\/\/example\.com\/a\)\.\n<img/);
   assert.equal(await ev("document.querySelector('#dirty-state').textContent"), 'Sem alterações');
   assert.deepEqual(page.runtimeErrors.filter(text => !text.includes('favicon.ico')), []);
+
+  // The arrow of a vector is a drawing with its size in an attribute of style, that the policy of the editor blocks and reports. It has to have a width.
+  const arrow = await ev(`import('/assets/js/graphics/latex-svg.js').then(({ renderLatexSvg }) => renderLatexSvg('\\\\vec{F}', { fontSize: 100 })).then(({ svg }) => { const x = new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector('svg > svg'); return x && [x.getAttribute('width'), x.getAttribute('height')].map(Number); })`);
+  assert.ok(arrow && Math.abs(arrow[0] - 47.1) < 1 && arrow[1] > 60, `Seta do vetor: ${arrow}`);
+  console.log('OK: o vetor tem a seta.');
   console.log('OK: aula offline com equações iguais às do editor, links em nova aba e LaTeX preservado após edição externa.');
 } finally {
   await page?.close();

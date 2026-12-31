@@ -46,6 +46,8 @@ export async function renderLatexSvg(latex,{fontSize=16,displayMode=false,color:
  try{
   katex.render(latex,host,{displayMode,output:'html',trust:false,throwOnError:true,maxExpand:1000,maxSize:100});
   const root=host.querySelector('.katex');root.style.fontSize=fontSize+'px';
+  // KaTeX writes the size of a drawing of its own, as the arrow of \vec, in an attribute, and a policy without inline styles ignores it: the arrow would have no width.
+  for(const drawing of root.querySelectorAll('svg[style]'))drawing.style.cssText=drawing.getAttribute('style');
   // Explicitly wait for fonts after layout (including all script sizes and stretchy glyphs).
   host.getBoundingClientRect();await doc.fonts.ready;
   const baseline=doc.createElement('span');
