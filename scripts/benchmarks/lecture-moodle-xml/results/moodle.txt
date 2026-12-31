@@ -1,4 +1,4 @@
-Moodle 4.5.17+ (Build: 20261215), en: 20 questões importadas em "Aula 1/2: R & C".
+Moodle 4.5.17+ (Build: 20261215), en: 22 questões importadas em "Aula 1/2: R & C".
 uma: 3 respostas, 0 com outra nota (same)
 varias: 15 respostas, 0 com outra nota (same)
 todas: 7 respostas, 1 com outra nota (near)
@@ -18,9 +18,11 @@ texto: 1 respostas, 0 com outra nota (near)
 lacunas: 359 respostas, 52 com outra nota (near)
 dividida: 35 respostas, 0 com outra nota (same)
 indivisa: 6 respostas, 2 com outra nota (near)
+treino: 4 respostas, 0 com outra nota (near)
+treino-uma: 2 respostas, 0 com outra nota (near)
 numero: 3 respostas, 0 com outra nota (same)
-OK: 809 respostas corrigidas pelo Moodle e pela aula.
-Moodle 4.5.17+ (Build: 20261215), pt_br: 20 questões importadas em "Aula 1/2: R & C".
+OK: 815 respostas corrigidas pelo Moodle e pela aula.
+Moodle 4.5.17+ (Build: 20261215), pt_br: 22 questões importadas em "Aula 1/2: R & C".
 uma: 3 respostas, 0 com outra nota (same)
 varias: 15 respostas, 0 com outra nota (same)
 todas: 7 respostas, 1 com outra nota (near)
@@ -40,5 +42,7 @@ texto: 1 respostas, 0 com outra nota (near)
 lacunas: 359 respostas, 52 com outra nota (near)
 dividida: 35 respostas, 0 com outra nota (same)
 indivisa: 6 respostas, 2 com outra nota (near)
+treino: 4 respostas, 0 com outra nota (near)
+treino-uma: 2 respostas, 0 com outra nota (near)
 numero: 3 respostas, 0 com outra nota (same)
-OK: 809 respostas corrigidas pelo Moodle e pela aula.
+OK: 815 respostas corrigidas pelo Moodle e pela aula.

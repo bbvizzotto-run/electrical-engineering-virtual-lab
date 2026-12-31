@@ -53,6 +53,8 @@ for (const tipo of [0, 1, 2, null]) for (const ganho of ['-20', written('-20.5')
 }
 for (const a of ['um', 'x', null]) for (const b of [0, 1, null]) for (const c of ['dois', 'quase', 'x', null]) if ([a, b, c].some(value => value !== null)) add('dividida', Object.fromEntries(Object.entries({ a, b, c }).filter(([, value]) => value !== null)), { gaps: [a, b, c] });
 for (const a of ['um', 'x']) for (const b of ['duas palavras', 'duas  palavras', 'x']) add('indivisa', { a, b }, { gaps: [a, b] });
+for (const a of ['um', 'x']) for (const b of ['dois', 'x']) add('treino', { a, b }, { gaps: [a, b] });
+for (const a of ['um', 'x']) add('treino-uma', { a }, { gaps: [a] });
 for (const text of ['5', '6', 'abc']) add('numero', { a: { text } }, { gaps: [text] });
 
   writeFileSync(join(folder, 'questoes.xml'), lectureMoodleXml(lesson, found));
@@ -75,7 +77,12 @@ assert.deepEqual(there.lacunas.options, [
   [["d'Alembert", '<p>Boa.</p>'], ['d’Alembert', '<p>Boa.</p>'], ['a}b#c~d', ''], ['\\*', '']], [['<p>\\(\\frac{a}{b} \\left\\{ c \\right\\} \\#\\)</p>', ''], ['<p>\\(x_{1}\\)</p>', '']]]);
 // The total of each question is the one of the lesson, but where it is said that it is not.
 for (const [id, { mark }] of Object.entries(there)) assert.equal(mark === read[id].weight, !(NEAR[id] ?? []).some(code => WEIGHT.includes(code)), `${id}: ${mark}, ${read[id].weight}`);
-assert.deepEqual([there.lacunas.mark, there.dividida.mark, there.indivisa.mark, there.pratica.mark], [5, 8, 2, 1]);
+assert.deepEqual([there.lacunas.mark, there.dividida.mark, there.indivisa.mark, there.pratica.mark, there.treino.mark, there['treino-uma'].mark], [5, 8, 2, 1, 3, 1]);
+// And what the window says that it is there, is.
+for (const { id, mark, notes } of found) {
+  assert.equal(there[id].mark, mark, id);
+  for (const { values } of notes) if (values.there !== undefined) assert.equal(values.there, there[id].mark, id);
+}
 
 const different = {};
 cases.forEach((test, index) => {

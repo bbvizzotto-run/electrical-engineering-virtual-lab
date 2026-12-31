@@ -93,10 +93,11 @@ function unitsMix({ answers, units }) {
 /** What goes inside {1:TYPE:…}: the signs of Cloze become entities, that Moodle undoes once. It then takes the bar out of `\}` and `\#`. */
 const inCloze = html => html.replace(/\\(?=[}#])/g, '\\\\').replace(/[&{}~#=%\\"'<>]/g, sign => `&#${sign.charCodeAt(0)};`);
 
-/** One question: { type, title, level, notes, xml }. `level`: 'same' for the same grade and the same weight, 'near' for one that Moodle grades or weighs in another way, or 'none'. */
+/** One question: { type, title, level, notes, mark, xml }. `mark`: the highest grade that it has in Moodle. `level`: 'same' for the same grade and the same weight, 'near' for one that Moodle grades or weighs in another way, or 'none'. */
 function convert(object, lang) {
   const { content } = object, question = lectureAnswers.read(content), { type } = question;
   const notes = [];
+  let mark = null;
   const LEVELS = { algorithm: 'none', calculated: 'none', grades: 'none', 'image-path': 'none', 'gap-image': 'none', 'gap-units': 'none', 'units-scale': 'none', 'pairs-rich': 'none', 'pairs-long': 'none', 'pairs-same': 'none',
     all: 'near', negative: 'near', units: 'near', crop: 'near', spaces: 'near', 'gap-number': 'near', essay: 'near',
     // The same grade, of another total.
@@ -105,7 +106,7 @@ function convert(object, lang) {
   const title = tidy(content.attrs['data-title'] ?? '') || tidy(plain(question.statement)).slice(0, 80) || object.id;
   const done = xml => {
     const level = ['none', 'near'].find(name => notes.some(item => item.level === name)) ?? 'same';
-    return { id: object.id, type, title, level, notes, xml: level === 'none' ? null : xml };
+    return { id: object.id, type, title, level, notes, mark, xml: level === 'none' ? null : xml };
   };
   if (type === 'algorithm') { note('algorithm'); return done(); }
   if (type === 'calculated' || type === 'calculated-choice') { note('calculated'); return done(); }
@@ -126,13 +127,19 @@ function convert(object, lang) {
 
   const shown = question.solution && question.reveal !== 'never' ? question.solution : null;
   if (question.solution && !shown) note('never');
-  if (question.weight === 0) note('practice');
+  // What the question is worth there. With gaps, it is the sum of their weights, that are whole numbers, whatever the question says: the weight of the question
+  // goes in them when it can be divided in that way.
+  const total = type === 'cloze' ? question.gaps.reduce((sum, { weight }) => sum + weight, 0) : 1;
+  const split = type === 'cloze' ? question.gaps.map(({ weight }) => question.weight * weight / total) : [], fits = split.every(weight => weight > 0 && Number.isInteger(weight));
+  mark = question.weight && fits ? question.weight : total;
+  if (question.weight === 0) note('practice', { there: mark });
+  else if (type !== 'essay' && mark !== question.weight) note('cloze-weight', { here: question.weight, there: mark });
   if (question.hints.length) note('hints');
   const hints = question.hints.map(nodes => field('hint', nodes)).join('');
   const combined = [['correct', 'correctfeedback'], ['partial', 'partiallycorrectfeedback'], ['incorrect', 'incorrectfeedback']].map(([when, tag]) => field(tag, question.feedback[when])).join('');
   // In a name, Moodle takes out what looks like an element.
   const wrap = (kind, statement, inner) => `<question type="${kind}"><name><text>${escaped(title.replace(/<(?=\S)/g, '< '))}</text></name><questiontext format="html">${statement}</questiontext>${field('generalfeedback', shown)}`
-    + `<defaultgrade>${question.weight || 1}</defaultgrade><penalty>${question.penalty / 100}</penalty><hidden>0</hidden>${object.id.length <= 100 ? `<idnumber>${escaped(object.id)}</idnumber>` : ''}${inner}${hints}</question>`;
+    + `<defaultgrade>${mark}</defaultgrade><penalty>${question.penalty / 100}</penalty><hidden>0</hidden>${object.id.length <= 100 ? `<idnumber>${escaped(object.id)}</idnumber>` : ''}${inner}${hints}</question>`;
   const statement = after => writer(note).body(question.statement, after);
 
   if (type === 'choice') {
@@ -188,12 +195,8 @@ function convert(object, lang) {
     return done(wrap('essay', statement(), `<responseformat>editor</responseformat><responserequired>1</responserequired><responsefieldlines>${lines}</responsefieldlines><attachments>0</attachments><attachmentsrequired>0</attachmentsrequired>${field('graderinfo', question.solution)}<responsetemplate format="html"><text></text></responsetemplate>`));
   }
 
-  // Cloze: each gap is written in the statement. There the question is worth the sum of the weights of the gaps, that are whole numbers: the weight of the
-  // question goes in them when it can be divided in that way.
+  // Cloze: each gap is written in the statement.
   alone();
-  const total = question.gaps.reduce((sum, { weight }) => sum + weight, 0), split = question.gaps.map(({ weight }) => question.weight * weight / total);
-  const fits = split.every(weight => weight > 0 && Number.isInteger(weight));
-  if (question.weight && !fits) note('cloze-weight', { here: question.weight, there: total });
   // Here nothing is graded until the number can be read. There, that gap is worth nothing and the others count.
   if (question.gaps.length > 1 && question.gaps.some(gap => gap.type === 'numeric')) note('gap-number');
   const gaps = Object.fromEntries(question.gaps.map((gap, index) => {

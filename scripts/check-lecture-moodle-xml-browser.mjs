@@ -40,7 +40,7 @@ try {
     ['Pela equação (1), com f < 1?', 'Slide 2 · Múltipla escolha · ID escolha', true, false], ['Verdade?', 'Slide 7 · Verdadeiro ou falso · ID oculta', true, false], ['Marque duas.', 'Slide 3 · Múltipla escolha · ID todas', false, false],
     ['Só para treinar.', 'Slide 4 · Verdadeiro ou falso · ID pratica', false, false],
     ['Nota que não existe lá.', 'Slide 5 · Múltipla escolha · ID estranha', false, true], ['Dobro de […]?', 'Slide 6 · Calculada · ID dobro', false, true]]);
-  assert.match(first.reasons.join('\n'), /Tem alternativa que vale 0%[^]*só prática[^]*O Moodle não aceita nota de 37%[^]*calculada ainda não é exportada/);
+  assert.match(first.reasons.join('\n'), /Tem alternativa que vale 0%[^]*só prática[^]*a nota máxima dela é 1,[^]*O Moodle não aceita nota de 37%[^]*calculada ainda não é exportada/);
   assert.match(await ev("document.querySelector('.moodle-question').textContent"), /Cita algo que fica fora da questão/);
   assert.deepEqual(first.accept, ['Baixar (2)', false]);
   await page.shot('moodle-xml-janela');

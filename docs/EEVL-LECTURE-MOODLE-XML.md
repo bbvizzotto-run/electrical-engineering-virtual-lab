@@ -37,7 +37,7 @@ As regras saem do código do Moodle 4.5: `question/format/xml/format.php` e o `q
 
 | Caso | Aqui | No Moodle |
 | --- | --- | --- |
-| Só prática (peso 0) | Não conta na nota | Vale 1 ponto |
+| Só prática (peso 0) | Não conta na nota | Vale 1 ponto ou, com lacunas, a soma dos pesos delas |
 | Dissertativa | Não conta na nota | Vale 1 ponto |
 | Lacunas | Vale o peso da questão, que é 1 se ninguém escolheu outro | Vale a soma dos pesos das lacunas, que são inteiros |
 
@@ -79,6 +79,6 @@ node scripts/check-lecture-moodle-xml-browser.mjs
 node scripts/benchmarks/lecture-moodle-xml/moodle.mjs <pasta do Moodle de testes>
 ```
 
-O terceiro importa 20 questões, dos sete tipos, pelo importador do próprio Moodle, responde a cada uma numa tentativa inteira e compara a nota com a da aula. São 809 respostas, certas, parciais, erradas, com partes em branco, com número ilegível, com espaço duplo e tabulação, nos limites da tolerância e com cada unidade, em inglês e com o separador do português. **As notas foram iguais em todas as questões do primeiro grupo.** Nas do segundo, a nota diferiu só nos casos avisados, e o peso, só nas questões com aviso de peso. Ele também confere textos, equações, imagens, comentários e categoria no banco de dados. [Saída completa](../scripts/benchmarks/lecture-moodle-xml/results/moodle.txt).
+O terceiro importa 22 questões, dos sete tipos, pelo importador do próprio Moodle, responde a cada uma numa tentativa inteira e compara a nota com a da aula. São 815 respostas, certas, parciais, erradas, com partes em branco, com número ilegível, com espaço duplo e tabulação, nos limites da tolerância e com cada unidade, em inglês e com o separador do português. **As notas foram iguais em todas as questões do primeiro grupo.** Nas do segundo, a nota diferiu só nos casos avisados, e o peso, só nas questões com aviso de peso, sempre com o valor que a janela mostra. Ele também confere textos, equações, imagens, comentários e categoria no banco de dados. [Saída completa](../scripts/benchmarks/lecture-moodle-xml/results/moodle.txt).
 
 **Não foi conferido:** Moodle institucional, outras versões, outro LMS, o desenho das equações na tela do Moodle, a edição da questão depois de importada e o comportamento com várias tentativas. Do pacote de idioma português, foi usado só o separador, e não o pacote oficial.

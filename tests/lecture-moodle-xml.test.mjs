@@ -58,7 +58,7 @@ test('what does not go as it is, is said', () => {
 test('another weight, or another reading of the answer, is never offered as the same', () => {
   const near = (...args) => { const entry = one(...args); assert.equal(entry.level, 'near'); return entry.notes.filter(({ level }) => level === 'near').map(({ code, values }) => [code, values]); };
   const value = text => answers(item({ 'data-value': text })), hole = name => el('span', { 'data-gap': name });
-  assert.deepEqual(near('truefalse', { 'data-answer': 'true', 'data-weight': '0' }, statement()), [['practice', {}]]);
+  assert.deepEqual(near('truefalse', { 'data-answer': 'true', 'data-weight': '0' }, statement()), [['practice', { there: 1 }]]);
   assert.deepEqual(near('essay', {}, statement(), part('solution', p('s'))), [['essay', {}]]);
   assert.deepEqual(near('short', {}, statement(), value('a b')), [['spaces', {}]]);
   assert.equal(one('short', {}, statement(), value(' ab ')).level, 'same');
@@ -66,7 +66,11 @@ test('another weight, or another reading of the answer, is never offered as the 
   // The weight that nobody wrote is 1, and the sum of the gaps is 2.
   assert.deepEqual(near(...two({}, {}, {})), [['cloze-weight', { here: 1, there: 2 }]]);
   assert.deepEqual(near(...two({ 'data-weight': '3' }, {}, {})), [['cloze-weight', { here: 3, there: 2 }]]);
-  assert.deepEqual(near(...two({ 'data-weight': '0' }, {}, {})), [['practice', {}]]);
+  // Only practice: there it is worth the sum too, and that is what is said.
+  assert.deepEqual(near(...two({ 'data-weight': '0' }, {}, {})), [['practice', { there: 2 }]]);
+  assert.deepEqual(near(...two({ 'data-weight': '0' }, {}, { 'data-weight': '4' })), [['practice', { there: 5 }]]);
+  assert.deepEqual(near('cloze', { 'data-weight': '0' }, statement(p(hole('a'))), gap('a', 'short', {}, value('um'))), [['practice', { there: 1 }]]);
+  assert.match(one(...two({ 'data-weight': '0' }, {}, { 'data-weight': '4' })).xml, /<defaultgrade>5<\/defaultgrade>/);
   const weights = (...args) => { const entry = one(...args); assert.equal(entry.level, 'same'); return [...entry.xml.matchAll(/\{(\d+):SHORTANSWER/g)].map(([, weight]) => weight); };
   assert.deepEqual(weights(...two({ 'data-weight': '2' }, {}, {})), ['1', '1']);
   assert.deepEqual(weights(...two({ 'data-weight': '9' }, {}, { 'data-weight': '2' })), ['3', '6']);

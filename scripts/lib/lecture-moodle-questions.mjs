@@ -41,13 +41,16 @@ export const QUESTIONS = [
   question('dividida', 'cloze', { 'data-weight': '8' }, statement(p(el('span', { 'data-gap': 'a' }), ' ', el('span', { 'data-gap': 'b' }), ' ', el('span', { 'data-gap': 'c' }))),
     gap('a', 'short', {}, answers(item({ 'data-value': 'um' }))), gap('b', 'choice', {}, options(item({ 'data-grade': '100' }, p('sim')), item({}, p('não')))), gap('c', 'short', { 'data-weight': '2' }, answers(item({ 'data-value': 'dois' }), item({ 'data-value': 'quase', 'data-grade': '50' })))),
   question('indivisa', 'cloze', { 'data-weight': '3' }, statement(p(el('span', { 'data-gap': 'a' }), ' ', el('span', { 'data-gap': 'b' }))), gap('a', 'short', {}, answers(item({ 'data-value': 'um' }))), gap('b', 'short', {}, answers(item({ 'data-value': 'duas palavras' })))),
+  // Only practice: there it is worth the sum of the gaps, and not 1.
+  question('treino', 'cloze', { 'data-weight': '0' }, statement(p(el('span', { 'data-gap': 'a' }), ' ', el('span', { 'data-gap': 'b' }))), gap('a', 'short', {}, answers(item({ 'data-value': 'um' }))), gap('b', 'short', { 'data-weight': '2' }, answers(item({ 'data-value': 'dois' })))),
+  question('treino-uma', 'cloze', { 'data-weight': '0' }, statement(p(el('span', { 'data-gap': 'a' }))), gap('a', 'short', {}, answers(item({ 'data-value': 'um' })))),
   question('numero', 'cloze', { 'data-weight': '2' }, statement(p(el('span', { 'data-gap': 'a' }))), gap('a', 'numeric', {}, answers(item({ 'data-value': '5' })))),
 ];
 function math2() { return p(math('V = RI', true, { id: 'eq-1', 'data-number': '' })); }
 export function gap(name, type, attrs, list) { return el('div', { 'data-part': 'gap', 'data-gap-type': type, 'data-name': name, ...attrs }, list); }
 
 /** What Moodle grades or weighs in another way, and why. */
-export const NEAR = { todas: ['all'], negativa: ['negative'], misturadas: ['units'], espacos: ['spaces'], pratica: ['practice'], texto: ['essay'], lacunas: ['cloze-weight', 'gap-number'], indivisa: ['cloze-weight', 'spaces'] };
+export const NEAR = { todas: ['all'], negativa: ['negative'], misturadas: ['units'], espacos: ['spaces'], pratica: ['practice'], texto: ['essay'], lacunas: ['cloze-weight', 'gap-number'], indivisa: ['cloze-weight', 'spaces'], treino: ['practice'], 'treino-uma': ['practice'] };
 /** The reasons that change only the total of the question, and not the part of it that an answer gets. The teacher grades an essay. */
 export const WEIGHT = ['practice', 'cloze-weight', 'essay'];
 
