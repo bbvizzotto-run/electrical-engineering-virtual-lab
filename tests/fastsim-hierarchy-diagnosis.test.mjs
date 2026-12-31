@@ -6,7 +6,7 @@ import {buildDiagram} from '../assets/js/fastsim/netlist-diagram.js';
 import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';
 import {fromJSON} from '../assets/js/editor/document.js';
 import {analyzeWires, isLateRoutingSymbol} from '../assets/js/editor/wire-quality.js';
-import {boxOf} from '../assets/js/editor/auto-layout.js';
+import {boxOf, powerPinsOf} from '../assets/js/editor/auto-layout.js';
 import {getSpec} from '../assets/js/editor/domains/fastsim.js';
 import {FIX, withMeters, modelOf, renamed} from './helpers/dcdc-fixtures.mjs';
 
@@ -60,6 +60,38 @@ test('the policy relieves ONLY the names of power nets: the report counts them a
   assert.equal(d.partition, true, 'the connectivity is the same');
   const u = trial('inverter-motor-live.json').soundnessDetail;
   assert.ok(u.relievedNames > 0 && u.unshown.length > 0);
+});
+
+// ---- the exemption of the power names is by TERMINAL, not by the text of the name ----
+const buckLive = () => {
+  const {model} = parseExample('buck-live.evlm'), m = JSON.parse(JSON.stringify(model));
+  delete m.layout; delete m.wiring; delete m.drawings;
+  const d = buildDiagram({model: m, subs: m.submodels ?? {}, hierarchy: false});
+  return {m, diagram: d.diagram, netlist: {components: m.netlist.components}};
+};
+
+test('power pins: only the pins on a power net of the drawn baseline are exempt; the signal pins (commands, readings, probes) are not', () => {
+  const {diagram, netlist} = buckLive(), registry = createFastSimRegistry({});
+  const pins = powerPinsOf(diagram, registry, netlist);
+  assert.ok(pins.size > 0);
+  const state = fromJSON(diagram, registry).state;
+  const kindOf = (ref) => { const [id, port] = ref.split('.'); const c = state.components.find((x) => x.id === id); return c && registry.getType(c.type) && getSpec(c.type, c.params).ports.find((q) => q.id === port)?.kind; };
+  for (const ref of pins) assert.ok(!String(kindOf(ref)).startsWith('signal'), `${ref} is a signal pin and is exempt`);
+  for (const sig of ['KD.y', 'SX.y', 'PW1.m']) assert.equal(pins.has(sig), false, `${sig} is exempt`);
+  assert.ok([...pins].some((r) => r.startsWith('L1.') || r.startsWith('S1.') || r.startsWith('C1.')) || pins.size > 2, 'the power pins are there');
+});
+
+test('power pins: a homonymous alias does not exempt the pins of another class (regression: the test is by terminal, not by the text of the name)', () => {
+  const {diagram, netlist} = buckLive(), registry = createFastSimRegistry({});
+  const powerNames = new Set(netlist.components.flatMap((c) => Object.entries(c.ports ?? {})).map(([, n]) => String(n)));
+  assert.ok(powerNames.size > 0);
+  const base = powerPinsOf(diagram, registry, netlist);
+  // a converter whose set of net names contains the name that the commands and the PWM carry (a homonym of a signal net, as an alias written in another domain would be)
+  const signalNet = String(netlist.components.find((c) => c.id === 'KD').ports.y), powerNet = [...base][0];
+  const fake = {nets: [signalNet], reference: [], shunts: {}, chain: []};
+  const withHomonym = powerPinsOf(diagram, registry, netlist, fake);
+  for (const sig of ['KD.y', 'PW1.m']) assert.equal(withHomonym.has(sig), false, `${sig}: the name of a signal in the converter's set does not exempt a pin of the signal class`);
+  assert.deepEqual([...withHomonym].sort(), [...base].sort(), 'nothing is promoted by the alias: ' + powerNet);
 });
 
 // ---- meters: what the catalog says about the late placement of meters ----

@@ -802,6 +802,28 @@ function hasHierarchyInterface({registry,netlist,options = {}}, groups) {
   return false;
 }
 
+/**
+ * The pins whose VISIBLE name the hierarchical profile does not require (policy of the maintainer, docs/VISUAL-EDITOR.md): the pins that the drawn baseline `document` shows on an
+ * electrical POWER net (every pin of the net of the power class), plus, for a DC-DC converter `conv`, a pin of the power class written on one of the converter's nets in the
+ * `netlist`. Identified by TERMINAL ("comp.port"), never by the text of a net name: an alias that is also written on a signal, thermal or mechanical net, or in another
+ * domain, exempts none of their pins, and a net of an unknown class is never promoted.
+ * @returns {Set<string>}
+ */
+export function powerPinsOf(document, registry, netlist, conv = null) {
+  const out = new Set(), st = fromJSON(document, registry).state, byId = new Map(st.components.map(c => [c.id, c]));
+  const classOf = (r) => { const c = byId.get(r.componentId), pt = c && componentPorts(registry, c).find(q => q.id === r.portId); return pt && pt.kind !== 'any' ? portClass(pt) : null; };
+  const convNames = new Set(conv ? [...conv.nets, ...conv.reference, ...Object.values(conv.shunts).flat(2).flatMap(p => [p.top, p.bottom]), ...conv.chain.flatMap(e => [e.from, e.to])].map(String) : []);
+  const expected = new Map(netlist.components.flatMap(c => Object.entries(c.ports ?? {}).map(([p,n]) => [refOf(c.id,p),String(n)])));
+  for (const n of computeNets(st, registry)) {
+    const classes = new Set(n.ports.map(classOf).filter(Boolean)), wholly = classes.size === 1 && classes.has('power');
+    for (const r of n.ports) {
+      const pin = refOf(r.componentId, r.portId);
+      if (wholly || (convNames.has(expected.get(pin) ?? '') && classOf(r) === 'power')) out.add(pin);
+    }
+  }
+  return out;
+}
+
 /** Extra comparison for the experimental profile: compare all real pin memberships,
  * even singleton/open pins, and preserve original names carried by labels or logical anchors.
  * Names are compared per pin, not just as a set of names of the whole drawing. Reference symbols are
@@ -1139,20 +1161,15 @@ function searchLayout(args) {
         // The visible-label comparison is left out ONLY for the names of the power nets of the converter (which a continuous wire carries); every other name, the signals above all, must still be shown.
         // Policy of the maintainer (decision of 2026-12-31): in the hierarchical profile the VISIBLE name of a power net is not required, because the profile draws the power nets as
         // continuous wires. It applies to every electrical power net (all its pins of the power class), of a converter or not; the names of signals, mechanical and thermal nets, the
-        // identity of every name (logical, primary, never moved to another pin) and the partition are still compared exactly as before.
-        const powerNets = new Set(conv ? [...conv.nets, ...conv.reference, ...Object.values(conv.shunts).flat(2).flatMap(p => [p.top, p.bottom]), ...conv.chain.flatMap(e => [e.from, e.to])].map(String) : []);
-        {
-          // the class of every net is read on the DRAWN baseline (components with their complete parameters), by the classes of its pins: only nets whose pins are all of the power class
-          const st = fromJSON(base.document, args.registry).state, byId = new Map(st.components.map(c => [c.id, c]));
-          for (const n of computeNets(st, args.registry)) {
-            const classes = new Set(n.ports.map(r => { const c = byId.get(r.componentId), pt = c && componentPorts(args.registry, c).find(q => q.id === r.portId); return pt && pt.kind !== 'any' ? portClass(pt) : null; }).filter(Boolean));
-            if (classes.size === 1 && classes.has('power')) for (const name of [...(n.labels ?? []).map(l => l.name), ...(n.names ?? [])]) if (name) powerNets.add(String(name));
-          }
-        }
+        // identity of every name (logical, primary, never moved to another pin) and the partition are still compared exactly as before. The exemption is by TERMINAL, never by
+        // the text of the name: the entries of the signature are [pin, name], and only the pins that the drawn baseline shows on a power net are exempt, so a power alias that is
+        // also written on a signal, thermal or mechanical net (or on a net of another domain) does not exempt those pins.
+        const powerPins = powerPinsOf(base.document, args.registry, args.netlist, conv);
+        const isPowerEntry = n => { try { return powerPins.has(JSON.parse(n)[0]); } catch { return false; } };
         const nameChecks = (sg, ladder) => {
           const c = hierarchyNameChecks(baseSignature, sg);
           // the entries are [pin, net name]: the ones of the power nets are not compared, every other one must be shown again
-          c.names = [...baseSignature.names].filter(n => { try { return !powerNets.has(String(JSON.parse(n)[1])); } catch { return true; } }).every(n => sg.names.has(n));
+          c.names = [...baseSignature.names].filter(n => !isPowerEntry(n)).every(n => sg.names.has(n));
           return c;
         };
         // Why a candidate is not sound, PER CANDIDATE (never in a variable shared between attempts): the partition, the name comparisons that failed, the names lost and the first
@@ -1161,7 +1178,7 @@ function searchLayout(args) {
           const sg = given ?? hierarchySignature(r,args,groups), ladder = !!r.stats.converterKind;
           const partitionOk = sg.partition === baseSignature.partition, checks = nameChecks(sg, ladder), newlyLost = [...lost(r)].filter(n => !oldLost.has(n));
           if (partitionOk && Object.values(checks).every(Boolean) && !newlyLost.length) return null;
-          const isPower = n => { try { return powerNets.has(String(JSON.parse(n)[1])); } catch { return false; } };
+          const isPower = isPowerEntry;
           const missing = [...baseSignature.names].filter(n => !sg.names.has(n));
           return {stage, ladder, partition: partitionOk, names: Object.keys(checks).filter(k => !checks[k]), lost: newlyLost.slice(0, 8), lostCount: newlyLost.length,
             unshown: missing.filter(n => !isPower(n)).slice(0, 6), relievedNames: missing.filter(isPower).length};
