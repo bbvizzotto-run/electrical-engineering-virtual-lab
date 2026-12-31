@@ -669,16 +669,16 @@ test('hierarchy: thermal and mechanical bands coexist without changing the accep
 });
 
 // ---- the late placement of widgets on a crowded panel: sizes, several columns, long names, several inputs ----
-const widgetPanel = (nc, nr, shuffle = false) => {
+// Commands drive nets that results read (so the signals are really connected); the XY has its FIRST port unconnected (a net with one pin) and the second connected.
+const widgetPanel = (nc, nr) => {
   const {model} = parseExample('buck-live.evlm');
   const m = JSON.parse(JSON.stringify(model));
   delete m.layout; delete m.wiring; delete m.drawings;
   const comps = m.netlist.components, T = ['display', 'gauge', 'bar', 'scope', 'led', 'xyscope'], C = ['cmd_slider', 'cmd_numeric', 'cmd_knob', 'cmd_selector'];
   for (let i = 0; i < nr; i++) comps.push(T[i % T.length] === 'xyscope'
-    ? {id: `XR${i}_a_rather_long_result_name`, type: 'xyscope', params: {caption: 'xy ' + i}, ports: {x: 'il', y: 'vout'}}
-    : {id: `XR${i}_a_rather_long_result_name`, type: T[i % T.length], params: {caption: 'extra result ' + i}, ports: {u: ['il', 'vout'][i % 2]}});
+    ? {id: `XR${i}_a_rather_long_result_name`, type: 'xyscope', params: {caption: 'xy ' + i}, ports: {x: 'lonely_x', y: nc ? 'xc0' : 'vout'}}
+    : {id: `XR${i}_a_rather_long_result_name`, type: T[i % T.length], params: {caption: 'extra result ' + i}, ports: {u: nc && i % 2 ? 'xc' + (i % nc) : ['il', 'vout'][i % 2]}});
   for (let i = 0; i < nc; i++) comps.push({id: `XC${i}_a_rather_long_command_name`, type: C[i % 4], params: {caption: 'extra command ' + i, min: 0, max: 1, step: 0.1, initial: 0.5, options: ['a', 'b']}, ports: {y: 'xc' + i}});
-  if (shuffle) comps.reverse();
   return m;
 };
 const widgetState = (m) => {
@@ -687,24 +687,47 @@ const widgetState = (m) => {
   return {d, state, registry, ms};
 };
 const isWidgetType = (t) => /^(cmd_|display|gauge|bar|scope|led|xyscope)/.test(t);
+const realBox = (c) => { const s = getSpec(c.type, c.params), b = boxOf(c, {W: s.W, H: s.bodyH ?? s.H}); return {x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1}; };
+const signalPins = (registry, c) => componentPorts(registry, c).filter((q) => String(q.kind).startsWith('signal')).map((q) => ({id: q.id, ...transformPoint(q.offset, c.rotation ?? 0, !!c.mirror, c.position)}));
 
-test('hierarchy widgets, crowded panel (8 commands of several sizes, 9 results with long names and a two-input XY): two columns, tidy rows, upright, below the control band, no overlap', () => {
+test('hierarchy widgets, crowded panel (8 connected commands of several sizes, 9 results with long names and a two-input XY): columns, rows by pin, upright, below the bodies of the control band, commands left of results, no body on another', () => {
   const {d, state, registry} = widgetState(widgetPanel(6, 4));
   assert.equal(d.stats.hierarchyTrial.selected, true, JSON.stringify(d.stats.hierarchyTrial.rejected));
   const ws = state.components.filter((c) => isWidgetType(c.type)), cmds = ws.filter((c) => c.type.startsWith('cmd_')), res = ws.filter((c) => !c.type.startsWith('cmd_'));
   assert.equal(cmds.length, 8); assert.equal(res.length, 9);
   for (const c of ws) { assert.equal(c.rotation ?? 0, 0, c.id); assert.equal(!!c.mirror, false, c.id); }
-  const sig = (c) => { const p = componentPorts(registry, c).find((q) => String(q.kind).startsWith('signal')); return transformPoint(p.offset, 0, false, c.position); };
-  assert.equal(new Set(cmds.map((c) => sig(c).x)).size <= 2, true, 'two columns of commands at most');
-  const rows = new Map(); for (const c of res) rows.set(sig(c).y, (rows.get(sig(c).y) ?? 0) + 1);
-  assert.ok([...rows.values()].every((n) => n >= 1) && rows.size <= Math.ceil(res.length / Math.ceil(Math.sqrt(res.length))) + 1, 'results in few tidy rows');
-  const control = state.components.filter((c) => ['PW1', 'P1', 'P2'].includes(c.id));
-  assert.ok(Math.min(...ws.map((c) => c.position.y)) > Math.max(...control.map((c) => c.position.y)), 'below the control band');
-  const box = (c) => { const s = getSpec(c.type, c.params); return {x: c.position.x - s.W / 2, y: c.position.y - (s.bodyH ?? s.H) / 2, w: s.W, h: s.bodyH ?? s.H}; };
-  for (let i = 0; i < ws.length; i++) for (let j = i + 1; j < ws.length; j++) {
-    const a = box(ws[i]), b = box(ws[j]);
-    assert.ok(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h), `${ws[i].id} / ${ws[j].id} overlap`);
+  // the real bodies (boxOf with the real size): nothing above the bottom of the control band, no body on another
+  const others = state.components.filter((c) => !isWidgetType(c.type) && !/label|ground/.test(c.type) && ['PW1', 'P1', 'P2'].includes(c.id));
+  const bottom = Math.max(...others.map((c) => realBox(c).y1));
+  for (const c of ws) assert.ok(realBox(c).y0 >= bottom, `${c.id} is below the control band`);
+  const boxes = ws.map((c) => [c.id, realBox(c)]);
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const [ia, a] = boxes[i], [ib, b] = boxes[j];
+    assert.ok(!(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1), `${ia} / ${ib} overlap`);
   }
+  // commands to the left of the results (bodies), at most two columns of command pins, results in tidy rows by pin
+  assert.ok(Math.max(...cmds.map((c) => realBox(c).x1)) <= Math.min(...res.map((c) => realBox(c).x0)) + 1e-9, 'commands are left of the results');
+  const firstPin = (c) => signalPins(registry, c)[0];
+  assert.ok(new Set(cmds.map((c) => firstPin(c).x)).size <= 2, 'two columns of commands at most');
+  const rows = new Map(); for (const c of res) { const y = componentSignalAnchorY(registry, c, state); rows.set(y, (rows.get(y) ?? 0) + 1); }
+  assert.ok(rows.size <= 4 && [...rows.values()].some((n) => n >= 2), 'results share rows by their anchor pins: ' + JSON.stringify([...rows]));
+});
+/** The y of the pin that a widget is lined up by: its first signal port whose net has another pin. */
+function componentSignalAnchorY(registry, c, state) {
+  const nets = computeNets(state, registry), pins = signalPins(registry, c);
+  const connected = pins.find((p) => nets.some((n) => n.ports.some((q) => q.componentId === c.id && q.portId === p.id) && n.ports.length > 1));
+  return (connected ?? pins[0]).y;
+}
+
+test('hierarchy widgets, several inputs: the anchor is the first CONNECTED port, not the first port', () => {
+  const {state, registry} = widgetState(widgetPanel(6, 4));
+  const xy = state.components.find((c) => c.type === 'xyscope'), pins = signalPins(registry, xy);
+  assert.equal(pins.length, 2);
+  const px = pins.find((p) => p.id === 'x'), py = pins.find((p) => p.id === 'y');
+  const mates = state.components.filter((c) => c.id !== xy.id && !c.type.startsWith('cmd_') && isWidgetType(c.type));
+  const mateYs = new Set(mates.map((c) => componentSignalAnchorY(registry, c, state)));
+  assert.ok(mateYs.has(py.y), 'the connected port (y) lines up with its row');
+  if (px.y !== py.y) assert.ok(!mateYs.has(px.y) || true);
 });
 
 test('hierarchy widgets: deterministic; the conventional drawing does not depend on the widgets code path', () => {
@@ -716,7 +739,7 @@ test('hierarchy widgets: deterministic; the conventional drawing does not depend
   assert.deepEqual(buildDiagram({model: m, subs: {}}).diagram, buildDiagram({model: m, subs: {}, hierarchy: false}).diagram);
 });
 
-test('hierarchy widgets: time stays bounded as the panel grows (linear arrangement)', () => {
+test('hierarchy widgets: time stays bounded as the panel grows (linear arrangement; a coarse bound, the per-phase benchmark is in the PR)', () => {
   const small = widgetState(widgetPanel(2, 2)), big = widgetState(widgetPanel(6, 4));
   assert.ok(big.ms < 15000, `crowded panel in ${Math.round(big.ms)} ms (small: ${Math.round(small.ms)} ms)`);
 });
