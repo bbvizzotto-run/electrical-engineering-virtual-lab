@@ -1,0 +1,144 @@
+/**
+ * Temporizador lógico TON/TOF/TP (plano C1). Máquina de estados independente da
+ * agenda do motor: o chamador fornece comandos em instantes aceitos, agrupando
+ * mudanças simultâneas antes da chamada. Não contém histórico nem fila de eventos.
+ *
+ * Domínio contínuo: um vencimento absoluto ou Infinity (inativo).
+ * Domínio discreto: um contador de intervalos inteiros restantes (0 = inativo).
+ * O chamador avança o contador exclusivamente nos ticks do relógio efetivo.
+ * @module fastsim/timer
+ */
+const slack = (a, b) => 8 * Number.EPSILON * Math.max(Math.abs(a), Math.abs(b));
+const logical = v => Number(v) !== 0 && v === v ? 1 : 0; // mesma política de logic/datatype
+
+/** Resolve T e Ts (já avaliados pelo workspace/herança); nunca modifica o modelo. */
+export function timerConfig({mode = 'ton', domain = 'continuous', T, Ts, y0 = 0}, id = 'timer') {
+  const fail = message => { throw new Error(`fastsim: ${id}: ${message}`); };
+  if (!['ton', 'tof', 'tp'].includes(mode)) fail('mode deve ser ton, tof ou tp');
+  if (!['continuous', 'discrete'].includes(domain)) fail('domain deve ser continuous ou discrete');
+  if (!Number.isFinite(T) || T < 0) fail('T deve ser finito e >= 0');
+  if (![0, 1, '0', '1', false, true].includes(y0)) fail('y0 deve ser 0 ou 1');
+  y0 = Number(y0);
+  if (mode === 'tp' && y0) fail('TP não admite y0=1 sem estado inicial de pulso');
+  if (domain === 'continuous') return {id, mode, domain, T, y0};
+  if (!Number.isFinite(Ts) || Ts <= 0) fail('Ts efetivo deve ser finito e > 0');
+  const ratio = T / Ts;
+  // Empate em meio período para cima; tolerância de relógio, limitada para
+  // não confundir razões genuinamente fracionárias em contagens muito grandes.
+  const tol = Math.min(0.125, slack(ratio, ratio));
+  const half = Math.floor(ratio) + 0.5;
+  const N = Math.abs(ratio - half) <= tol ? Math.ceil(ratio) : Math.round(ratio);
+  const effectiveT = N * Ts;
+  if (!Number.isSafeInteger(N) || !Number.isFinite(effectiveT)) fail('N = round(T/Ts) fora da faixa representável');
+  const rounded = (T > 0 && N === 0) || Math.abs(ratio - N) > tol;
+  const warning = rounded ? `${id}: arredondamento de T=${T} s, Ts=${Ts} s, N=${N}, T efetivo=${effectiveT} s${N === 0 ? ' (sem temporização/pulso de duração positiva)' : ''}` : null;
+  return {id, mode, domain, T, Ts, N, effectiveT, rounded, warning, y0};
+}
+
+/** Uma instância nova, inclusive em reinício. y0 vale até a primeira observação. */
+export function timerState(config) {
+  return {config, started: false, u: 0, y: config.y0, due: Infinity, remaining: 0, last: -Infinity};
+}
+
+function setY(s, value, t, emit) {
+  if (s.y !== value) {
+    s.y = value;
+    emit?.(t, value);
+  }
+}
+function cancel(s) {
+  s.due = Infinity;
+  s.remaining = 0;
+}
+function arm(s, t) {
+  if (s.config.domain === 'discrete') {
+    s.remaining = s.config.N;
+  } else {
+    const due = t + s.config.T;
+    if (!Number.isFinite(due) || due <= t + slack(t, due)) throw new Error(`fastsim: ${s.config.id}: resolução insuficiente para o vencimento do Timer`);
+    s.due = due;
+  }
+}
+function expire(s, t, emit) {
+  cancel(s);
+  setY(s, s.config.mode === 'ton' ? 1 : 0, t, emit);
+}
+const active = s => s.due !== Infinity || s.remaining > 0;
+const isZero = s => s.config.domain === 'discrete' ? s.config.N === 0 : s.config.T === 0;
+
+/** Inicialização explícita: TP observa o nível inicial sem criar uma borda. */
+function initialize(s, u, t, emit) {
+  if (s.config.mode === 'ton' && s.y && !u) throw new Error(`fastsim: ${s.config.id}: TON y0=1 exige comando inicial verdadeiro`);
+  s.started = true;
+  s.u = u;
+  if (s.config.mode === 'tp') return;
+  if (isZero(s)) {
+    setY(s, u, t, emit);
+  } else if (s.config.mode === 'ton') {
+    if (u && !s.y) arm(s, t);
+  } else if (u) {
+    setY(s, 1, t, emit);
+  } else if (s.y) {
+    // TOF inicialmente energizado com comando falso: começa um prazo completo.
+    arm(s, t);
+  }
+}
+
+/**
+ * Aceita um instante contínuo ou um tick discreto. No contínuo, também pode
+ * consumir o vencimento anterior a t (emite sua data exata); empate com uma
+ * mudança de comando cancela TON/TOF, e TP ativo ignora a subida no vencimento.
+ * No discreto, chamadas repetidas no mesmo tick não fazem nova amostragem.
+ * emit(t, y) recebe mudanças de saída em ordem cronológica, se solicitado.
+ * Para fallback de grade basta usar o valor de retorno, sem emitir mudanças.
+ * O chamador deve fornecer um único nível final por instante (sem chamadas
+ * provisórias); para uma passada seca, use timerPreview.
+ */
+export function timerAdvance(s, t, command, emit) {
+  if (!Number.isFinite(t) || t < 0 || t < s.last) throw new Error(`fastsim: ${s.config.id}: instante do Timer inválido ou fora de ordem`);
+  if (typeof command !== 'number' && typeof command !== 'boolean') throw new Error(`fastsim: ${s.config.id}: comando do Timer deve ser escalar real ou booleano`);
+  const u = logical(command);
+  const discrete = s.config.domain === 'discrete';
+  if (s.started && (t === s.last || (discrete && Math.abs(t - s.last) <= slack(t, s.last)))) {
+    if (u !== s.u) throw new Error(`fastsim: ${s.config.id}: agrupe comandos simultâneos antes de avançar o Timer`);
+    return s.y;
+  }
+  if (!s.started) {
+    initialize(s, u, t, emit);
+    s.last = t;
+    return s.y;
+  }
+
+  const mode = s.config.mode, rise = u && !s.u;
+  const hadCountdown = discrete && s.remaining > 0;
+  if (hadCountdown) s.remaining--;
+  if (!discrete && Number.isFinite(s.due) && s.due < t - slack(s.due, t)) expire(s, s.due, emit);
+  // Infinity não é um vencimento. O contador chegou a zero neste tick se
+  // havia temporização antes de decrementá-lo (registrada no estado anterior).
+  const dueNow = discrete ? s.remaining === 0 && hadCountdown : Number.isFinite(s.due) && Math.abs(s.due - t) <= slack(s.due, t);
+
+  if (isZero(s)) {
+    if (mode !== 'tp') setY(s, u, t, emit);
+  } else if (mode === 'ton') {
+    if (!u) { cancel(s); setY(s, 0, t, emit); }
+    else if (dueNow) expire(s, t, emit);
+    else if (rise) arm(s, t);
+  } else if (mode === 'tof') {
+    if (u) { cancel(s); setY(s, 1, t, emit); }
+    else if (dueNow) expire(s, t, emit);
+    else if (s.u && s.y) arm(s, t);
+  } else if (dueNow) {
+    expire(s, t, emit);
+  } else if (rise && !active(s)) {
+    arm(s, t);
+    setY(s, 1, t, emit);
+  }
+  s.u = u;
+  s.last = t;
+  return s.y;
+}
+
+/** Avaliação provisória: não altera a instância, não consome ticks nem emite. */
+export function timerPreview(s, t, command) {
+  return timerAdvance({...s}, t, command);
+}
