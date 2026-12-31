@@ -186,7 +186,8 @@ export function findDcDcConverters(components, {references = [], roles = CONVERT
   }
   const sources = edges.filter(e => e.role === 'source' && refs.has(e.nb) && !refs.has(e.na));
   if (sources.length !== 1) return [];
-  const source = sources[0], isRef = (n) => refs.has(n);
+  // the return of the ladder is the net that the source returns to: a branch that ends on any other reference does not belong to the picture
+  const source = sources[0], ret = source.nb, isRef = (n) => n === ret;
   const other = (e, n) => (e.na === n ? e.nb : e.na), portAt = (e, n) => (e.na === n ? e.a : e.b), portOther = (e, n) => (e.na === n ? e.b : e.a);
   // the chain, from the net of the source
   const chain = [], nets = [source.na], shunts = new Map(), used = new Set([source.id]);
@@ -225,6 +226,7 @@ export function findDcDcConverters(components, {references = [], roles = CONVERT
     used.add(e.id); chain.push({id: e.id, type: e.type, role: e.role, fromPort: portAt(e, net), toPort: portOther(e, net), from: net, to: next, symmetric: e.symmetric});
     nets.push(next); net = next; from = e;
   }
+  if (nets.some(n => refs.has(n))) return [];   // a series path that ends on a reference is a load to another return, not a ladder
   // everything with a power terminal on the ladder was claimed: a part that hangs off a net of the chain but belongs to no branch makes the picture ambiguous
   const claimedAll = used;
   for (const n of nets) for (const e of incident.get(n) ?? []) if (!claimedAll.has(e.id)) return [];
@@ -232,7 +234,9 @@ export function findDcDcConverters(components, {references = [], roles = CONVERT
   if (chain.length < 2) return [];
   // any other part with a terminal on the power nets of the ladder (a transformer, a machine, a probe on a power net) is outside what is recognized
   const ladderNets = new Set([...nets, ...[...shunts.values()].flat(2).flatMap(p => [p.top, p.bottom])]);
-  const tapsOn = tapList.filter(t => ladderNets.has(t.net)), known = new Set([...claimedAll, ...tapsOn.map(t => t.id)]);
+  // a probe is placed on a net of the chain; on the return or inside a branch there is no column for it: no recognition
+  if (tapList.some(t => ladderNets.has(t.net) && !nets.includes(t.net))) return [];
+  const tapsOn = tapList.filter(t => nets.includes(t.net)), known = new Set([...claimedAll, ...tapsOn.map(t => t.id)]);
   for (const c of components) if (!known.has(c.id) && Object.values(c.ports ?? {}).some(n => n != null && ladderNets.has(String(n)) && !isRef(String(n)))) return [];
   // classification of the core
   const flows = (e) => (e.symmetric ? true : e.fromPort === (roles[e.type]?.ports ?? [])[0]);   // conducts in the direction of the chain

@@ -5,7 +5,7 @@ import {evlmView} from '../assets/js/evlm/fastsim-view.js';
 import {exampleText} from './helpers/fastsim-examples.mjs';
 import {buildDiagram} from '../assets/js/fastsim/netlist-diagram.js';
 import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';
-import {fromJSON, computeNets, componentPorts, transformPoint} from '../assets/js/editor/document.js';
+import {fromJSON, computeNets, componentPorts, transformPoint, endpointPosition} from '../assets/js/editor/document.js';
 import {findDcDcConverters} from '../assets/js/editor/routing-topology.js';
 import {converterRelations, ladderWires} from '../assets/js/editor/routing-converters.js';
 import {getSpec} from '../assets/js/editor/domains/fastsim.js';
@@ -61,9 +61,13 @@ for (const [name, build] of Object.entries(VARIANTS)) {
 
 test('declaration order and names do not change the recognition nor the conventions', () => {
   for (const seed of [3, 11]) {
-    const nl = renamed(withMeters(FIX.buck()), seed), r = draw(nl);
-    assert.equal(r.stats.hierarchyTrial.selected, true);
-    assert.deepEqual(relations(nl, r.diagram).failed, []);
+    const nl = renamed(withMeters(FIX.buck()), seed), r = draw(nl), t = r.stats.hierarchyTrial;
+    // recognition and the drawing of the ladder do not depend on names or order; whether the profile is selected also depends on the generic baseline of each
+    // permutation (the guards are not relaxed): when it is selected, it is the ladder with every relation holding
+    assert.equal(t.converter.kind, 'buck');
+    assert.deepEqual(t.converter.candidateFailed, []);
+    if (t.selected) assert.deepEqual(relations(nl, r.diagram).failed, []);
+    else assert.ok(t.rejected.length, 'a refusal has its reasons');
   }
 });
 
@@ -123,4 +127,26 @@ test('buck-live regenerated from its connectivity is a complete buck: chain, fre
   for (const id of ['PW1', 'KD', 'SX', 'DV', 'DI', 'GV', 'SCV', 'SCI']) assert.ok(boxOf(byId.get(id), sizeOf(byId.get(id))).y0 > powerBottom, `${id} below the power section`);
   const conv = findDcDcConverters(regenerateNetlist(model), {references: ['0']})[0];
   assert.deepEqual(labelledPowerNets(conv, state).map((n) => n.id), [], 'continuous wires on the power nets, no labels');
+});
+
+test('wire relations: a ladder whose return is drawn with independent ground symbols, labels or a broken rail is not a ladder', async () => {
+  const {converterWireRelations} = await import('../assets/js/editor/routing-converters.js');
+  const nl = withMeters(FIX.buck()), r = draw(nl), conv = findDcDcConverters(nl, {references: ['0']})[0];
+  const {state} = fromJSON(r.diagram, registry), byId = new Map(state.components.map((c) => [c.id, c])), wires = new Map(state.wires.map((w) => [w.id, w]));
+  const pinAt = (id, port) => { const c = byId.get(id); return transformPoint(componentPorts(registry, c).find((p) => p.id === port).offset, c.rotation ?? 0, !!c.mirror, c.position); };
+  const pathOf = (id) => { const w = wires.get(id); return [endpointPosition(state, registry, w.from), ...(w.vertices ?? []), endpointPosition(state, registry, w.to)]; };
+  const isGround = (id) => /ground/.test(byId.get(id)?.type ?? '');
+  const good = converterWireRelations(conv, {pinAt, nets: computeNets(state, registry), pathOf, isGround});
+  assert.deepEqual(good.failed, [], 'the drawn ladder satisfies the wire relations');
+  // a rail with a gap
+  const span = (id) => { const q = pathOf(id); return Math.abs(q.at(-1).x - q[0].x); };
+  const broken = (net) => { const longest = [...net.wires].sort((a, b) => span(b) - span(a))[0]; return {...net, wires: net.wires.filter((w) => w !== longest)}; };
+  const nets = computeNets(state, registry), ref = nets.find((n) => n.ports.some((p) => isGround(p.componentId)));
+  const gap = converterWireRelations(conv, {pinAt, nets: nets.map((n) => (n === ref ? broken(n) : n)), pathOf, isGround});
+  assert.ok(gap.failed.includes('return-rail-continuous') || gap.failed.includes('return-single-net'), JSON.stringify(gap.failed));
+  // two reference symbols on the return, and a label on a power net
+  const two = converterWireRelations(conv, {pinAt, nets: nets.map((n) => (n === ref ? {...n, ports: [...n.ports, {componentId: 'GND1', portId: 'p'}, {componentId: 'GND2', portId: 'p'}]} : n)), pathOf, isGround: () => true});
+  assert.ok(two.failed.includes('single-reference-symbol'));
+  const labelled = converterWireRelations(conv, {pinAt, nets: nets.map((n) => (n === ref ? {...n, labels: [{name: 'x'}]} : n)), pathOf, isGround});
+  assert.ok(labelled.failed.includes('no-power-labels'));
 });

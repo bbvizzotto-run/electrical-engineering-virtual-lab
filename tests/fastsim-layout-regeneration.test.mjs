@@ -181,3 +181,55 @@ test('a regeneration that keeps nothing is invalid even when the extraction work
   const lines = regenerationReport({...r, valid: false}, tr);
   assert.ok(lines.some((l) => l.includes('layout.devRegenInvalid')));
 });
+
+import {regenerationSession} from '../assets/js/fastsim/layout-regeneration.js';
+
+test('a reference that only one source has is refused, in the three domains, with the same partition and either kind of name', () => {
+  const diagramOf = (components) => regenerateLayout(textual(components)).profiles.conventional.diagram;
+  const RCg = (ground, net) => [
+    {id: 'V1', type: 'vdc', params: {V: 5}, ports: {p: 'vin', n: net}},
+    {id: 'R1', type: 'resistor', params: {R: 100}, ports: {p: 'vin', n: net}},
+    ...(ground ? [{id: 'G1', type: ground, params: {}, ports: {p: net}}] : [])];
+  for (const ground of ['ground', 'mech_ground', 'thermal_ground']) {
+    for (const net of ['ret', 'n1', '0']) {
+      const withRef = RCg(ground, net), without = RCg(null, net);
+      // the drawing has the reference symbol, the netlist does not say it (same pins in the same nets)
+      const r = regenerateLayout({...textual(without), diagram: diagramOf(withRef)});
+      if (net === '0') { if (ground === 'ground') assert.ok(r.ok, 'a net called 0 is the reference by name'); continue; }   // 0 is electrical by name: no other domain's symbol is meaningful on it
+      assert.equal(r.ok, false, `${ground} on ${net}: ${JSON.stringify(r.refused)}`);
+      assert.ok(r.refused[0].differences.references.length, `${ground} on ${net}`);
+    }
+  }
+});
+
+test('names are told apart by origin: a chosen n1 is a name, an invented one is not; a name only one source has is noted, not dropped', () => {
+  const base = regenerateLayout(textual(RC()));
+  const drawn = base.profiles.conventional.diagram;
+  const named = structuredClone(textual(RC()));
+  const ok = regenerateLayout({...named, diagram: drawn});
+  assert.ok(ok.ok, 'netlist names that the drawing does not contradict are no conflict');
+  assert.ok(Array.isArray(ok.nameNotes));
+  assert.ok(ok.nameNotes.length > 0, 'the netlist says "out" and the drawing says nothing: it is reported');
+});
+
+test('the asynchronous guard: a later click, another document or an edited text make an earlier result stale', () => {
+  let state = 'A';
+  const s = regenerationSession(() => state);
+  const first = s.begin();
+  assert.equal(s.isCurrent(first), true);
+  state = 'B';   // another document, an edited netlist, a changed global parameter: the same drawing is not enough
+  assert.equal(s.isCurrent(first), false);
+  state = 'A';
+  assert.equal(s.isCurrent(first), true);
+  const second = s.begin();   // two clicks in a row: only the last one counts
+  assert.equal(s.isCurrent(first), false);
+  assert.equal(s.isCurrent(second), true);
+  const early = s.begin('X');   // a snapshot taken before an await that the state has left
+  assert.equal(s.isCurrent(early), false);
+});
+
+test('a model with a submodel keeps its instances and nets', () => {
+  const r = regenerateLayout(JSON.parse(readFileSync(new URL('../experiments/fast-sim/examples/buck-submodel.json', import.meta.url), 'utf8')));
+  assert.ok(r.ok, JSON.stringify(r.refused));
+  for (const name of ['conventional', 'hierarchical']) assert.ok(r.profiles[name].ok, `${name}: ${JSON.stringify(r.profiles[name].differences ?? r.profiles[name].error)}`);
+});

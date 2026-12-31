@@ -147,3 +147,46 @@ export function converterRelations(conv, pinAt, boxOf, others = []) {
   const ok = results.filter(r => r.ok).length;
   return {score: ok, total: results.length, failed: results.filter(r => !r.ok).map(r => r.name), results};
 }
+
+/**
+ * The relations that only the real wires can tell, on a finished drawing: `nets` (computeNets), `pathOf(wireId)` (the polyline), `isGround(componentId)`.
+ * A common return net with a rail that is drawn as continuous wire below everything, ONE reference symbol on it, trunks that are continuous wires along the chain,
+ * and no net label on any power net of the converter. Positions alone do not show any of this.
+ */
+export function converterWireRelations(conv, {pinAt, nets, pathOf, isGround}) {
+  const results = [], rel = (name, ok) => results.push({name, ok: !!ok});
+  const netOfPin = new Map();
+  for (const n of nets) for (const p of n.ports) netOfPin.set(`${p.componentId}.${p.portId}`, n);
+  const netAt = (id, port) => netOfPin.get(`${id}.${port}`) ?? null;
+  const horizontals = (net) => (net?.wires ?? []).flatMap(w => {
+    const pts = pathOf(w) ?? [];
+    return pts.slice(1).map((q, i) => [pts[i], q]).filter(([a, b]) => a.y === b.y && a.x !== b.x).map(([a, b]) => ({y: a.y, x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x)}));
+  });
+  const covers = (segs, y, x0, x1) => {
+    let reach = x0;
+    for (const sg of segs.filter(q => q.y === y).sort((a, b) => a.x0 - b.x0)) { if (sg.x0 > reach) break; reach = Math.max(reach, sg.x1); }
+    return reach >= x1;
+  };
+  const branches = conv.nets.flatMap(n => (conv.shunts[n] ?? []).map(b => ({net: n, b})));
+  const rail = conv.chain.length ? pinAt(conv.chain[0].id, conv.chain[0].fromPort).y : 0;
+  const bottomsAt = branches.map(({b}) => ({id: b.at(-1).id, port: b.at(-1).bottomPort}));
+  const refNets = new Set(bottomsAt.map(q => netAt(q.id, q.port)));
+  const ref = refNets.size === 1 ? [...refNets][0] : null;
+  rel('return-single-net', !!ref);
+  const xs = bottomsAt.map(q => pinAt(q.id, q.port).x), segs = horizontals(ref);
+  rel('return-rail-continuous', !!ref && new Set(segs.map(q => q.y)).size > 0 && [...new Set(segs.map(q => q.y))].some(y => y > rail && covers(segs, y, Math.min(...xs), Math.max(...xs))));
+  rel('single-reference-symbol', !!ref && ref.ports.filter(p => isGround(p.componentId)).length === 1);
+  const pinsOf = (net) => [
+    ...conv.chain.flatMap(e => [[e.id, e.fromPort], [e.id, e.toPort]]),
+    ...branches.flatMap(({b}) => b.flatMap(p => [[p.id, p.topPort], [p.id, p.bottomPort]]))].filter(([id, port]) => netAt(id, port) === net);
+  const trunkOf = (name) => { const e = conv.chain.find(q => q.from === name || q.to === name); return e ? netAt(e.id, e.from === name ? e.fromPort : e.toPort) : null; };
+  rel('trunks-continuous', conv.nets.every(name => {
+    const net = trunkOf(name);
+    if (!net) return false;
+    const px = pinsOf(net).map(([id, port]) => pinAt(id, port).x);
+    return covers(horizontals(net), rail, Math.min(...px), Math.max(...px));
+  }));
+  rel('no-power-labels', [ref, ...conv.nets.map(trunkOf)].every(n => n && !(n.labels ?? []).length));
+  const ok = results.filter(r => r.ok).length;
+  return {score: ok, total: results.length, failed: results.filter(r => !r.ok).map(r => r.name), results};
+}

@@ -170,5 +170,10 @@ Nada é instalado: o documento aberto, sua geometria, histórico, abas, cenário
   recusada (`context`), e se o documento mudar durante a comparação ela é descartada (`stale`).
 - **Resultado:** `ok` = extração feita; `valid` = pelo menos um perfil preservou o circuito (senão o relatório diz "regeneração inválida"). Uma **prévia somente leitura**
   (camada temporária com as imagens de cada perfil, o perfil efetivo e os motivos) abre após a comparação e nunca toca o documento.
+- **Divergência de fontes:** além de componentes, pinos, partição, parâmetros e atributos, recusa a **referência presente numa só fonte** (campo `references`, nos três
+  domínios) e nomes escolhidos que diferem; a origem do nome decide (rótulo, `netNames`, porta), não a grafia: um `n1` escolhido é um nome. Um nome que só uma fonte diz
+  vai em `nameNotes`, sem recusa e sem sumir. **Guarda assíncrona:** `regenerationSession` invalida o resultado se outro clique começou ou se o estado funcional (modelo,
+  contexto, desenho) mudou; a prévia atrasada também é descartada.
+- Capturas: `docs/img/canvas-late/buck-live-conventional.png` e `buck-live-hierarchical.png` (buck-live regenerado nos dois perfis).
 - Console: uma linha por perfil com comprimento/curvas/cruzamentos/pinos sobre fio. Para ensaios em navegador, `window.__devLayoutRegeneration` guarda o resultado completo
   (somente sob `devLayout`).
