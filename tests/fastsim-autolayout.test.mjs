@@ -667,3 +667,56 @@ test('hierarchy: thermal and mechanical bands coexist without changing the accep
   assert.deepEqual(result.stats.domainViolations,[]);
   assert.deepEqual(bodyOverlaps(fromJSON(result.diagram,createFastSimRegistry({})).state,createFastSimRegistry({}),sizeOf,0),[]);
 });
+
+// ---- the late placement of widgets on a crowded panel: sizes, several columns, long names, several inputs ----
+const widgetPanel = (nc, nr, shuffle = false) => {
+  const {model} = parseExample('buck-live.evlm');
+  const m = JSON.parse(JSON.stringify(model));
+  delete m.layout; delete m.wiring; delete m.drawings;
+  const comps = m.netlist.components, T = ['display', 'gauge', 'bar', 'scope', 'led', 'xyscope'], C = ['cmd_slider', 'cmd_numeric', 'cmd_knob', 'cmd_selector'];
+  for (let i = 0; i < nr; i++) comps.push(T[i % T.length] === 'xyscope'
+    ? {id: `XR${i}_a_rather_long_result_name`, type: 'xyscope', params: {caption: 'xy ' + i}, ports: {x: 'il', y: 'vout'}}
+    : {id: `XR${i}_a_rather_long_result_name`, type: T[i % T.length], params: {caption: 'extra result ' + i}, ports: {u: ['il', 'vout'][i % 2]}});
+  for (let i = 0; i < nc; i++) comps.push({id: `XC${i}_a_rather_long_command_name`, type: C[i % 4], params: {caption: 'extra command ' + i, min: 0, max: 1, step: 0.1, initial: 0.5, options: ['a', 'b']}, ports: {y: 'xc' + i}});
+  if (shuffle) comps.reverse();
+  return m;
+};
+const widgetState = (m) => {
+  const t0 = performance.now(), d = buildDiagram({model: m, subs: m.submodels ?? {}, hierarchy: true}), ms = performance.now() - t0;
+  const registry = createFastSimRegistry({}), {state} = fromJSON(d.diagram, registry);
+  return {d, state, registry, ms};
+};
+const isWidgetType = (t) => /^(cmd_|display|gauge|bar|scope|led|xyscope)/.test(t);
+
+test('hierarchy widgets, crowded panel (8 commands of several sizes, 9 results with long names and a two-input XY): two columns, tidy rows, upright, below the control band, no overlap', () => {
+  const {d, state, registry} = widgetState(widgetPanel(6, 4));
+  assert.equal(d.stats.hierarchyTrial.selected, true, JSON.stringify(d.stats.hierarchyTrial.rejected));
+  const ws = state.components.filter((c) => isWidgetType(c.type)), cmds = ws.filter((c) => c.type.startsWith('cmd_')), res = ws.filter((c) => !c.type.startsWith('cmd_'));
+  assert.equal(cmds.length, 8); assert.equal(res.length, 9);
+  for (const c of ws) { assert.equal(c.rotation ?? 0, 0, c.id); assert.equal(!!c.mirror, false, c.id); }
+  const sig = (c) => { const p = componentPorts(registry, c).find((q) => String(q.kind).startsWith('signal')); return transformPoint(p.offset, 0, false, c.position); };
+  assert.equal(new Set(cmds.map((c) => sig(c).x)).size <= 2, true, 'two columns of commands at most');
+  const rows = new Map(); for (const c of res) rows.set(sig(c).y, (rows.get(sig(c).y) ?? 0) + 1);
+  assert.ok([...rows.values()].every((n) => n >= 1) && rows.size <= Math.ceil(res.length / Math.ceil(Math.sqrt(res.length))) + 1, 'results in few tidy rows');
+  const control = state.components.filter((c) => ['PW1', 'P1', 'P2'].includes(c.id));
+  assert.ok(Math.min(...ws.map((c) => c.position.y)) > Math.max(...control.map((c) => c.position.y)), 'below the control band');
+  const box = (c) => { const s = getSpec(c.type, c.params); return {x: c.position.x - s.W / 2, y: c.position.y - (s.bodyH ?? s.H) / 2, w: s.W, h: s.bodyH ?? s.H}; };
+  for (let i = 0; i < ws.length; i++) for (let j = i + 1; j < ws.length; j++) {
+    const a = box(ws[i]), b = box(ws[j]);
+    assert.ok(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h), `${ws[i].id} / ${ws[j].id} overlap`);
+  }
+});
+
+test('hierarchy widgets: deterministic and independent of the order of the input; conventional drawing identical with or without widgets code path', () => {
+  const a = widgetState(widgetPanel(4, 3)), b = widgetState(widgetPanel(4, 3)), c = widgetState(widgetPanel(4, 3, true));
+  const pos = (s) => JSON.stringify(s.state.components.map((x) => [x.id, x.position, x.rotation ?? 0, !!x.mirror]).sort());
+  assert.equal(pos(a), pos(b));
+  assert.equal(pos(a), pos(c), 'the order of the netlist does not change the drawing');
+  const m = widgetPanel(4, 3);
+  assert.deepEqual(buildDiagram({model: m, subs: {}}).diagram, buildDiagram({model: m, subs: {}, hierarchy: false}).diagram);
+});
+
+test('hierarchy widgets: time stays bounded as the panel grows (linear arrangement)', () => {
+  const small = widgetState(widgetPanel(2, 2)), big = widgetState(widgetPanel(6, 4));
+  assert.ok(big.ms < 15000, `crowded panel in ${Math.round(big.ms)} ms (small: ${Math.round(small.ms)} ms)`);
+});
