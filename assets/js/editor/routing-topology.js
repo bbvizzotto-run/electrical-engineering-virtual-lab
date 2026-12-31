@@ -139,3 +139,145 @@ export function passiveBranchSlots(group, shape, {x = 100, y = 100, grid = 10, g
     });
   });
 }
+
+/**
+ * Terminal roles of the two-terminal power parts of non-isolated DC-DC converters, by family. `ports` are the two power terminals: for a polarized part the current
+ * conducts from the first to the second (diode a->k, switch d->s, source p is the positive terminal). Roles concern drawing only; nothing here reads names or geometry.
+ */
+const CONVERTER_PARTS = Object.freeze({
+  vdc: {ports: ['p', 'n'], role: 'source'},
+  resistor: {ports: ['p', 'n'], role: 'resistor'}, inductor: {ports: ['p', 'n'], role: 'inductor'}, capacitor: {ports: ['p', 'n'], role: 'capacitor'},
+  diode: {ports: ['a', 'k'], role: 'diode'},
+  mosfet: {ports: ['d', 's'], role: 'switch'}, igbt: {ports: ['c', 'e'], role: 'switch'}, switch: {ports: ['p', 'n'], role: 'switch', symmetric: true},
+  ammeter: {ports: ['p', 'n'], role: 'meter'},
+});
+/** One-terminal taps of a net (a voltmeter measures `p` against the reference): they take no part in the topology. */
+const CONVERTER_TAPS = Object.freeze({voltmeter: 'p'});
+
+/**
+ * Non-isolated DC-DC converters read as a ladder: a series chain from the source net to the output net, and shunt branches that go from the nets of the chain to the
+ * reference. Recognition is by connectivity and function (polarity of the diode and of the switch, where the inductor stands), never by names or by the example.
+ * Series meters (ammeters) stay in the chain in their place and do not take part in the classification. Shunt voltmeters are taps. Anything else on the power nets
+ * (a transformer, a machine, a second source, a branch that forks) means no recognition: the caller keeps its other candidates.
+ *
+ * Variants: `buck` (switch, then inductor; the freewheel diode or the synchronous switch is a shunt at the switched node), `boost` (inductor, then a diode or synchronous switch
+ * in series; the switch is the shunt), `buck-boost` (inverting: switch in series, inductor as the shunt, the diode reversed towards the output), `buck-boost-noninverting` (a buck half and a boost half around the same series inductor: switch, inductor, switch or diode, with a freewheel at the first node and an active switch at the second). Input and output filters
+ * (series R/L, shunt C/R and their meters) around the core are kept in the ladder.
+ * Returns the single recognized converter, or null (zero or more than one candidate is no recognition).
+ * Output: {kind, synchronous, source, nets:[net], chain:[{id,type,role,fromPort,toPort,from,to}], shunts:{net:[[{id,type,role,topPort,bottomPort,top,bottom}]]}, taps:[{id,port,net,type}], core:{first,second,node}, reference}
+ */
+export function findDcDcConverters(components, {references = [], roles = CONVERTER_PARTS, taps = CONVERTER_TAPS} = {}) {
+  const refs = new Set([...references].map(String));
+  if (!refs.size) return [];
+  const edges = [], tapList = [], ids = new Set();
+  const incident = new Map();
+  const put = (n, v) => { if (!incident.has(n)) incident.set(n, []); incident.get(n).push(v); };
+  for (const c of components) {
+    if (typeof c.id !== 'string' || ids.has(c.id)) return [];
+    ids.add(c.id);
+    const spec = Object.hasOwn(roles, c.type) ? roles[c.type] : null;
+    if (spec) {
+      if (c.disabled || c.bypass) return [];
+      const [a, b] = spec.ports, na = c.ports?.[a], nb = c.ports?.[b];
+      if (na == null || nb == null || String(na) === String(nb)) continue;   // a part with a terminal open or shorted draws no ladder
+      const e = {id: c.id, type: c.type, role: spec.role, symmetric: !!spec.symmetric, a, b, na: String(na), nb: String(nb), attached: false};
+      edges.push(e); put(e.na, e); put(e.nb, e);
+    } else if (Object.hasOwn(taps, c.type) && c.ports?.[taps[c.type]] != null) tapList.push({id: c.id, type: c.type, port: taps[c.type], net: String(c.ports[taps[c.type]])});
+  }
+  const sources = edges.filter(e => e.role === 'source' && refs.has(e.nb) && !refs.has(e.na));
+  if (sources.length !== 1) return [];
+  // the return of the ladder is the net that the source returns to: a branch that ends on any other reference does not belong to the picture
+  const source = sources[0], ret = source.nb, isRef = (n) => n === ret;
+  const other = (e, n) => (e.na === n ? e.nb : e.na), portAt = (e, n) => (e.na === n ? e.a : e.b), portOther = (e, n) => (e.na === n ? e.b : e.a);
+  // the chain, from the net of the source
+  const chain = [], nets = [source.na], shunts = new Map(), used = new Set([source.id]);
+  const shuntsAt = (net, from) => {
+    const out = [];
+    for (const e of incident.get(net) ?? []) {
+      if (used.has(e.id) || e === from) continue;
+      // a shunt branch: a path of parts through nets that have no other part, down to the reference
+      const path = []; let cur = net, edge = e, ok = false;
+      for (;;) {
+        const next = other(edge, cur);
+        path.push({id: edge.id, type: edge.type, role: edge.role, topPort: portAt(edge, cur), bottomPort: portOther(edge, cur), top: cur, bottom: next, symmetric: edge.symmetric});
+        if (isRef(next)) { ok = true; break; }
+        const rest = (incident.get(next) ?? []).filter(x => x !== edge);
+        if (rest.length !== 1 || tapList.some(t => t.net === next) || rest[0] === from || used.has(rest[0].id) || path.some(p => p.id === rest[0].id)) break;
+        cur = next; edge = rest[0];
+      }
+      if (ok) out.push(path);
+    }
+    return out;
+  };
+  const claim = (branches) => { for (const b of branches) for (const p of b) used.add(p.id); };
+  let net = source.na, from = source;
+  shunts.set(net, [[{id: source.id, type: source.type, role: 'source', topPort: source.a, bottomPort: source.b, top: net, bottom: source.nb}]]);
+  for (let guard = 0; guard < 64; guard++) {
+    const branches = shuntsAt(net, from);
+    const claimed = new Set(branches.flat().map(p => p.id));
+    const series = (incident.get(net) ?? []).filter(e => e !== from && !used.has(e.id) && !claimed.has(e.id));
+    if (series.some(e => isRef(other(e, net)))) return [];   // a part to the reference that is not a clean branch (a meter, a fork)
+    claim(branches);
+    shunts.set(net, [...(shunts.get(net) ?? []), ...branches]);
+    if (!series.length) break;
+    if (series.length > 1) return [];
+    const e = series[0], next = other(e, net);
+    if (nets.includes(next)) return [];
+    used.add(e.id); chain.push({id: e.id, type: e.type, role: e.role, fromPort: portAt(e, net), toPort: portOther(e, net), from: net, to: next, symmetric: e.symmetric});
+    nets.push(next); net = next; from = e;
+  }
+  if (nets.some(n => refs.has(n))) return [];   // a series path that ends on a reference is a load to another return, not a ladder
+  // everything with a power terminal on the ladder was claimed: a part that hangs off a net of the chain but belongs to no branch makes the picture ambiguous
+  const claimedAll = used;
+  for (const n of nets) for (const e of incident.get(n) ?? []) if (!claimedAll.has(e.id)) return [];
+  if (edges.some(e => !claimedAll.has(e.id) && (nets.includes(e.na) || nets.includes(e.nb)))) return [];
+  if (chain.length < 2) return [];
+  // any other part with a terminal on the power nets of the ladder (a transformer, a machine, a probe on a power net) is outside what is recognized
+  const ladderNets = new Set([...nets, ...[...shunts.values()].flat(2).flatMap(p => [p.top, p.bottom])]);
+  // a probe is placed on a net of the chain; on the return or inside a branch there is no column for it: no recognition
+  if (tapList.some(t => ladderNets.has(t.net) && !nets.includes(t.net))) return [];
+  const tapsOn = tapList.filter(t => nets.includes(t.net)), known = new Set([...claimedAll, ...tapsOn.map(t => t.id)]);
+  for (const c of components) if (!known.has(c.id) && Object.values(c.ports ?? {}).some(n => n != null && ladderNets.has(String(n)) && !isRef(String(n)))) return [];
+  // classification of the core
+  const flows = (e) => (e.symmetric ? true : e.fromPort === (roles[e.type]?.ports ?? [])[0]);   // conducts in the direction of the chain
+  const core = chain.map((e, i) => ({...e, i})).filter(e => e.role !== 'meter');
+  const shuntAt = (net) => (shunts.get(net) ?? []).filter(b => b[0].role !== 'source');
+  const toRef = (b, pred) => { const parts = b.filter(p => p.role !== 'meter'); return parts.length === 1 && pred(parts[0]); };   // a current meter in the branch does not change its function
+  const freewheel = (net) => shuntAt(net).some(b => toRef(b, p => (p.role === 'diode' && p.topPort === (roles[p.type].ports[1])) || p.role === 'switch'));   // diode conducting from the reference to the node, or an active switch
+  const activeShunt = (net) => shuntAt(net).some(b => toRef(b, p => p.role === 'switch'));
+  const inductorShunt = (net) => shuntAt(net).some(b => toRef(b, p => p.role === 'inductor'));
+  // the top element of every shunt branch on `nodes` whose single non-meter part has the function the kind needs: the branch that CHARACTERIZED the cell, which the geometric
+  // relations must credit (an auxiliary branch on the same node, such as a snubber, is allowed by the classifier but does not make the cell)
+  const functionalIds = (nodes, pred) => nodes.flatMap(n => shuntAt(n).filter(br => toRef(br, pred)).map(br => br[0].id));
+  const isFreewheel = p => (p.role === 'diode' && p.topPort === (roles[p.type].ports[1])) || p.role === 'switch', isActive = p => p.role === 'switch', isInductor = p => p.role === 'inductor';
+  const found = [];
+  for (let k = 0; k + 1 < core.length; k++) {
+    const a = core[k], b = core[k + 1];
+    // the node between the two core parts is the net where the part before `b` ends, taking the meters between them as part of the node's wire
+    const nodeA = a.to, nodeB = b.from;
+    const nodes = nets.slice(nets.indexOf(nodeA), nets.indexOf(nodeB) + 1);
+    const withShunt = (pred) => nodes.some(pred);
+    const dirOk = (e) => (e.role === 'diode' || e.role === 'switch') ? flows(e) : true;
+    if (a.role === 'switch' && dirOk(a) && b.role === 'inductor' && withShunt(freewheel)) {
+      const sync = nodes.some(n => shuntAt(n).some(br => toRef(br, p => p.role === 'switch')));
+      const diode = nodes.some(n => shuntAt(n).some(br => toRef(br, p => p.role === 'diode' && p.topPort === roles[p.type].ports[1])));
+      if (sync !== diode) found.push({kind: 'buck', synchronous: sync, first: a, second: b, node: nodes, functional: functionalIds(nodes, isFreewheel)});
+    } else if (a.role === 'inductor' && (b.role === 'diode' || b.role === 'switch') && (b.role === 'switch' || flows(b)) && withShunt(activeShunt)) {   // a synchronous switch may have its drain on either side
+      const sync = b.role === 'switch';
+      if (!nodes.some(n => shuntAt(n).some(br => toRef(br, p => p.role === 'diode')))) found.push({kind: 'boost', synchronous: sync, first: a, second: b, node: nodes, functional: functionalIds(nodes, isActive)});
+    } else if (a.role === 'switch' && dirOk(a) && (b.role === 'diode' || b.role === 'switch') && withShunt(inductorShunt)) {
+      // the output is negative: the diode conducts from the output to the node
+      const reversed = b.role === 'diode' ? !flows(b) : true;
+      if (reversed) found.push({kind: 'buck-boost', synchronous: b.role === 'switch', first: a, second: b, node: nodes, functional: functionalIds(nodes, isInductor)});
+    }
+  }
+  // the non-inverting buck-boost (four switches, or two plus two diodes): a buck half and a boost half that share THE SAME inductor, in that order, form one converter
+  if (found.length === 2 && found[0].kind === 'buck' && found[1].kind === 'boost' && found[0].second.id === found[1].first.id) {
+    const [h, t] = found;
+    found.splice(0, 2, {kind: 'buck-boost-noninverting', synchronous: h.synchronous || t.synchronous, first: h.first, second: t.second, node: [...new Set([...h.node, ...t.node])], inductor: h.second.id,
+      groups: [{first: h.first.id, second: h.second.id, nodes: h.node, functional: h.functional}, {first: t.first.id, second: t.second.id, nodes: t.node, functional: t.functional}]});
+  }
+  if (found.length !== 1) return [];
+  const f = found[0];
+  return [{kind: f.kind, synchronous: f.synchronous, source: source.id, reference: [...refs], nets, chain, shunts: Object.fromEntries(shunts), taps: tapsOn, core: {first: f.first.id, second: f.second.id, nodes: f.node, groups: f.groups ?? [{first: f.first.id, second: f.second.id, nodes: f.node, functional: f.functional}], ...(f.inductor ? {inductor: f.inductor} : {})}}];
+}
