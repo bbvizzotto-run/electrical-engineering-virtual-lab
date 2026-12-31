@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fromJSON, computeNets } from '../assets/js/editor/document.js';
+import { fromJSON, computeNets, componentPorts, transformPoint } from '../assets/js/editor/document.js';
 import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty, hierarchyStatChecks, hierarchyAnchorShift, hierarchySignature, hierarchyNameChecks, HIERARCHY_SIGNAL_LABELS, HIERARCHY_INTERFACE_LABELS } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { createFastSimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
@@ -530,12 +530,30 @@ test('hierarchy: result instruments are distributed in a near-square grid, not o
   delete model.layout; delete model.wiring; delete model.drawings;
   const after=buildDiagram({model,subs:model.submodels??{},hierarchy:true});
   assert.ok(after.stats.hierarchyTrial.selected);
-  const results=['DV','DI','GV','SCV','SCI'].map(id=>after.diagram.components.find(c=>c.id===id).position);
-  const cols=new Set(results.map(p=>p.x)).size, rows=new Set(results.map(p=>p.y)).size;
-  assert.equal(cols,Math.ceil(Math.sqrt(results.length)));
-  assert.equal(rows,Math.ceil(results.length/cols));
+  // the grid is measured by the SIGNAL PIN of each instrument (they are lined up by it), not by the corner of the symbol
+  const registry=createFastSimRegistry({}), {state}=fromJSON(after.diagram,registry);
+  const pins=['DV','DI','GV','SCV','SCI'].map(id=>{const c=state.components.find(x=>x.id===id), port=componentPorts(registry,c).find(p=>String(p.kind).startsWith('signal'));return transformPoint(port.offset,c.rotation??0,!!c.mirror,c.position);});
+  const cols=new Set(pins.map(p=>p.x)).size, rows=new Set(pins.map(p=>p.y)).size;
+  assert.equal(cols,Math.ceil(Math.sqrt(pins.length)));
+  assert.equal(rows,Math.ceil(pins.length/cols));
 });
 
+test('hierarchy: commands in a column on the left, results on the right, under the control band, never turned or mirrored, with room for a label next to each pin',()=>{
+  const {model}=parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const after=buildDiagram({model,subs:model.submodels??{},hierarchy:true});
+  const registry=createFastSimRegistry({}), {state}=fromJSON(after.diagram,registry), byId=id=>state.components.find(c=>c.id===id);
+  const pinOf=id=>{const c=byId(id), port=componentPorts(registry,c).find(p=>String(p.kind).startsWith('signal'));return transformPoint(port.offset,c.rotation??0,!!c.mirror,c.position);};
+  const commands=['KD','SX'], results=['DV','DI','GV','SCV','SCI'];
+  for (const id of [...commands,...results]) { assert.equal(byId(id).rotation,0,id); assert.equal(!!byId(id).mirror,false,id); }
+  assert.equal(new Set(commands.map(id=>pinOf(id).x)).size,1,'the pins of the commands share a column');
+  assert.ok(Math.min(...results.map(id=>pinOf(id).x))>Math.max(...commands.map(id=>pinOf(id).x))+120,'results are to the right of the commands, with room for a label between');
+  const control=['PW1','P1','P2'].map(id=>byId(id)).filter(Boolean);
+  assert.ok(Math.min(...[...commands,...results].map(id=>byId(id).position.y))>Math.max(...control.map(c=>c.position.y)),'widgets are below the control band');
+  // the instruments of a row have their pins at one height
+  const rowsOf=new Map(); for (const id of results) { const y=pinOf(id).y; rowsOf.set(y,(rowsOf.get(y)??0)+1); }
+  assert.ok([...rowsOf.values()].some(n=>n>=2),'results share rows by their pins');
+});
 
 test('hierarchy interface anchors: deterministic median, grid and bounded shifts', () => {
   assert.equal(hierarchyAnchorShift([],10),0);
