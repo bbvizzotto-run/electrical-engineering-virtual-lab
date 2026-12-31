@@ -165,7 +165,7 @@ test('integrated fallback: a ladder rejected by the guards leaves the generic hi
   const t2 = draw(renamed(withMeters(FIX.boost()), 11)).stats.hierarchyTrial;
   assert.equal(t2.selected, false);
   assert.deepEqual(t2.rejected, ['metrics']);
-  assert.deepEqual(t2.genericRejected, ['soundness']);
+  assert.deepEqual(t2.genericRejected, ['defects', 'metrics', 'quality']);   // no longer by soundness: the visible name of a power net is not required of a hierarchical candidate
   // one attempt when the ladder wins, exactly two (ladder, then generic once) when it loses, and the diagnosis of the ladder is kept
   assert.equal(t1.attempts, 2); assert.equal(t2.attempts, 2);
   assert.equal(draw(withMeters(FIX.buck())).stats.hierarchyTrial.attempts, 1);
