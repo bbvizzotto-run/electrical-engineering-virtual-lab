@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {analyzeRails} from '../assets/js/editor/routing-rails.js';
 import {FIX, comp} from './helpers/dcdc-fixtures.mjs';
-import {NEGATIVE} from './helpers/rails-fixtures.mjs';
+import {NEGATIVE, POSITIVE} from './helpers/rails-fixtures.mjs';
 
 const refs = {references: ['0']};
 const role = (r, n) => `${r.nets[n].role}${r.nets[n].polarity ? `/${r.nets[n].polarity}` : ''}`;
@@ -67,11 +67,47 @@ test('islands: a transformer does not join the nets of its two sides, and nothin
   const r = analyzeRails(NEGATIVE.find((f) => f.id === 'isolated-converter').build(), refs);
   assert.notEqual(r.nets['0'].island, r.nets.secg.island);
   assert.equal(r.canGroup('0', 'secg'), false);
+  assert.equal(r.canAlign('0', 'secg'), false, 'not even aligned across islands');
   assert.equal(r.canGroup('0', '0'), true);
   assert.equal(r.canGroup('in', 'in'), true);
   const buck = analyzeRails(FIX.buck(), refs);
   assert.equal(buck.canGroup('in', 'out'), false, 'two supplies are not one rail');
-  assert.equal(buck.canGroup('0', '0'), true);
+  assert.equal(buck.canAlign('in', 'out'), true, 'but they may be drawn side by side');
+  assert.equal(buck.canAlign('sw', 'out'), false, 'a net with no function is not aligned as a rail');
+});
+
+test('canGroup is only the same canonical net: never the two poles of a source, nor returns tied by an impedance, nor nets split by a meter or a switch', () => {
+  const src = analyzeRails([comp('V', 'vdc', {p: 'vp', n: '0'}), comp('R', 'resistor', {p: 'vp', n: '0'})], refs);
+  assert.equal(src.canGroup('vp', '0'), false, 'supply and return of one source');
+  assert.equal(src.canAlign('vp', '0'), true);
+  const tied = analyzeRails([comp('V1', 'vdc', {p: 'a1', n: 'g1'}), comp('V2', 'vdc', {p: 'a2', n: 'g2'}), comp('Rt', 'resistor', {p: 'g1', n: 'g2'}), comp('R1', 'resistor', {p: 'a1', n: 'g1'}), comp('R2', 'resistor', {p: 'a2', n: 'g2'})], {references: ['g1', 'g2']});
+  assert.equal(tied.nets.g1.island, tied.nets.g2.island, 'one island');
+  assert.equal(tied.canGroup('g1', 'g2'), false, 'two references tied by an impedance stay two nets');
+  const mid = analyzeRails(NEGATIVE.find((f) => f.id === 'filter-node').build(), refs);
+  assert.equal(mid.canGroup('mid', 'out'), false);
+  const split = analyzeRails([comp('V', 'vdc', {p: 'a', n: '0'}), comp('Am', 'ammeter', {p: 'a', n: 'b'}), comp('S', 'switch', {p: 'b', n: 'c'}), comp('R', 'resistor', {p: 'c', n: '0'})], refs);
+  assert.equal(split.canGroup('a', 'b'), false, 'nets split by a meter');
+  assert.equal(split.canGroup('b', 'c'), false, 'nets split by a switch');
+  assert.equal(split.canGroup('a', 'a'), true);
+  assert.equal(split.canGroup('nope', 'nope'), false, 'an identity that does not exist');
+});
+
+test('reserved identifiers are plain nets: nothing is invented and nothing is lost', () => {
+  for (const id of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+    const r = analyzeRails([comp('V', 'vdc', {p: id, n: '0'}), comp('R', 'resistor', {p: id, n: '0'})], refs);
+    assert.ok(Object.keys(r.nets).includes(id), `${id} is a key`);
+    assert.equal(r.nets[id].role, 'supply');
+    assert.ok(r.rails.includes(id));
+    assert.equal(r.canGroup(id, id), true);
+    const none = analyzeRails([comp('R', 'resistor', {p: 'x', n: '0'})], refs);
+    assert.equal(none.canGroup(id, id), false, `${id} does not exist here`);
+    assert.equal(none.canAlign(id, 'x'), false);
+  }
+});
+
+test('a declared reference with no evidence stays unknown: reference only qualifies a return', () => {
+  const r = analyzeRails([comp('R', 'resistor', {p: 'x', n: '0'}), comp('R2', 'resistor', {p: 'x', n: 'y'})], refs);
+  assert.equal(r.nets['0'].role, 'unknown');
 });
 
 // invariance: a renaming and a permutation of components, checked by correspondence of terminals, not by literal ids
@@ -93,6 +129,15 @@ test('renaming and permuting components changes nothing, compared by corresponde
       assert.deepEqual([y.role, y.polarity, y.evidence.map((e) => e.replace(/:.*/, ''))], [x.role, x.polarity, x.evidence.map((e) => e.replace(/:.*/, ''))], `${name} #${seed} ${n}`);
     }
     assert.equal(b.rails.length, a.rails.length, `${name} #${seed}`);
+    // islands and the two predicates, by correspondence of terminals
+    const key = (r, n) => r.nets[n].pins.map((p) => { const [id, port] = p.split('.'); return `${(r === a ? idMap.get(id) : id)}.${port}`; }).sort().join('|');
+    const names = Object.keys(a.nets), inB = new Map(Object.entries(b.nets).map(([n, x]) => [x.pins.join('|'), n]));
+    const toB = (n) => inB.get(key(a, n));
+    for (const x of names) for (const y of names) {
+      assert.equal(b.canAlign(toB(x), toB(y)), a.canAlign(x, y), `${name} #${seed} canAlign ${x} ${y}`);
+      assert.equal(b.canGroup(toB(x), toB(y)), a.canGroup(x, y), `${name} #${seed} canGroup ${x} ${y}`);
+      assert.equal(b.nets[toB(x)].island === b.nets[toB(y)].island, a.nets[x].island === a.nets[y].island, `${name} #${seed} island ${x} ${y}`);
+    }
   }
 });
 
@@ -108,4 +153,14 @@ test('output is deterministic and sorted; invalid input is refused without throw
 test('disabled and bypassed parts give no evidence, and a source with an open or shorted terminal gives none', () => {
   assert.equal(analyzeRails([{...comp('V', 'vdc', {p: 'a', n: '0'}), disabled: true}, comp('R', 'resistor', {p: 'a', n: '0'})], refs).nets.a.role, 'unknown');
   assert.equal(analyzeRails([comp('V', 'vdc', {p: 'a', n: 'a'}), comp('R', 'resistor', {p: 'a', n: '0'})], refs).nets.a.role, 'unknown');
+});
+
+test('the roles declared by the positive fixtures (converters, 2L and NPC inverters) are what is recognized, and the pending ones are not guessed', () => {
+  let n = 0;
+  for (const f of POSITIVE.filter((x) => x.roles)) {
+    const r = analyzeRails(f.build().netlist.components, refs);
+    for (const [net, want] of Object.entries(f.roles)) { assert.equal(role(r, net), want, `${f.id} ${net}`); n++; }
+    for (const net of Object.keys(f.pending ?? {})) if (net in r.nets) assert.equal(r.nets[net].role, 'unknown', `${f.id}: ${net} is pending (${f.pending[net]}) and must not be guessed`);
+  }
+  assert.ok(n >= 25);
 });

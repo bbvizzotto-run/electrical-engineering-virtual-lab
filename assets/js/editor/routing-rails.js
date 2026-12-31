@@ -3,14 +3,24 @@
 // and no editor calls this yet (the layout uses it from stage B2, in the development profile only).
 //
 // Two layers, kept apart on purpose:
-//  1. Incidence: which nets the power terminals meet, and which of them are galvanically connected (the `islands`). It gives no function: a node of degree three may be a
+//  1. Incidence: which nets the power terminals meet, and which of them are STRUCTURALLY connected (the `islands`: a graph of potential conduction paths through the
+//     parts of `GALVANIC_PORTS`, whatever the state of a switch or a capacitor; a transformer, a bypass or a disabled part joins nothing). It gives no function: a node of degree three may be a
 //     switched node, a filter node or a common branch, so the degree alone never makes a bus.
 //  2. Function: evidence of what a net does: the terminals of a DC source, the output of a recognized non-isolated DC-DC converter (`findDcDcConverters`), the DC link
 //     of a bridge (`findPowerBridges`). A net with no evidence, or with conflicting evidence, is `unknown`. A two-pin rail is a rail when the evidence says so.
 //
 // The position chosen for a net in a drawing never decides its polarity: `polarity` comes from the evidence (the output of an inverting buck-boost is `negative`
-// with respect to the return, wherever it is drawn). A return may float: `reference` is only a return that the caller declared as a reference net.
-import {findDcDcConverters, findPowerBridges} from './routing-topology.js';
+// with respect to the return, wherever it is drawn). A return may float: `reference` is only a QUALIFIER of a return (the caller declared that net as the reference),
+// never an evidence by itself: a declared reference that no source, converter or bridge returns to stays `unknown`. `polarity` is the nominal orientation of the
+// evidence (the positive port of a source), not a guarantee about the sign of a parametrized voltage.
+//
+// Scope of this first slice: DC, FastSim terminals (`GALVANIC_PORTS`). Missing: the Spice adapter (other terminal names and types), the conductors `ABC[N]` and the phase,
+// neutral and midpoint roles (stage B3); the two sources in series of an NPC give conflicting evidence at the midpoint, which is reported `unknown`.
+//
+// Two different questions, two different predicates: `canGroup(a, b)` (may two nets be drawn as ONE conducting strip?) is true only for the same canonical net, because
+// incidence never makes two nets one; `canAlign(a, b)` (may two DIFFERENT nets be drawn side by side, as rail and return, without being connected?) needs the same
+// island and a function for both.
+import {findDcDcConverters, findPowerBridges} from './routing-topology.js?v=1.1.183';
 
 /** Power terminals that join their nets galvanically, by family. Gates, controls and signal ports are not listed: they do not carry power. */
 export const GALVANIC_PORTS = Object.freeze({
@@ -25,10 +35,11 @@ const orderText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 /**
  * @param {Array<{id:string,type:string,ports:object}>} components  netlist of the editor (names of nets as the caller writes them; nothing is renamed here)
  * @param {{references?:string[], galvanic?:object, sources?:object}} [opts]  `references`: nets the caller declares as the reference (ground)
- * @returns {{nets:Object<string,{role:'supply'|'return'|'reference'|'unknown', polarity:'positive'|'negative'|null, evidence:string[], pins:string[], island:number}>,
- *            islands:string[][], rails:string[], unknown:string[], canGroup:(a:string,b:string)=>boolean, refusals:string[]}}
- *   `rails`: nets with a function; `unknown`: nets with no evidence or conflicting evidence. `canGroup(a, b)`: whether the two nets may be drawn as one common
- *   rail/return: same net, or same island and no two distinct supplies. Never true across islands (an isolated side has its own return).
+ * @returns {{nets:Object<string,{role:'supply'|'return'|'reference'|'unknown', polarity:'positive'|'negative'|null, evidence:string[], pins:string[], island:number, sources:string[]}>,
+ *            islands:string[][], rails:string[], unknown:string[], canGroup:(a:string,b:string)=>boolean, canAlign:(a:string,b:string)=>boolean, refusals:string[]}}
+ *   `nets` has no prototype (any identifier is a plain key, even `__proto__` or `toString`). `rails`: nets with a function; `unknown`: nets with no evidence or with
+ *   conflicting evidence. `canGroup(a, b)`: true only for the same existing net (two nets are never merged by incidence, not even the two poles of a source or two
+ *   references tied by an impedance). `canAlign(a, b)`: two different nets of the same island, both with a function. Both are false across islands and for unknown nets.
  */
 export function analyzeRails(components, {references = [], galvanic = GALVANIC_PORTS, sources = DC_SOURCES} = {}) {
   const refs = new Set([...references].map(String)), refusals = [];
@@ -38,7 +49,7 @@ export function analyzeRails(components, {references = [], galvanic = GALVANIC_P
     ids.add(c.id);
   }
   // 1. incidence and islands (union-find over the nets that one galvanic part joins)
-  const pins = new Map(), parent = new Map();
+  const pins = new Map(), parent = new Map();   // Maps: identifiers are arbitrary text, never object keys
   const find = (n) => { while (parent.get(n) !== n) { parent.set(n, parent.get(parent.get(n))); n = parent.get(n); } return n; };
   const touch = (n) => { if (!parent.has(n)) parent.set(n, n); };
   for (const c of components) {
@@ -79,7 +90,7 @@ export function analyzeRails(components, {references = [], galvanic = GALVANIC_P
     add(br.bottom, 'return', null, `bridge-link:${br.family}`);
   }
 
-  const nets = {};
+  const nets = Object.create(null);
   for (const n of names) {
     const list = ev.get(n), roles = new Set(list.map((e) => (e.role === 'return' ? 'return' : e.role))), pol = new Set(list.map((e) => e.polarity).filter(Boolean));
     let role = 'unknown', polarity = null;
@@ -92,14 +103,10 @@ export function analyzeRails(components, {references = [], galvanic = GALVANIC_P
     nets[n].sources = [...new Set(list.map((e) => e.source).filter(Boolean))].sort(orderText);
   }
   const rails = names.filter((n) => nets[n].role !== 'unknown'), unknown = names.filter((n) => nets[n].role === 'unknown');
-  const canGroup = (a, b) => {
-    a = String(a); b = String(b);
-    if (a === b) return a in nets;
-    if (!(a in nets) || !(b in nets) || nets[a].island !== nets[b].island) return false;
-    if (nets[a].role === 'supply' && nets[b].role === 'supply') return false;   // two supplies are two voltages, even when they share a return
-    return nets[a].role !== 'unknown' && nets[b].role !== 'unknown';
-  };
-  return {nets, islands, rails, unknown, canGroup, refusals};
+  const has = (n) => Object.hasOwn(nets, n);
+  const canGroup = (a, b) => { a = String(a); b = String(b); return a === b && has(a); };
+  const canAlign = (a, b) => { a = String(a); b = String(b); return a !== b && has(a) && has(b) && nets[a].island === nets[b].island && nets[a].role !== 'unknown' && nets[b].role !== 'unknown'; };
+  return {nets, islands, rails, unknown, canGroup, canAlign, refusals};
 }
 
-function empty(refusals) { return {nets: {}, islands: [], rails: [], unknown: [], canGroup: () => false, refusals}; }
+function empty(refusals) { return {nets: Object.create(null), islands: [], rails: [], unknown: [], canGroup: () => false, canAlign: () => false, refusals}; }

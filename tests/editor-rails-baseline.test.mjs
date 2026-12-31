@@ -1,55 +1,76 @@
-// Stage B0 of docs/BARRAMENTOS-PLANO.md: the measured starting point of the drawing of rails, returns and busbars, BEFORE any recognition exists.
-// Nothing here changes behavior. The numbers are what the current layout produces; later stages (B2-B4) may only lower the SOFT ceilings and must keep the
-// exact fields (component count, effective profile) unless the change is deliberate and this table is updated in the same PR.
+// Stage B0 of docs/BARRAMENTOS-PLANO.md: the measured starting point of the drawing of rails, returns and busbars. Nothing here changes behavior.
+// The numbers live in tests/fixtures/rails-baseline.json (regenerate deliberately with `UPDATE_RAILS_BASELINE=1 node --test tests/editor-rails-baseline.test.mjs`
+// and review the diff). Three kinds of check, kept apart on purpose:
+//   HARD (always zero, no tolerance): forbidden crossings and other domain violations, wires through bodies, body overlaps, pins on a wire, overlapping wires,
+//        wires parallel to a busbar closer than 20 px. They are measured on the EFFECTIVE geometry of each profile.
+//   SOFT (ceilings that only go down): total crossings, crossings next to a pin (still present in the bridge drawings, as in the FastSim ceilings of editor-wire-quality), (some are allowed and inevitable: the K3,3 of two series rectifier bridges is NOT a general limit), U-turns,
+//        bends, length, wires, labels by every class and the routing budget (`expansions`).
+//   CANDIDATE: the hierarchical trial is recorded apart from the fallback: whether it was evaluated, selected, skipped or rejected, why, and the metrics of the
+//        candidate itself, so that B2/B3 can be measured on the cases that are refused today. A deliberate promotion (effective profile changes) is allowed
+//        as long as the hard checks and the soft ceilings hold; the recorded status is then updated in the same PR.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync, writeFileSync, existsSync} from 'node:fs';
 import {regenerateLayout} from '../assets/js/fastsim/layout-regeneration.js';
 import {modelOf} from './helpers/dcdc-fixtures.mjs';
 import {POSITIVE, NEGATIVE, SPICE_POSITIVE} from './helpers/rails-fixtures.mjs';
+import {profileReport, drawingReport} from './helpers/rails-measure.mjs';
 import {spice, spiceReport, counts} from './helpers/editor-wire-quality-metrics.mjs';
 
-// Per positive fixture and profile: components (exact), effective profile (exact), and SOFT ceilings {crossings, bends, length, powerLabels, wires} that only go down.
-// `crossings` are the forbidden-crossing ceiling of the fixture: 0 wherever the layout has none today. The K3,3 of the two series rectifier bridges is NOT a general limit.
-const BASE = {
-  'dcdc-buck': {c: {components: 12, effective: 'conventional', wires: 13, crossings: 0, bends: 6, length: 1550, powerLabels: 0}, h: {components: 13, effective: 'hierarchical', wires: 18, crossings: 0, bends: 3, length: 1190, powerLabels: 0}},
-  'dcdc-buckSync': {c: {components: 14, effective: 'conventional', wires: 15, crossings: 0, bends: 4, length: 1570, powerLabels: 0}, h: {components: 14, effective: 'conventional', wires: 15, crossings: 0, bends: 4, length: 1570, powerLabels: 0}},
-  'dcdc-boost': {c: {components: 12, effective: 'conventional', wires: 13, crossings: 0, bends: 4, length: 1160, powerLabels: 0}, h: {components: 13, effective: 'hierarchical', wires: 18, crossings: 0, bends: 3, length: 1230, powerLabels: 0}},
-  'dcdc-boostSync': {c: {components: 16, effective: 'conventional', wires: 16, crossings: 0, bends: 1, length: 1150, powerLabels: 0}, h: {components: 16, effective: 'conventional', wires: 16, crossings: 0, bends: 1, length: 1150, powerLabels: 0}},
-  'dcdc-buckBoost': {c: {components: 14, effective: 'conventional', wires: 14, crossings: 0, bends: 8, length: 1130, powerLabels: 0}, h: {components: 13, effective: 'hierarchical', wires: 18, crossings: 0, bends: 3, length: 1190, powerLabels: 0}},
-  'dcdc-buckBoostNI': {c: {components: 23, effective: 'conventional', wires: 26, crossings: 0, bends: 7, length: 2240, powerLabels: 0}, h: {components: 23, effective: 'hierarchical', wires: 29, crossings: 0, bends: 4, length: 1910, powerLabels: 0}},
-  'buck-live': {c: {components: 37, effective: 'conventional', wires: 33, crossings: 0, bends: 9, length: 2970, powerLabels: 0}, h: {components: 36, effective: 'hierarchical', wires: 37, crossings: 0, bends: 3, length: 2350, powerLabels: 0}},
-  'dab-battery': {c: {components: 89, effective: 'conventional', wires: 114, crossings: 2, bends: 29, length: 8000, powerLabels: 0}, h: {components: 89, effective: 'conventional', wires: 114, crossings: 2, bends: 29, length: 8000, powerLabels: 0}},
-  'inverter-motor': {c: {components: 98, effective: 'conventional', wires: 81, crossings: 1, bends: 20, length: 7450, powerLabels: 18}, h: {components: 98, effective: 'conventional', wires: 81, crossings: 1, bends: 20, length: 7450, powerLabels: 18}},
-  'rectifier-12-pulse': {c: {components: 28, effective: 'conventional', wires: 49, crossings: 6, bends: 18, length: 5770, powerLabels: 0}, h: {components: 28, effective: 'conventional', wires: 49, crossings: 6, bends: 18, length: 5770, powerLabels: 0}},
+const FILE = new URL('./fixtures/rails-baseline.json', import.meta.url), UPDATE = process.env.UPDATE_RAILS_BASELINE === '1';
+const HARD = ['domainViolations', 'throughBody', 'bodyOverlaps', 'pinsOnWire', 'overlaps', 'barParallelClose'];
+const SOFT = ['wires', 'crossingsTotal', 'crossingsNearPin', 'uTurns', 'bends', 'length', 'expansions'];
+const REFUSED = {'distribution-feeder': 'unsupported-drawing'};   // regeneration refuses busbars and SEP regions today (stage B4); the stored drawing is measured instead
+
+const statusOf = (r) => (!r.evaluated ? (r.reasons.includes('not-evaluated') || r.requested === 'conventional' ? 'not-evaluated' : `skipped:${r.trial?.skipped ?? '?'}`) : r.trial?.selected ? 'selected' : r.trial?.skipped ? `skipped:${r.trial.skipped}` : 'rejected');
+const record = (r) => ({components: r.components, effective: r.effective, status: statusOf(r), rejected: r.trial?.rejected ?? [], candidate: r.trial && r.trial.candidateCrossings !== undefined ? {crossings: r.trial.candidateCrossings, bends: r.trial.candidateBends} : null,
+  topology: r.topologyTrial ? {groups: r.topologyTrial.groups, selected: !!r.topologyTrial.selected, error: r.topologyTrial.error ?? null} : null,
+  labels: r.labels, ...Object.fromEntries(SOFT.map((k) => [k, r[k]]))});
+const measure = (model, profiles = ['conventional', 'hierarchical']) => {
+  const r = regenerateLayout(model);
+  assert.ok(r.ok && r.valid, JSON.stringify(r.refused ?? ''));
+  return Object.fromEntries(profiles.map((k) => { assert.ok(r.profiles[k].ok, `${k}: ${JSON.stringify(r.profiles[k].differences)}`); return [k, profileReport(r.profiles[k], model.submodels ?? {})]; }));
 };
-// Fixtures that regeneration refuses today: B4 must decide what it does with them (the stored SEP drawing is never redrawn).
-const REFUSED = {'distribution-feeder': 'unsupported-drawing'};
-// Spice examples (the heuristic is shared between editors): totals of the stored/parsed drawing.
-const SPICE_BASE = {rectifier: {components: 7, wires: 6, bends: 0, length: 160}, 'zener-regulator': {components: 8, wires: 7, bends: 0, length: 200}, switch: {components: 13, wires: 12, bends: 3, length: 420}, transformer: {components: 8, wires: 7, bends: 0, length: 180}};
 
-// Layout of the negative/ambiguous fixtures (stage B2 measurement): wires, crossings, bends, length, both profiles identical today. Ceilings that only go down.
-const NEGATIVE_BASE = {'floating-h-bridge': {wires: 25, crossings: 1, bends: 10, length: 2050}, 'isolated-converter': {wires: 13, crossings: 0, bends: 5, length: 1790}, 'dual-supply': {wires: 11, crossings: 0, bends: 1, length: 810}, 'switched-node': {wires: 16, crossings: 0, bends: 6, length: 2080}, 'filter-node': {wires: 11, crossings: 0, bends: 2, length: 810}, 'distinct-islands': {wires: 4, crossings: 0, bends: 16, length: 1240}, 'no-ground': {wires: 3, crossings: 0, bends: 3, length: 680}};
-
-const measured = (p) => ({components: p.metrics.components, effective: p.verdict.effective, wires: p.metrics.wires, crossings: p.metrics.crossings, bends: p.metrics.bends, length: p.metrics.length, powerLabels: p.metrics.byClass.labels.power});
+const stored = JSON.parse(existsSync(FILE) ? readFileSync(FILE, 'utf8') : '{}'), fresh = {positive: {}, negative: {}, refused: {}};
 const fixtures = POSITIVE.filter((f) => !REFUSED[f.id]);
 
 for (const f of fixtures) {
-  test(`baseline of ${f.id}: both profiles keep the circuit and stay within the recorded ceilings`, () => {
-    const r = regenerateLayout(f.build());
-    assert.ok(r.ok && r.valid, `${f.id}: ${JSON.stringify(r.refused ?? '')}`);
-    for (const [key, name] of [['c', 'conventional'], ['h', 'hierarchical']]) {
-      const p = r.profiles[name], want = BASE[f.id][key];
-      assert.ok(p.ok, `${f.id} ${name}: ${JSON.stringify(p.differences)}`);
-      const m = measured(p);
-      assert.equal(m.components, want.components, `${f.id} ${name} components`);
-      assert.equal(m.effective, want.effective, `${f.id} ${name} effective profile (a deliberate change updates this table)`);
-      for (const k of ['wires', 'crossings', 'bends', 'length', 'powerLabels']) assert.ok(m[k] <= want[k], `${f.id} ${name} ${k}: ${m[k]} > ceiling ${want[k]}`);
-      assert.equal(p.metrics.pinsOnWire, 0, `${f.id} ${name} pins on a wire`);
+  test(`baseline of ${f.id}: hard checks at zero, soft ceilings, candidate recorded apart from the fallback`, () => {
+    const m = f.build(), reports = measure(m);
+    fresh.positive[f.id] = Object.fromEntries(Object.entries(reports).map(([k, r]) => [k, record(r)]));
+    if (UPDATE) return;
+    const want = stored.positive?.[f.id];
+    assert.ok(want, `${f.id}: no baseline recorded (run with UPDATE_RAILS_BASELINE=1)`);
+    for (const [k, r] of Object.entries(reports)) {
+      for (const h of HARD) assert.equal(r[h], 0, `${f.id} ${k}: ${h}`);
+      const w = want[k];
+      for (const s of SOFT) assert.ok(r[s] <= w[s], `${f.id} ${k} ${s}: ${r[s]} > ceiling ${w[s]}`);
+      for (const [cls, n] of Object.entries(r.labels)) assert.ok(n <= (w.labels[cls] ?? 0), `${f.id} ${k} labels ${cls}: ${n} > ${w.labels[cls] ?? 0}`);
+      assert.ok(['conventional', 'hierarchical'].includes(r.effective));
+      const got = record(r);
+      assert.equal(got.status, w.status, `${f.id} ${k} candidate status (a deliberate change updates the baseline)`);
+      assert.deepEqual(got.rejected, w.rejected, `${f.id} ${k} rejection reasons`);
+      assert.deepEqual(got.topology, w.topology, `${f.id} ${k} topology trial`);
+      if (w.candidate) { assert.ok(got.candidate, `${f.id} ${k} candidate metrics`); for (const x of ['crossings', 'bends']) assert.ok(got.candidate[x] <= w.candidate[x], `${f.id} ${k} candidate ${x}: ${got.candidate[x]} > ${w.candidate[x]}`); }
     }
+    assert.equal(reports.conventional.components, want.conventional.components, `${f.id} components`);
   });
 }
 
-test('the baseline is deterministic: the same input gives the same geometry, names and metrics twice', () => {
+test('the rejected hierarchical candidates are recorded with their own measures: inverter-motor, and the fallbacks of the synchronous converters', () => {
+  if (UPDATE) return;
+  const want = stored.positive;
+  assert.equal(want['inverter-motor'].hierarchical.status, 'rejected');
+  assert.ok(want['inverter-motor'].hierarchical.candidate.bends > want['inverter-motor'].conventional.bends, 'the rejected candidate is worse than the fallback, and that is why');
+  assert.equal(want['dcdc-buckSync'].hierarchical.status, 'rejected');
+  assert.equal(want['dab-battery'].hierarchical.status, 'skipped:ordered');
+  assert.equal(want['dcdc-buck'].hierarchical.status, 'selected');
+  assert.equal(want['dcdc-buck'].conventional.status, 'not-evaluated');
+  assert.match(want['inverter-motor'].conventional.topology.error, /cruzamento proibido \(thermal\/power/, 'the topology candidate of the bridge is refused (stage B3 finding)');
+});
+
+test('the baseline is deterministic: the same input gives the same geometry, names and budget twice', () => {
   for (const id of ['dcdc-buck', 'dcdc-buckBoost', 'buck-live']) {
     const f = POSITIVE.find((x) => x.id === id), a = regenerateLayout(f.build()), b = regenerateLayout(f.build());
     for (const name of ['conventional', 'hierarchical']) {
@@ -59,25 +80,22 @@ test('the baseline is deterministic: the same input gives the same geometry, nam
   }
 });
 
-test('the rejected candidate is recorded with its reasons: a fallback is never read as success of the hierarchical profile', () => {
-  for (const [id, want] of Object.entries({'dcdc-buckSync': 'conventional', 'dcdc-boostSync': 'conventional', 'dab-battery': 'conventional'})) {
-    const r = regenerateLayout(POSITIVE.find((x) => x.id === id).build()), v = r.profiles.hierarchical.verdict;
-    assert.equal(v.requested, 'hierarchical');
-    assert.equal(v.effective, want, id);
-    assert.ok(v.reasons.length || r.profiles.hierarchical.trial?.selected === false || r.profiles.hierarchical.trial == null, `${id}: the fallback has a recorded reason or trial`);
-  }
-});
-
-test('fixtures that regeneration refuses today are recorded, not hidden', () => {
+test('fixtures that regeneration refuses today are recorded, and their STORED drawing is measured (clearance included), without redrawing anything', () => {
   for (const [id, code] of Object.entries(REFUSED)) {
-    const r = regenerateLayout(POSITIVE.find((x) => x.id === id).build());
+    const f = POSITIVE.find((x) => x.id === id), m = f.build(), r = regenerateLayout(m);
     assert.equal(r.ok, false, id);
     assert.equal(r.refused[0].code, code, id);
+    const d = drawingReport(m.diagram, m.submodels ?? {});
+    fresh.refused[id] = d;
+    if (UPDATE) continue;
+    for (const h of HARD) assert.equal(d[h] <= stored.refused[id][h], true, `${id} stored drawing ${h}: ${d[h]} > ${stored.refused[id][h]}`);
+    for (const s of ['crossingsTotal', 'crossingsNearPin', 'uTurns', 'bends', 'length']) assert.ok(d[s] <= stored.refused[id][s], `${id} stored ${s}`);
   }
 });
 
+const SPICE_BASE = {rectifier: {components: 7, wires: 6, bends: 0, length: 160}, 'zener-regulator': {components: 8, wires: 7, bends: 0, length: 200}, switch: {components: 13, wires: 12, bends: 3, length: 420}, transformer: {components: 8, wires: 7, bends: 0, length: 180}};
 for (const id of SPICE_POSITIVE) {
-  test(`Spice baseline of ${id}`, () => {
+  test(`Spice baseline of ${id} (stored/parsed drawing: Spice has no regeneration on a copy)`, () => {
     const s = spice(id), c = counts(spiceReport(s)), want = SPICE_BASE[id];
     assert.equal(s.components.length, want.components);
     assert.ok(s.wires.length <= want.wires && c.bends <= want.bends && c.length <= want.length, `${id}: ${JSON.stringify({wires: s.wires.length, ...c})}`);
@@ -85,7 +103,7 @@ for (const id of SPICE_POSITIVE) {
   });
 }
 
-test('negative and ambiguous fixtures: regenerable, and their expectations are well formed for the recognition of B1', () => {
+test('negative and ambiguous fixtures: regenerable, layout measured, expectations consistent for the recognition of B1', () => {
   assert.ok(NEGATIVE.length >= 7);
   const ids = new Set();
   for (const f of NEGATIVE) {
@@ -94,26 +112,37 @@ test('negative and ambiguous fixtures: regenerable, and their expectations are w
     const {rails, unknown, notGroupable, notRails = []} = f.expect;
     for (const n of [...rails, ...unknown, ...notRails, ...notGroupable.flat()]) assert.ok(nets.has(n), `${f.id}: net ${n} does not exist`);
     assert.equal(new Set([...rails, ...unknown]).size, rails.length + unknown.length, `${f.id}: a net is both rail and unknown`);
-    for (const n of notRails) assert.ok(!rails.includes(n), `${f.id}: ${n} cannot be a rail and not a rail`);
+    // consistency: `notRails` are nets that must NOT be classified as rails, so they are reported `unknown` (never rails); a rail is never in `notRails`
+    for (const n of notRails) assert.ok(unknown.includes(n) && !rails.includes(n), `${f.id}: ${n} must be unknown and not a rail`);
     for (const g of notGroupable) assert.equal(g.length, 2, `${f.id}: groups are pairs`);
-    const r = regenerateLayout(modelOf(nl));
-    assert.ok(r.ok && r.valid, `${f.id}: ${JSON.stringify(r.refused ?? r.profiles?.conventional?.differences)}`);
+    const reports = measure(modelOf(nl));
+    fresh.negative[f.id] = Object.fromEntries(Object.entries(reports).map(([k, r]) => [k, record(r)]));
+    if (UPDATE) continue;
+    for (const [k, r] of Object.entries(reports)) {
+      for (const h of HARD) assert.equal(r[h], 0, `${f.id} ${k}: ${h}`);
+      for (const s of SOFT.filter((x) => x !== 'expansions')) assert.ok(r[s] <= stored.negative[f.id][k][s], `${f.id} ${k} ${s}: ${r[s]} > ${stored.negative[f.id][k][s]}`);
+      assert.equal(r.labels.power ?? 0, 0, `${f.id} ${k} power labels`);
+    }
   }
-  // a local rail needs no reference to ground, and independent networks never share a return
   assert.deepEqual(NEGATIVE.find((f) => f.id === 'floating-h-bridge').expect.rails, ['dcp', 'dcn']);
   assert.deepEqual(NEGATIVE.find((f) => f.id === 'distinct-islands').expect.notGroupable, [['g1', 'g2'], ['a1', 'a2']]);
 });
 
-test('layout baseline of the negative/ambiguous fixtures: the drawing the ladder does not cover, with no power label and no pin on a wire', () => {
-  for (const f of NEGATIVE) {
-    const r = regenerateLayout(modelOf(f.build())), want = NEGATIVE_BASE[f.id];
-    for (const name of ['conventional', 'hierarchical']) {
-      const m = r.profiles[name].metrics;
-      assert.equal(m.pinsOnWire, 0, `${f.id} ${name}`);
-      assert.equal(m.byClass.labels.power ?? 0, 0, `${f.id} ${name} power labels`);
-      for (const k of ['wires', 'crossings', 'bends', 'length']) assert.ok(m[k] <= want[k], `${f.id} ${name} ${k}: ${m[k]} > ${want[k]}`);
-    }
+test('role expectations of the positive fixtures exist for B1 (nets that do exist), and the pending ones name their stage', () => {
+  for (const f of POSITIVE) {
+    if (!f.roles) continue;
+    const nets = new Set(f.build().netlist.components.flatMap((c) => Object.values(c.ports)));
+    for (const [n, role] of Object.entries(f.roles)) { assert.ok(nets.has(n), `${f.id}: net ${n}`); assert.match(role, /^(supply|return|reference|unknown)(\/(positive|negative))?$/, `${f.id} ${n}`); }
+    for (const [n, why] of Object.entries(f.pending ?? {})) { assert.ok(nets.has(n), `${f.id}: pending net ${n}`); assert.match(why, /\(B\d\)|B\d/, `${f.id}: pending names its stage`); }
   }
+  assert.ok(POSITIVE.some((f) => f.id === 'inverter-2l') && POSITIVE.some((f) => f.id === 'inverter-npc'));
+});
+
+test('the stored baseline is complete and only rewritten on request', () => {
+  if (UPDATE) { writeFileSync(FILE, `${JSON.stringify(fresh, null, 1)}\n`); return; }
+  for (const f of fixtures) assert.ok(stored.positive?.[f.id], f.id);
+  for (const f of NEGATIVE) assert.ok(stored.negative?.[f.id], f.id);
+  for (const id of Object.keys(REFUSED)) assert.ok(stored.refused?.[id], id);
 });
 
 test('recorded: why the topology candidate does not draw the inverter-motor bridge (stage B3 finding)', () => {
