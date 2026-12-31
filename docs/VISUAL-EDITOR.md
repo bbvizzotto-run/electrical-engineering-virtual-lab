@@ -942,17 +942,17 @@ O ensaio de perfis (`hierarchyTrial`) diz sempre por que recusou o candidato (`r
 
 **Decisão do mantenedor (não tomada aqui):** a escada CC-CC dispensa o nome *visível* das redes de potência que um fio contínuo carrega (a identidade lógica continua estrita). Estender essa dispensa a toda rede de potência desenhada contínua em desenhos hierárquicos aprovaria `pv-generator*` e talvez `buck-submodel`, mas é uma mudança de política de legibilidade, não um ajuste técnico; por isso não foi feita. Os exemplos do inversor precisam antes de correção de geometria de domínio.
 
-**Tempos por fase** (`regenerateLayout`, mediana de 3 execuções, ms, máquina de CI em nuvem; `extract` = leitura canônica, depois cada perfil e o total):
+**Tempos por fase** (`regenerateLayout`, 7 execuções, ms, formato mediana / pior caso, máquina de CI em nuvem; `extract` = leitura canônica, depois cada perfil e o total). As fases **internas** do ensaio hierárquico (escada, rodadas de reparo, rótulos) ainda não são cronometradas: só o perfil inteiro.
 
 | Exemplo | extract | convencional | hierárquico | total | perfil efetivo |
 |---|---|---|---|---|---|
-| buck-live | 10 | 527 | 518 | 1081 | hierárquico |
-| pv-generator | 8 | 308 | 320 | 690 | convencional |
-| pv-generator-live | 8 | 397 | 375 | 813 | convencional |
-| widgets-xy | 8 | 604 | 730 | 1383 | convencional |
-| buck-submodel | 26 | 822 | 787 | 1674 | convencional |
-| synchronous-generators | 29 | 1894 | 2661 | 4669 | convencional |
-| rl-pi | 9 | 159 | 208 | 393 | convencional |
-| inverter-motor-live | 15 | 3551 | 4398 | 7756 | convencional |
+| buck-live | 8 / 23 | 357 / 726 | 418 / 472 | 778 / 1252 | hierárquico |
+| pv-generator | 7 / 8 | 258 / 305 | 254 / 273 | 535 / 599 | convencional |
+| pv-generator-live | 7 / 9 | 320 / 345 | 328 / 339 | 661 / 696 | convencional |
+| widgets-xy | 7 / 8 | 470 / 592 | 598 / 646 | 1101 / 1277 | convencional |
+| buck-submodel | 12 / 24 | 578 / 687 | 614 / 662 | 1217 / 1384 | convencional |
+| synchronous-generators | 16 / 23 | 1422 / 1555 | 2124 / 2200 | 3578 / 3826 | convencional |
+| rl-pi | 7 / 9 | 130 / 142 | 174 / 179 | 330 / 344 | convencional |
+| inverter-motor-live | 11 / 13 | 2517 / 2785 | 3199 / 3501 | 5774 / 6346 | convencional |
 
-**Medidores (estado medido).** Em todos os exemplos do catálogo que têm medidores ou sondas (`*meter`, `*sensor`, `probe`: 22 exemplos, dos pequenos aos do inversor, retificador de 12 pulsos e geradores síncronos), tanto o perfil convencional quanto o hierárquico terminam com **zero** fio atravessando um medidor (`lateBodyHits`), zero pino sobre fio e zero sobreposição de corpos. Não há, portanto, defeito mensurável que uma reserva generalizada de espaço para amperímetros em série ou uma colocação tardia dos voltímetros em derivação corrigisse hoje; só a legibilidade (comprimento/curvas) poderia melhorar, e sem medição visual não é seguro mexer na colocação sem risco de regressão. O que existe: nas escadas CC-CC o amperímetro em série fica na cadeia e o voltímetro em derivação é uma coluna da própria escada (#1037); fora delas valem a reorientação tardia (`lateRepair`) e a regra de rótulos (#1038). A reserva generalizada continua uma pendência de **melhoria de legibilidade**, a ser aberta quando houver um caso real com defeito. O teste `tests/fastsim-hierarchy-diagnosis.test.mjs` trava essa propriedade para os exemplos rápidos.
+**Medidores (estado medido, e o que não está).** Nos exemplos rápidos do catálogo com medidores ou sondas (8 testados: `*meter`, `*sensor`, `probe`), o desenho **final** (medido por `analyzeWires` sobre o diagrama que sai, não por estatística intermediária como `lateBodyHits`, que é calculada antes do reparo de rótulos) tem zero fio atravessando medidor, zero pino sobre fio e zero sobreposição de corpos, nos dois modos; o teste imprime, por exemplo, se o hierárquico foi selecionado ou o convencional mantido (e por quê). **Limites do dado:** quando o hierárquico é recusado o desenho medido é o convencional, então a geometria do *candidato* recusado não está medida; e os exemplos pesados (inversor, geradores síncronos) não entram no teste. Zero defeitos nos desenhos selecionados **não** elimina a etapa de reserva generalizada de espaço para amperímetros em série e de colocação tardia dos voltímetros em derivação do #1035: legibilidade e convenção técnica também são objetivos. A pendência continua aberta, não implementada nesta PR.

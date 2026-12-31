@@ -1143,13 +1143,18 @@ function searchLayout(args) {
           if (ladder) c.names = [...baseSignature.names].filter(n => { try { return !powerNets.has(String(JSON.parse(n)[1])); } catch { return true; } }).every(n => sg.names.has(n));
           return c;
         };
-        // `soundWhy` keeps WHY the last candidate was not sound (for the report of the profile trial): the partition, the failed name checks, the names lost
-        let soundWhy = null;
-        const sound = r => { const sg = hierarchySignature(r,args,groups);
-          const partitionOk = sg.partition === baseSignature.partition, checks = nameChecks(sg, !!r.stats.converterKind), newlyLost = [...lost(r)].filter(n => !oldLost.has(n));
-          soundWhy = partitionOk && Object.values(checks).every(Boolean) && !newlyLost.length ? null
-            : {partition: partitionOk, names: Object.keys(checks).filter(k => !checks[k]), lost: newlyLost.slice(0, 8), lostCount: newlyLost.length, unshown: [...baseSignature.names].filter(n => !sg.names.has(n)).slice(0, 6)};
-          return !soundWhy; };
+        // Why a candidate is not sound, PER CANDIDATE (never in a variable shared between attempts): the partition, the name comparisons that failed, the names lost and the first
+        // visible names that were not shown again; `relievedNames` counts what the policy of the ladder legitimately does not require (power nets drawn on a continuous wire).
+        const soundDetail = (r, stage) => {
+          const sg = hierarchySignature(r,args,groups), ladder = !!r.stats.converterKind;
+          const partitionOk = sg.partition === baseSignature.partition, checks = nameChecks(sg, ladder), newlyLost = [...lost(r)].filter(n => !oldLost.has(n));
+          if (partitionOk && Object.values(checks).every(Boolean) && !newlyLost.length) return null;
+          const isPower = n => { try { return powerNets.has(String(JSON.parse(n)[1])); } catch { return false; } };
+          const missing = [...baseSignature.names].filter(n => !sg.names.has(n));
+          return {stage, ladder, partition: partitionOk, names: Object.keys(checks).filter(k => !checks[k]), lost: newlyLost.slice(0, 8), lostCount: newlyLost.length,
+            unshown: missing.filter(n => !(ladder && isPower(n))).slice(0, 6), relievedNames: ladder ? missing.filter(isPower).length : 0};
+        };
+        const sound = r => !soundDetail(r, 'raw');
         // ONE place decides the fallback: evaluateHierarchy evaluates a single candidate (the ladder or the generic bands, never both). If the ladder is not selected for any
         // reason (not drawn, relations failed, soundness, metrics, guards) the generic hierarchical drawing competes ONCE on its own merits, only while the profile budget of the
         // call has not been spent; the reason the ladder lost, the generic one's too and the number of attempts stay in the report.
@@ -1159,16 +1164,18 @@ function searchLayout(args) {
           if (!withLadder || !conv || first.report.selected) return first;
           if (work.expansions > ROUTING_BUDGET) { first.report.genericSkipped = 'budget'; return first; }
           const generic = evaluateHierarchy(alignInterfaces, false);
-          const why = {ladder: false, ladderRejected: first.report.rejected, ladderFailure: first.report.failure, ladderRefused: first.report.converter?.refused ?? null};
+          const why = {ladder: false, ladderRejected: first.report.rejected, ladderFailure: first.report.failure, ladderRefused: first.report.converter?.refused ?? null, ladderSoundnessDetail: first.report.soundnessDetail ?? null};
           generic.report.attempts = 2;
           if (generic.report.selected) { generic.report.converter = {...(generic.report.converter ?? {kind: conv.kind, synchronous: conv.synchronous}), ...why}; return generic; }
-          first.report.genericRejected = generic.report.rejected; first.report.genericFailure = generic.report.failure; first.report.attempts = 2;
+          first.report.genericRejected = generic.report.rejected; first.report.genericFailure = generic.report.failure; first.report.genericSoundnessDetail = generic.report.soundnessDetail ?? null; first.report.attempts = 2;
           return first;
         };
         const evaluateHierarchy = (alignInterfaces = false, withLadder = !!conv) => {
           const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
           const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces, ...(withLadder ? {converter: conv} : {})});
-          const found = raw && sound(raw) ? textRepair(lateRepair(refine(raw))) : null;
+          const rawDetail = raw ? soundDetail(raw, 'raw') : null;
+          const found = raw && !rawDetail ? textRepair(lateRepair(refine(raw))) : null;
+          const finalDetail = found ? soundDetail(found, 'final') : null;   // the signature of the drawing that would be selected, after the late repairs
           const signature = found && hierarchySignature(found,args,groups);
           const hopeless = !!raw && !found;
           const candidatePenalty = found ? penalty(found) : null;
@@ -1216,7 +1223,7 @@ function searchLayout(args) {
             ...(conv ? {converter: {kind: conv.kind, synchronous: conv.synchronous, ladder: withLadder && !!found?.stats.converterKind, total: baseScore.total, baseline: baseScore.score, baselineFailed: baseScore.failed,
               candidate: candidateScore?.score ?? null, candidateFailed: candidateScore?.failed ?? null,
                 ...(candidateScore ? {frame: {candidate: candidateScore.frame, baseline: baseScore.frame}} : {})}} : {}), failure: raw ? null : (error !== errorBefore ? error?.code : null) ?? 'layout',
-            ...(hopeless && soundWhy ? {soundnessDetail: soundWhy} : {}),
+            ...((rawDetail ?? finalDetail) ? {soundnessDetail: rawDetail ?? finalDetail} : {}),
             rejected: checks ? Object.keys(checks).filter(k => !checks[k]) : hopeless ? ['soundness'] : null}};
         };
         let {found, report} = tryHierarchy();
