@@ -2,8 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fromJSON, computeNets } from '../assets/js/editor/document.js';
-import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty, hierarchyStatChecks, hierarchyAnchorShift, hierarchySignature, hierarchyNameChecks, HIERARCHY_SIGNAL_LABELS, HIERARCHY_INTERFACE_LABELS } from '../assets/js/editor/auto-layout.js';
+import { textZones } from '../assets/js/editor/late-labels.js';
+import { fromJSON, computeNets, componentPorts, transformPoint } from '../assets/js/editor/document.js';
+import { boxOf, layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps, compareLayoutQuality, hierarchyGroup, hierarchyPenalty, hierarchyStatChecks, hierarchyAnchorShift, hierarchySignature, hierarchyNameChecks, HIERARCHY_SIGNAL_LABELS, HIERARCHY_INTERFACE_LABELS } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { createFastSimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
@@ -530,12 +531,30 @@ test('hierarchy: result instruments are distributed in a near-square grid, not o
   delete model.layout; delete model.wiring; delete model.drawings;
   const after=buildDiagram({model,subs:model.submodels??{},hierarchy:true});
   assert.ok(after.stats.hierarchyTrial.selected);
-  const results=['DV','DI','GV','SCV','SCI'].map(id=>after.diagram.components.find(c=>c.id===id).position);
-  const cols=new Set(results.map(p=>p.x)).size, rows=new Set(results.map(p=>p.y)).size;
-  assert.equal(cols,Math.ceil(Math.sqrt(results.length)));
-  assert.equal(rows,Math.ceil(results.length/cols));
+  // the grid is measured by the SIGNAL PIN of each instrument (they are lined up by it), not by the corner of the symbol
+  const registry=createFastSimRegistry({}), {state}=fromJSON(after.diagram,registry);
+  const pins=['DV','DI','GV','SCV','SCI'].map(id=>{const c=state.components.find(x=>x.id===id), port=componentPorts(registry,c).find(p=>String(p.kind).startsWith('signal'));return transformPoint(port.offset,c.rotation??0,!!c.mirror,c.position);});
+  const cols=new Set(pins.map(p=>p.x)).size, rows=new Set(pins.map(p=>p.y)).size;
+  assert.equal(cols,Math.ceil(Math.sqrt(pins.length)));
+  assert.equal(rows,Math.ceil(pins.length/cols));
 });
 
+test('hierarchy: commands in a column on the left, results on the right, under the control band, never turned or mirrored, with room for a label next to each pin',()=>{
+  const {model}=parseExample('buck-live.evlm');
+  delete model.layout; delete model.wiring; delete model.drawings;
+  const after=buildDiagram({model,subs:model.submodels??{},hierarchy:true});
+  const registry=createFastSimRegistry({}), {state}=fromJSON(after.diagram,registry), byId=id=>state.components.find(c=>c.id===id);
+  const pinOf=id=>{const c=byId(id), port=componentPorts(registry,c).find(p=>String(p.kind).startsWith('signal'));return transformPoint(port.offset,c.rotation??0,!!c.mirror,c.position);};
+  const commands=['KD','SX'], results=['DV','DI','GV','SCV','SCI'];
+  for (const id of [...commands,...results]) { assert.equal(byId(id).rotation,0,id); assert.equal(!!byId(id).mirror,false,id); }
+  assert.equal(new Set(commands.map(id=>pinOf(id).x)).size,1,'the pins of the commands share a column');
+  assert.ok(Math.min(...results.map(id=>pinOf(id).x))>Math.max(...commands.map(id=>pinOf(id).x))+120,'results are to the right of the commands, with room for a label between');
+  const control=['PW1','P1','P2'].map(id=>byId(id)).filter(Boolean);
+  assert.ok(Math.min(...[...commands,...results].map(id=>byId(id).position.y))>Math.max(...control.map(c=>c.position.y)),'widgets are below the control band');
+  // the instruments of a row have their pins at one height
+  const rowsOf=new Map(); for (const id of results) { const y=pinOf(id).y; rowsOf.set(y,(rowsOf.get(y)??0)+1); }
+  assert.ok([...rowsOf.values()].some(n=>n>=2),'results share rows by their pins');
+});
 
 test('hierarchy interface anchors: deterministic median, grid and bounded shifts', () => {
   assert.equal(hierarchyAnchorShift([],10),0);
@@ -648,4 +667,109 @@ test('hierarchy: thermal and mechanical bands coexist without changing the accep
   assert.deepEqual(result.diagram,base.diagram);
   assert.deepEqual(result.stats.domainViolations,[]);
   assert.deepEqual(bodyOverlaps(fromJSON(result.diagram,createFastSimRegistry({})).state,createFastSimRegistry({}),sizeOf,0),[]);
+});
+
+// ---- the late placement of widgets on a crowded panel: sizes, several columns, long names, several inputs ----
+// Commands drive nets that results read (so the signals are really connected); the XY has its FIRST port unconnected (a net with one pin) and the second connected.
+const widgetPanel = (nc, nr) => {
+  const {model} = parseExample('buck-live.evlm');
+  const m = JSON.parse(JSON.stringify(model));
+  delete m.layout; delete m.wiring; delete m.drawings;
+  const comps = m.netlist.components, T = ['display', 'gauge', 'bar', 'scope', 'led'], C = ['cmd_slider', 'cmd_numeric', 'cmd_knob', 'cmd_selector'];
+  for (let i = 0; i < nr; i++) comps.push({id: `XR${i}_a_rather_long_result_name`, type: T[i % T.length], params: {caption: 'extra result ' + i}, ports: {u: ['il', 'vout'][i % 2]}});
+  for (let i = 0; i < nc; i++) comps.push({id: `XC${i}_a_rather_long_command_name`, type: C[i % 4], params: {caption: 'extra command ' + i, min: 0, max: 1, step: 0.1, initial: 0.5, options: ['a', 'b']}, ports: {y: 'command_network_with_a_long_name_' + i}});
+  // a two-input XY: its FIRST port (x) is on a net with no other pin, the second (y) reads the first extra command
+  if (nr) comps.push({id: 'XYW_long_name', type: 'xyscope', params: {caption: 'xy'}, ports: {x: 'a_rather_long_network_name_of_the_first_xy_input', y: nc ? 'command_network_with_a_long_name_0' : 'vout'}});
+  return m;
+};
+const widgetState = (m) => {
+  const t0 = performance.now(), d = buildDiagram({model: m, subs: m.submodels ?? {}, hierarchy: true}), ms = performance.now() - t0;
+  const registry = createFastSimRegistry({}), {state} = fromJSON(d.diagram, registry);
+  return {d, state, registry, ms};
+};
+const isWidgetType = (t) => /^(cmd_|display|gauge|bar|scope|led|xyscope)/.test(t);
+const realBox = (c) => { const s = getSpec(c.type, c.params), b = boxOf(c, {W: s.W, H: s.bodyH ?? s.H}); return {x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1}; };
+const signalPins = (registry, c) => componentPorts(registry, c).filter((q) => String(q.kind).startsWith('signal')).map((q) => ({id: q.id, ...transformPoint(q.offset, c.rotation ?? 0, !!c.mirror, c.position)}));
+
+test('hierarchy widgets, crowded panel (8 commands of several sizes, one of them connected to the XY, 10 results with long names and a two-input XY): columns, rows by pin, upright, below the bodies of the control band, commands left of results, no body on another', () => {
+  const {d, state, registry} = widgetState(widgetPanel(6, 4));
+  assert.equal(d.stats.hierarchyTrial.selected, true, JSON.stringify(d.stats.hierarchyTrial.rejected));
+  const ws = state.components.filter((c) => isWidgetType(c.type)), cmds = ws.filter((c) => c.type.startsWith('cmd_')), res = ws.filter((c) => !c.type.startsWith('cmd_'));
+  assert.equal(cmds.length, 8); assert.equal(res.length, 10); assert.ok(res.some((c) => c.type === 'xyscope'), 'a two-input XY is in the panel');
+  for (const c of ws) { assert.equal(c.rotation ?? 0, 0, c.id); assert.equal(!!c.mirror, false, c.id); }
+  // the real bodies (boxOf with the real size): nothing above the bottom of the control band, no body on another
+  const others = state.components.filter((c) => !isWidgetType(c.type) && !/label|ground/.test(c.type) && ['PW1', 'P1', 'P2'].includes(c.id));
+  const bottom = Math.max(...others.map((c) => realBox(c).y1));
+  for (const c of ws) assert.ok(realBox(c).y0 >= bottom, `${c.id} is below the control band`);
+  const boxes = ws.map((c) => [c.id, realBox(c)]);
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const [ia, a] = boxes[i], [ib, b] = boxes[j];
+    assert.ok(!(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1), `${ia} / ${ib} overlap`);
+  }
+  // commands to the left of the results (bodies), at most two columns of command pins, results in tidy rows by pin
+  assert.ok(Math.max(...cmds.map((c) => realBox(c).x1)) <= Math.min(...res.map((c) => realBox(c).x0)) + 1e-9, 'commands are left of the results');
+  const firstPin = (c) => signalPins(registry, c)[0];
+  assert.ok(new Set(cmds.map((c) => firstPin(c).x)).size <= 2, 'two columns of commands at most');
+  const rows = new Map(); for (const c of res) { const y = componentSignalAnchorY(registry, c, state); rows.set(y, (rows.get(y) ?? 0) + 1); }
+  assert.ok(rows.size <= 4 && [...rows.values()].some((n) => n >= 2), 'results share rows by their anchor pins: ' + JSON.stringify([...rows]));
+});
+/** The y of the pin that a widget is lined up by: its first signal port whose net has another pin. */
+function componentSignalAnchorY(registry, c, state) {
+  const nets = computeNets(state, registry), pins = signalPins(registry, c);
+  const connected = pins.find((p) => nets.some((n) => n.ports.some((q) => q.componentId === c.id && q.portId === p.id) && n.ports.length > 1));
+  return (connected ?? pins[0]).y;
+}
+
+test('hierarchy widgets, several inputs: the anchor is the first CONNECTED port, not the first port', () => {
+  const {state, registry} = widgetState(widgetPanel(6, 4));
+  const xy = state.components.find((c) => c.type === 'xyscope'), pins = signalPins(registry, xy);
+  assert.equal(pins.length, 2);
+  const px = pins.find((p) => p.id === 'x'), py = pins.find((p) => p.id === 'y');
+  const mates = state.components.filter((c) => c.id !== xy.id && !c.type.startsWith('cmd_') && isWidgetType(c.type));
+  const mateYs = new Set(mates.map((c) => componentSignalAnchorY(registry, c, state)));
+  assert.ok(mateYs.has(py.y), 'the connected port (y) lines up with its row');
+});
+
+test('hierarchy widgets: deterministic; the conventional drawing does not depend on the widgets code path', () => {
+  // (the whole layout follows the order of the netlist, the conventional profile included, so the order of the input is not a property to assert)
+  const a = widgetState(widgetPanel(4, 3)), b = widgetState(widgetPanel(4, 3));
+  const pos = (s) => JSON.stringify(s.state.components.map((x) => [x.id, x.position, x.rotation ?? 0, !!x.mirror]).sort());
+  assert.equal(pos(a), pos(b));
+  const m = widgetPanel(4, 3);
+  assert.deepEqual(buildDiagram({model: m, subs: {}}).diagram, buildDiagram({model: m, subs: {}, hierarchy: false}).diagram);
+});
+
+test('hierarchy widgets: time stays bounded as the panel grows (linear arrangement; a coarse bound, the per-phase benchmark is in the PR)', () => {
+  const small = widgetState(widgetPanel(2, 2)), big = widgetState(widgetPanel(6, 4));
+  assert.ok(big.ms < 15000, `crowded panel in ${Math.round(big.ms)} ms (small: ${Math.round(small.ms)} ms)`);
+});
+
+test('hierarchy widgets, long NET names: the label texts of the XY input net are clear of every widget body, of each other and of the text of the other components', () => {
+  const {d, state, registry} = widgetState(widgetPanel(6, 4));
+  assert.equal(d.stats.hierarchyTrial.selected, true, JSON.stringify(d.stats.hierarchyTrial.rejected));
+  const nets = computeNets(state, registry), xy = state.components.find((c) => c.type === 'xyscope');
+  const netOf = (port) => nets.find((n) => n.ports.some((p) => p.componentId === xy.id && p.portId === port));
+  const labelsOn = (net) => (net ? state.components.filter((c) => c.type === 'label' && net.ports.some((p) => p.componentId === c.id)) : []);
+  // the XY's y input reads the first extra command: its net is named, and EVERY label of it carries that exact name
+  const yLabels = labelsOn(netOf('y'));
+  assert.ok(netOf('y').ports.some((p) => p.componentId.startsWith('XC0_')), 'the y input is on the net of the first extra command');
+  assert.ok(yLabels.length >= 1 && yLabels.every((l) => l.params?.name === 'command_network_with_a_long_name_0'), 'y labels: ' + yLabels.map((l) => l.params?.name));
+  // the x input is a net with ONE pin: it has no wire and nothing to name, so no label may carry its name (documented: it cannot be tested for text collision)
+  assert.ok(!labelsOn(netOf('x')).length && !state.components.some((c) => c.type === 'label' && /^a_rather_long_network_name/.test(c.params?.name ?? '')), 'the one-pin x net has no label');
+  // the flag of a net label writes its name INSIDE its body, cut to 9 characters (labelSymbol in fastsim-view.js), however long the net name is: its text is its body
+  const labels = state.components.filter((c) => c.type === 'label');
+  const textOf = (c) => realBox(c);
+  const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  const widgets = state.components.filter((c) => isWidgetType(c.type)), wboxes = widgets.map((c) => [c.id, realBox(c)]);
+  const bad = [];
+  for (const l of labels) for (const [id, wb] of wboxes) { if (hit(textOf(l), wb)) bad.push(`label ${l.id}>${id}`); }
+  for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) if (hit(textOf(labels[i]), textOf(labels[j]))) bad.push(`labels ${labels[i].id}/${labels[j].id}`);
+  // and the text zones of the other components (name; the value is not known here)
+  const zones = textZones(state, registry, {bodyOf: (c) => { const b = realBox(c); return {x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0}; }, textItems: (c) => (c.type === 'label' || isWidgetType(c.type) || /ground/.test(c.type) ? [] : [c.id])});
+  const asBox = (q) => ({x0: q.x, y0: q.y, x1: q.x + q.w, y1: q.y + q.h});
+  for (const l of labels) for (const z of zones) if (z.zones.some((q) => hit(textOf(l), asBox(q.box)))) bad.push(`text ${l.id} on the text of ${z.id}`);
+  assert.deepEqual(bad, [], 'estimated collisions');
+  // the check is able to fail: a label moved on top of a widget is reported by the same measure
+  const [id0, wb0] = wboxes[0], moved = {...yLabels[0], position: {x: (wb0.x0 + wb0.x1) / 2, y: (wb0.y0 + wb0.y1) / 2}};
+  assert.ok(hit(textOf(moved), wb0), `a label on ${id0} is detected`);
 });

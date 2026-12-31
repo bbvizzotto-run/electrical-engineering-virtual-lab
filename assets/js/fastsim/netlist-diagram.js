@@ -7,6 +7,7 @@ import { autoLayout, completeParams, isLayoutFailure, LayoutError, settleDrawing
 import { fastsimDomain, getSpec, LABEL_TYPES, canonicalMeterParams, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { createFastSimRegistry, getSubSpec } from './submodel.js';
 import { sizedSubSpec } from '../editor/domains/fastsim-display-areas.js?v=1.1.183';
+import { valueText } from '../editor/domains/fastsim-view.js?v=1.1.183';
 import { toNetlist } from './model.js';
 import { bundleNetlist, groupNetsOf, isVisualBlock, VISUAL_BLOCK_TYPES } from './visual-blocks.js?v=1.1.183';
 import { isFastSimWidget, isFastSimCommand } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
@@ -173,9 +174,11 @@ function layoutNetlist({ model, previous = null, router = 'grid', orient = true,
     const shared = new Set([...REFERENCE_NAMES, ...namedNets, ...comps.filter((c) => isGroundType(c.type)).flatMap((c) => Object.values(c.ports))]);
     comps = bundleNetlist(comps, fromWiring ?? previous, registry, { isShared: (n) => shared.has(n) }) ?? comps;
   }
+  // the text that the view writes beside a component (name and value), for the late placement of labels of the hierarchical profile
+  const textItems = (c) => (LABEL_TYPES.includes(c.type) || isGroundType(c.type) || isFastSimWidget(c.type) ? [] : [c.id, valueText(c)].filter(Boolean));
   const run = (kind) => autoLayout({
     registry, netlist: { components: comps }, previous: fromWiring ?? previous, positions: model.layout ?? {},
-    options: { sizeOf, groundTypes: GROUND_TYPES, referenceNames: REFERENCE_NAMES, seedPriority, orient, priority, router: kind, domain: 'fastsim', namedNets, branches,
+    options: { sizeOf, groundTypes: GROUND_TYPES, referenceNames: REFERENCE_NAMES, seedPriority, orient, priority, router: kind, domain: 'fastsim', namedNets, branches, textItems,
       hierarchy: hierarchy && !bundles && !model.wiring && !(model.drawings ?? []).some(c => c.type === 'sep_region'),
       widgetRole: c => isFastSimWidget(c.type) ? (isFastSimCommand(c.type) ? 'widget-control' : 'widget-result') : undefined },
   });

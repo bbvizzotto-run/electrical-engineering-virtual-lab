@@ -20,11 +20,14 @@ const componentPorts = (registry, c) => allPorts(registry, c).filter((p) => !p.m
 import {splitSharedRuns, branchReport} from './wire-junctions.js?v=1.1.183';
 import {routeOrthogonal} from './view/wire-route.js?v=1.1.183';
 import {ROUTING_RANK as CLASS_RANK, ROUTING_COST, crossingCost, labelCost, preferLabels, routingClass} from './routing-policy.js?v=1.1.183';
-import {findPowerBridges, findPassiveBranches, passiveBranchSlots} from './routing-topology.js?v=1.1.183';
+import {findPowerBridges, findPassiveBranches, passiveBranchSlots, findDcDcConverters} from './routing-topology.js?v=1.1.183';
+import {planConverterLadder, ladderWires, converterRelations, converterWireRelations} from './routing-converters.js?v=1.1.183';
+import {textZones, labelsOnText} from './late-labels.js?v=1.1.183';
 import {analyzeWires, hasUTurn, isLateRoutingSymbol} from './wire-quality.js?v=1.1.183';
 import {clearPinsFromWires, reorientRepair} from './wire-clearance.js?v=1.1.183';
 
 const G_DEFAULT = 10;
+const RETURN_MARGIN = 8; // grid steps that the return rail of a ladder may sit below its lowest pin before the extra drops stop counting as frame
 /**
  * Routing profiles of the bounded candidates (docs/VISUAL-EDITOR.md "Auto-layout"). All of them obey the domain policy (routing order, forbidden
  * crossings, straight shafts); they differ in how the soft costs are balanced:
@@ -603,6 +606,7 @@ export function clusterLabelPins(pins, positionOf, maxSpan) {
 
 const SMALL_NETLIST = 32;   // components: up to here every profile is tried; beyond, only the widest one (it is also the one that wins on the big examples)
 const GOOD_BENDS = 4;       // a drawing without defects, crossings, U-turns or lost names and with no more bends than this ends the search
+const TEXT_REPAIR_EVALS = 40; // candidates evaluated by the whole late-label pass of one call
 const ROUTING_BUDGET = 4e6; // cells expanded by one call (the examples need up to 1.2e6): beyond it each branch gets SHORT_SEARCH and no more profiles are tried
 const FULL_SEARCH = 20000, SHORT_SEARCH = 2000;
 const FINALISTS = {small: 8, big: 2};   // candidates that get the local repair
@@ -670,6 +674,7 @@ export function hierarchyStatChecks(base, found) {
   return checks;
 }
 // Mechanical spans the power/thermal rows, to their right and above control and widgets.
+const WIDGET_LABEL_ROOM = 160;   // room for a net label between two widgets or between the commands and the results
 const HIERARCHY_ROW = {power: 0, interface: 0, thermal: 1, control: 2, 'widget-control': 3, 'widget-result': 3};
 /** Count ordered pairs that do not follow the preferred bands. Mechanical spans
  * the power/thermal rows, so it is compared horizontally to both. */
@@ -689,6 +694,67 @@ export function hierarchyPenalty(components, groups, sizeOf) {
     if (a.g === 'mechanical' && (b.g === 'control' || b.g.startsWith('widget-')) && a.y >= b.y) violations++;
   }
   return violations;
+}
+/** The single DC-DC converter that the netlist holds, recognized by connectivity and function (never by names), or null. */
+function hierarchyConverter({registry, netlist, options = {}}) {
+  // only the ELECTRICAL reference: a mechanical or thermal ground is not the return of a converter
+  const electrical = options.groundTypes?.electrical, references = new Set(Array.from(options.referenceNames ?? [], String));
+  const other = new Set(Object.entries(options.groundTypes ?? {}).filter(([d]) => d !== 'electrical').map(([, t]) => t));
+  for (const c of netlist.components) if (electrical && c.type === electrical) for (const n of Object.values(c.ports ?? {})) references.add(String(n));
+  const found = findDcDcConverters(netlist.components.filter(c => c.type !== electrical && !other.has(c.type)), {references: [...references]});
+  void registry;
+  return found.length === 1 ? found[0] : null;
+}
+/** The wire of a drawing as a polyline of world points, or null. */
+function wirePolyline(state, registry, w) {
+  const a = endpointPosition(state, registry, w.from), b = endpointPosition(state, registry, w.to);
+  return a && b ? [a, ...(w.vertices ?? []), b] : null;
+}
+/**
+ * Relations of the conventions of the ladder that a finished drawing satisfies, measured on the real pins, bodies AND wires (routing-converters.js): the positions
+ * (eight relations) and what only the wires tell (a common return net with a continuous rail, one reference symbol, continuous trunks, no label on a power net).
+ * `frame` is what the power nets of the converter cost in this drawing (bends and length of their wires), measured, never assumed.
+ */
+export function converterScore(result, {registry, netlist, options = {}}, conv) {
+  const size = options.sizeOf ?? defaultSize(registry), state = fromJSON(result.document, registry).state, byId = new Map(state.components.map(c => [c.id, c]));
+  const pinAt = (id, port) => { const c = byId.get(id), p = componentPorts(registry, c).find(q => q.id === port); return transformPoint(p.offset, c.rotation ?? 0, !!c.mirror, c.position); };
+  const inLadder = new Set([...conv.chain.map(e => e.id), ...Object.values(conv.shunts).flat(2).map(p => p.id), ...conv.taps.map(t => t.id)]);
+  const real = new Set(netlist.components.map(c => c.id));
+  const others = state.components.filter(c => real.has(c.id) && !inLadder.has(c.id)).map(c => c.id);
+  const grounds = new Set(Object.values(options.groundTypes ?? {}));
+  try {
+    const pos = converterRelations(conv, pinAt, id => boxOf(byId.get(id), size(byId.get(id))), others);
+    const nets = computeNets(state, registry), wires = new Map(state.wires.map(w => [w.id, w]));
+    const wire = converterWireRelations(conv, {pinAt, nets, pathOf: id => wirePolyline(state, registry, wires.get(id)), isGround: id => grounds.has(byId.get(id)?.type), boxOf: id => boxOf(byId.get(id), size(byId.get(id)))});
+    // the controls and instruments are below the REAL return rail, not only below the pins
+    const belowRail = wire.railY !== null && others.every(id => boxOf(byId.get(id), size(byId.get(id))).y0 >= wire.railY - 1);
+    wire.results.push({name: 'control-below-return', ok: belowRail}); wire.total++; if (belowRail) wire.score++; else wire.failed.push('control-below-return');
+    // The frame that the conventions ask for, and nothing else: the wires of the RETURN net (the rail and the drops to it) are measured, and only as much as an ideal rail
+    // needs is discounted (two corners; the span of the bottoms plus the drops to the rail). A detour in the return, or any wire of another net, is never discounted.
+    const bottoms = Object.values(conv.shunts).flat().map(b => b.at(-1)).map(p => pinAt(p.id, p.bottomPort));
+    const refNet = nets.find(n => bottoms.length && n.ports.some(q => q.componentId === Object.values(conv.shunts).flat()[0].at(-1).id && q.portId === Object.values(conv.shunts).flat()[0].at(-1).bottomPort));
+    const measured = {bends: 0, length: 0};
+    for (const id of refNet?.wires ?? []) {
+      const pts = wirePolyline(state, registry, wires.get(id)) ?? [];
+      for (let i = 1; i < pts.length; i++) {
+        measured.length += Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y);
+        if (i > 1 && (pts[i].x - pts[i - 1].x === 0) !== (pts[i - 1].x - pts[i - 2].x === 0)) measured.bends++;
+      }
+    }
+    // the ideal rail is a DESIGN margin below the lowest ladder pin, not the height the candidate happened to choose: a return drawn farther away is not discounted for the extra drops
+    const lowest = Math.max(...bottoms.map(q => q.y)), gridStep = options.grid ?? G_DEFAULT;
+    const railLine = Math.min(wire.railY ?? lowest, lowest + RETURN_MARGIN * gridStep);
+    const ideal = {bends: 2, length: bottoms.length ? Math.max(...bottoms.map(q => q.x)) - Math.min(...bottoms.map(q => q.x)) + bottoms.reduce((n, q) => n + Math.max(0, railLine - q.y), 0) : 0};
+    const frame = {bends: Math.min(measured.bends, ideal.bends), length: Math.min(measured.length, ideal.length), measured, ideal};
+    // bends of the stubs of the net labels: measured, so that the labels the policy lets the ladder add are charged what their wires really cost
+    let labelBends = 0;
+    for (const w of state.wires) {
+      if (![w.from, w.to].some(e => { const t = byId.get(e.componentId)?.type; return t && registry.hasType(t) && registry.getType(t).netLabel; })) continue;
+      const pts = wirePolyline(state, registry, w) ?? [];
+      for (let i = 2; i < pts.length; i++) if ((pts[i].x - pts[i - 1].x === 0) !== (pts[i - 1].x - pts[i - 2].x === 0)) labelBends++;
+    }
+    return {labelBends, score: pos.score + wire.score, total: pos.total + wire.total, failed: [...pos.failed, ...wire.failed], results: [...pos.results, ...wire.results], frame};
+  } catch { return {labelBends: 0, score: 0, total: 15, failed: ['unreadable'], results: [], frame: {bends: 0, length: 0}}; }
 }
 function hierarchyGroups({registry, netlist, options = {}}) {
   const grounds = new Set(Object.values(options.groundTypes ?? {})), groups = new Map();
@@ -783,12 +849,117 @@ export function hierarchyNameChecks(base, found) {
     misplacedNames: [...found.misplacedNames].every(n => base.misplacedNames.has(n))};
 }
 
+/**
+ * The ways of moving a generated one-wire leaf (a label or a ground symbol): rotated and slid along the line of its anchor, with a straight or a one-bend stub,
+ * never onto another body. Yields complete candidate states; the caller decides which one to keep.
+ */
+function* stubVariants(st,registry,{w,helpers,bodyOf,grid,tick}) {
+  const end=[w.from,w.to].find(e=>helpers.has(e.componentId)), other=end===w.from?w.to:w.from;
+  if (!end || st.wires.filter(x=>[x.from,x.to].some(e=>e.componentId===end.componentId)).length!==1) return;
+  const c=st.components.find(x=>x.id===end.componentId), port=componentPorts(registry,c).find(p=>p.id===end.portId);
+  const anchor=endpointPosition(st,registry,other), owner=st.components.find(x=>x.id===other.componentId);
+  if(!anchor||!port) return;
+  const anchorPort=owner&&componentPorts(registry,owner).find(p=>p.id===other.portId);
+  const rb=owner&&bodyOf(owner);
+  const direction=anchorPort&&rb?portExit(registry,owner,anchorPort,{x0:rb.x,y0:rb.y,x1:rb.x+rb.w,y1:rb.y+rb.h}).dir:null;
+  const dirs=direction?[direction]:DIRS;
+  for(const d of dirs) for(const rotation of [c.rotation,(c.rotation+90)%360,(c.rotation+180)%360,(c.rotation+270)%360]) {
+    const q={...c,rotation,position:{x:0,y:0}};
+    const b=bodyOf(q), ex=portExit(registry,q,port,{x0:b.x,y0:b.y,x1:b.x+b.w,y1:b.y+b.h});
+    const straight=ex.dir[0]===-d[0]&&ex.dir[1]===-d[1], perpendicular=ex.dir[0]*d[0]+ex.dir[1]*d[1]===0;
+    if(!straight&&!perpendicular)continue;
+    // A one-bend stub can move a crowded label sideways without moving the real component.
+    const offsets=straight?[[2,0],[3,0],[4,0],[6,0],[8,0],[10,0],[14,0],[18,0],[22,0]]:[[1,2],[2,2],[3,2],[4,2],[6,2],[2,3],[4,3]];
+    for(const [n,m] of offsets) {
+      if(tick&&!tick()) return;   // a proposal is counted BEFORE it is built and validated
+      const elbow={x:anchor.x+d[0]*n*grid,y:anchor.y+d[1]*n*grid};
+      const at={x:elbow.x-ex.dir[0]*m*grid,y:elbow.y-ex.dir[1]*m*grid};
+      q.position={x:at.x-ex.pos.x,y:at.y-ex.pos.y};
+      if(![q.position.x,q.position.y].every(Number.isSafeInteger))continue;
+      const box=bodyOf(q);
+      if(st.components.some(k=>{if(k.id===c.id)return false;const z=bodyOf(k);return box.x<z.x+z.w+3&&z.x<box.x+box.w+3&&box.y<z.y+z.h+3&&z.y<box.y+box.h+3;}))continue;
+      const cand=clone(st), cc=cand.components.find(k=>k.id===c.id), cw=cand.wires.find(k=>k.id===w.id);
+      Object.assign(cc,{rotation,position:{...q.position}});cw.vertices=m?[elbow]:[];
+      yield cand;
+    }
+  }
+}
+
 /** Repair labels/grounds which are newly generated one-wire leaves. Sliding a helper can
  * remove a detour that is impossible to repair with both wire endpoints held fixed. */
+/**
+ * Every defect of a drawing as a MULTISET of identities: kind + the ids of the wires, pins and components it involves. A defect that does not involve the wire being
+ * repaired (`free`) also carries its place (the point of a crossing, the length of an overlap), so it cannot be exchanged for another one of the same pair; one that involves
+ * `free` may slide with it, but not multiply. Returns Map(identity -> times).
+ */
+export function defectIds(s,registry,bodyOf,{free=null}={}) {
+  const r=analyzeWires(s,registry,{bodyOf}),b=branchReport(s,registry), ids=new Map();
+  const place=rec=>JSON.stringify(Object.keys(rec).sort().filter(k=>typeof rec[k]==='number'||(rec[k]&&typeof rec[k]==='object'&&!Array.isArray(rec[k]))).map(k=>[k,rec[k]]));
+  const strip=rec=>JSON.stringify(Object.keys(rec).sort().filter(k=>typeof rec[k]==='string'||(Array.isArray(rec[k])&&rec[k].every(x=>typeof x==='string'))).map(k=>[k,rec[k]]));
+  const involves=rec=>free!==null&&(rec.wire===free||(rec.wires??[]).includes(free)||rec.on===free);
+  for(const [kind,list] of [...Object.entries({pinsOnWire:r.pinsOnWire,bodyOverlaps:r.bodyOverlaps,throughBody:r.throughBody,overlaps:r.overlaps,crossingsNearPin:r.crossingsNearPin,crossings:r.crossings,uTurns:r.uTurns}),...Object.entries({touches:b.touches,bOverlaps:b.overlaps,strayDots:b.strayDots})])
+    for(const rec of list){ const k=kind+strip(rec)+(involves(rec)?'':place(rec)); ids.set(k,(ids.get(k)??0)+1); }
+  return ids;
+}
+export const defectsWithin=(cand,base)=>{ for(const [k,n] of cand) if(n>(base.get(k)??0)) return false; return true; };
+function stubReport(s,registry,bodyOf) {
+  const r=analyzeWires(s,registry,{bodyOf}),b=branchReport(s,registry);
+  return {r,b,key:[r.pinsOnWire.length,r.bodyOverlaps.length,r.throughBody.length,r.overlaps.length,b.touches.length,b.overlaps.length,b.strayDots.length,r.crossingsNearPin.length,r.crossings.length,r.uTurns.length,r.bends,r.length]};
+}
+/**
+ * The generated one-wire labels that sit on the text of ANOTHER component are moved or turned (docs/VISUAL-EDITOR.md, "Colocação tardia de rótulos").
+ * - ONE budget of proposals for the whole call of the layout (`budget.left`, shared by every candidate: ladder, generic, aligned), counted BEFORE a proposal is built and
+ *   validated; at most two rounds, 16 targets and 12 proposals per target (the limits of the plan).
+ * - ONE immutable baseline (the drawing that entered the pass): bends +2 and length +8 grid in total, never per target.
+ * - Pairs {label, text} AND every defect are compared by identity (ids of wires, pins, components): a step is accepted only if its pairs and its defects are a strict subset /
+ *   a subset of what was there, so a defect cannot be swapped for another one with the same count.
+ * @returns {{state, before:number, after:number, moved:number, tried:number, refused:number, exhausted:boolean}}
+ */
+export function repairLabelsOnText(state0,registry,{helpers,bodyOf,textItems,grid,valid=()=>true,partition,budget=TEXT_REPAIR_EVALS}) {
+  const shared=typeof budget==='number'?{left:budget}:budget;
+  const why={fewer:0,counts:0,defects:0,invalid:0,partition:0,overlap:0};   // refusals by kind; `overlap` = proposals dropped by the generator before they were built
+  if(shared.left<=0) return {state:state0,before:null,after:null,moved:0,tried:0,refused:0,why,exhausted:true,skipped:true};   // no budget: no sweep, no analysis
+  const pairsOf=s=>new Set(labelsOnText(s,textZones(s,registry,{bodyOf,textItems,grid}),helpers,bodyOf).map(h=>h.label+'>'+h.text));
+  const original=partition(state0), baseKey=stubReport(state0,registry,bodyOf).key;
+  let st=state0, pairs=pairsOf(st); const start=pairs.size;
+  let moved=0, tried=0, refused=0, exhausted=false;
+  const tick=()=>{ if(shared.left<=0){exhausted=true;return false;} shared.left--; tried++; if(shared.tried!==undefined) shared.tried++; return true; };
+  const refuse=k=>{refused++;why[k]++;};
+  for(let round=0;round<2&&pairs.size>0&&!exhausted;round++){
+    const targets=[...new Set([...pairs].map(p=>p.split('>')[0]))].slice(0,16);
+    let progressed=false;
+    for(const id of targets){
+      const w=st.wires.find(x=>[x.from,x.to].some(e=>e.componentId===id)); if(!w) continue;
+      const baseDefects=defectIds(st,registry,bodyOf,{free:w.id});
+      let best=null, local=0, proposed=0, yielded=0;
+      const own=()=>{ if(local>=12||!tick()) return false; local++; proposed++; return true; };   // a proposal is counted only once the budget has accepted it
+      for(const cand of stubVariants(st,registry,{w,helpers,bodyOf,grid,tick:own})){
+        yielded++;
+        const cp=pairsOf(cand);
+        if(cp.size>=pairs.size||![...cp].every(p=>pairs.has(p))) {refuse('fewer');continue;}   // strictly fewer, and none that was not there
+        const k=stubReport(cand,registry,bodyOf).key;
+        // the counts of every defect never grow (against the drawing that entered the pass), AND no defect is new by identity
+        if(k.slice(0,10).some((v,j)=>v>baseKey[j])) {refuse('counts');continue;}
+        if(k[10]>baseKey[10]+2||k[11]>baseKey[11]+8*grid) {refuse('counts');continue;}
+        if(!defectsWithin(defectIds(cand,registry,bodyOf,{free:w.id}),baseDefects)) {refuse('defects');continue;}
+        if(best&&(cp.size>best.n||(cp.size===best.n&&(k[10]*1000+k[11])>=best.cost))) continue;
+        if(!valid(cand)) {refuse('invalid');continue;}
+        if(partition(cand)!==original) {refuse('partition');continue;}
+        best={cand,n:cp.size,cost:k[10]*1000+k[11],pairs:cp};
+      }
+      // proposals the generator dropped before building them (overlap with another body): counted, not silent
+      if(proposed>yielded){ refused+=proposed-yielded; why.overlap+=proposed-yielded; }
+      if(best){st=best.cand;pairs=best.pairs;moved++;progressed=true;}
+      if(exhausted) break;
+    }
+    if(!progressed) break;
+  }
+  if(shared.refused!==undefined) shared.refused+=refused;
+  return {state:st,before:start,after:pairs.size,moved,tried,refused,why,exhausted};
+}
 function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid,maxLeaves=16}) {
   let st=state,moved=0;
-  const report=s=>{const r=analyzeWires(s,registry,{bodyOf}),b=branchReport(s,registry);
-    return {r,b,key:[r.pinsOnWire.length,r.bodyOverlaps.length,r.throughBody.length,r.overlaps.length,b.touches.length,b.overlaps.length,b.strayDots.length,r.crossingsNearPin.length,r.crossings.length,r.uTurns.length,r.bends,r.length]};};
+  const report=s=>stubReport(s,registry,bodyOf);
   const partition=s=>computeNets(s,registry).map(n=>n.ports.map(p=>p.componentId+'.'+p.portId).sort().join('|')).sort().join(';');
   const original=partition(st);
   const before=report(st);
@@ -800,37 +971,12 @@ function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid,max
     .sort((a,b)=>Number([b.from,b.to].some(e=>implicated.has(e.componentId)))-Number([a.from,a.to].some(e=>implicated.has(e.componentId)))||Number(bad.has(b.id))-Number(bad.has(a.id))||b.vertices.length-a.vertices.length).slice(0,maxLeaves);
   for(const leaf of leaves) {
     const w=st.wires.find(x=>x.id===leaf.id);
-    const end=[w.from,w.to].find(e=>helpers.has(e.componentId)), other=end===w.from?w.to:w.from;
-    if (!end || st.wires.filter(x=>[x.from,x.to].some(e=>e.componentId===end.componentId)).length!==1) continue;
-    const c=st.components.find(x=>x.id===end.componentId), port=componentPorts(registry,c).find(p=>p.id===end.portId);
-    const anchor=endpointPosition(st,registry,other), owner=st.components.find(x=>x.id===other.componentId);
-    if(!anchor||!port) continue;
-    const anchorPort=owner&&componentPorts(registry,owner).find(p=>p.id===other.portId);
-    const rb=owner&&bodyOf(owner);
-    const direction=anchorPort&&rb?portExit(registry,owner,anchorPort,{x0:rb.x,y0:rb.y,x1:rb.x+rb.w,y1:rb.y+rb.h}).dir:null;
-    const dirs=direction?[direction]:DIRS;
     let best=st, key=report(st).key;
-    for(const d of dirs) for(const rotation of [c.rotation,(c.rotation+90)%360,(c.rotation+180)%360,(c.rotation+270)%360]) {
-      const q={...c,rotation,position:{x:0,y:0}};
-      const b=bodyOf(q), ex=portExit(registry,q,port,{x0:b.x,y0:b.y,x1:b.x+b.w,y1:b.y+b.h});
-      const straight=ex.dir[0]===-d[0]&&ex.dir[1]===-d[1], perpendicular=ex.dir[0]*d[0]+ex.dir[1]*d[1]===0;
-      if(!straight&&!perpendicular)continue;
-      // A one-bend stub can move a crowded label sideways without moving the real component.
-      const offsets=straight?[[2,0],[3,0],[4,0],[6,0],[8,0],[10,0],[14,0],[18,0],[22,0]]:[[1,2],[2,2],[3,2],[4,2],[6,2],[2,3],[4,3]];
-      for(const [n,m] of offsets) {
-        const elbow={x:anchor.x+d[0]*n*grid,y:anchor.y+d[1]*n*grid};
-        const at={x:elbow.x-ex.dir[0]*m*grid,y:elbow.y-ex.dir[1]*m*grid};
-        q.position={x:at.x-ex.pos.x,y:at.y-ex.pos.y};
-        if(![q.position.x,q.position.y].every(Number.isSafeInteger))continue;
-        const box=bodyOf(q);
-        if(st.components.some(k=>{if(k.id===c.id)return false;const z=bodyOf(k);return box.x<z.x+z.w+3&&z.x<box.x+box.w+3&&box.y<z.y+z.h+3&&z.y<box.y+box.h+3;}))continue;
-        const cand=clone(st), cc=cand.components.find(k=>k.id===c.id), cw=cand.wires.find(k=>k.id===w.id);
-        Object.assign(cc,{rotation,position:{...q.position}});cw.vertices=m?[elbow]:[];
-        const k=report(cand).key;
-        if(k.slice(0,10).some((v,j)=>v>key[j])||compareLayoutQuality(k,key)>=0)continue;
-        if(!valid(cand)||partition(cand)!==original)continue;
-        best=cand;key=k;
-      }
+    for(const cand of stubVariants(st,registry,{w,helpers,bodyOf,grid})) {
+      const k=report(cand).key;
+      if(k.slice(0,10).some((v,j)=>v>key[j])||compareLayoutQuality(k,key)>=0)continue;
+      if(!valid(cand)||partition(cand)!==original)continue;
+      best=cand;key=k;
     }
     if(best!==st){st=best;moved++;}
   }
@@ -875,7 +1021,7 @@ export function autoLayout(args) {
 }
 function searchLayout(args) {
   const legacy = args.options?.priority === false;
-  const work = {expansions: 0};   // of the whole call
+  const work = {expansions: 0, textProposals: TEXT_REPAIR_EVALS, textTried: 0, textRefused: 0};   // of the whole call: the budget of the late-label pass is one for every candidate (ladder, generic, aligned)
   const once = (orient, shaftSlack = 0, routingProfile = 'base', extra = {}) => autoLayoutOnce({...args, options: {...args.options, orient, shaftSlack, routingProfile, relaxed: false, bendShafts: false, ...extra, work}});
   const score = r => r.stats.routingCost * 10 + 1000 * r.warnings.length + 600 * (r.stats.pinsOnWire ?? 0) + 8000 * (r.stats.shaftsOpen ?? 0);
   // Orientation only concerns components that this call places.
@@ -972,10 +1118,14 @@ function searchLayout(args) {
     if (groups) {
       const size = args.options.sizeOf ?? defaultSize(args.registry);
       const penalty = r => hierarchyPenalty(r.document.components, groups, size);
+      // A DC-DC converter recognized by its connectivity (routing-topology.js) gets the ladder of the conventions of power electronics inside the power band.
+      const conv = hierarchyConverter(args);
+      const convScore = r => converterScore(r, args, conv);
       // Both sides go through the same final repairs (meters, labels) before they are compared,
       // because those repairs can change the metrics and the centres of the bodies.
       const base = lateRepair(winner), baselinePenalty = penalty(base);
-      if (baselinePenalty === 0) {
+      const baseScore = conv ? convScore(base) : null;
+      if (baselinePenalty === 0 && (!conv || baseScore.score === baseScore.total)) {
         // Nothing to gain: the comparison needs a strict reduction, so do not route the candidate at all.
         winner = base; finalized = true;
         winner.stats.hierarchyTrial = {selected: false, baselinePenalty, candidatePenalty: null, skipped: 'ordered'};
@@ -984,28 +1134,96 @@ function searchLayout(args) {
         const lost = r => new Set(r.diagnostics.filter(d => d.code === 'net-names-lost').flatMap(d => d.params.names.split(', ')));
         const oldLost = lost(base);
         // Neither the local repair nor the late one can give a name back or change the pin partition.
-        const sound = r => { const sg = hierarchySignature(r,args,groups);
-          return sg.partition === baseSignature.partition && Object.values(hierarchyNameChecks(baseSignature,sg)).every(Boolean) && [...lost(r)].every(n => oldLost.has(n)); };
-        const tryHierarchy = (alignInterfaces = false) => {
+        // A ladder draws the power nets with continuous wires, so a name that the baseline showed on a label may stay on the net without one: the identity of every
+        // name (logical, primary, never moved to another pin) and the partition are still compared as before; only the visible-label comparison is left out.
+        // The visible-label comparison is left out ONLY for the names of the power nets of the converter (which a continuous wire carries); every other name, the signals above all, must still be shown.
+        const powerNets = conv ? new Set([...conv.nets, ...conv.reference, ...Object.values(conv.shunts).flat(2).flatMap(p => [p.top, p.bottom]), ...conv.chain.flatMap(e => [e.from, e.to])].map(String)) : new Set();
+        const nameChecks = (sg, ladder) => {
+          const c = hierarchyNameChecks(baseSignature, sg);
+          // the entries are [pin, net name]: the ones of the power nets are not compared, every other one must be shown again
+          if (ladder) c.names = [...baseSignature.names].filter(n => { try { return !powerNets.has(String(JSON.parse(n)[1])); } catch { return true; } }).every(n => sg.names.has(n));
+          return c;
+        };
+        // Why a candidate is not sound, PER CANDIDATE (never in a variable shared between attempts): the partition, the name comparisons that failed, the names lost and the first
+        // visible names that were not shown again; `relievedNames` counts what the policy of the ladder legitimately does not require (power nets drawn on a continuous wire).
+        const soundDetail = (r, stage, given = null) => {
+          const sg = given ?? hierarchySignature(r,args,groups), ladder = !!r.stats.converterKind;
+          const partitionOk = sg.partition === baseSignature.partition, checks = nameChecks(sg, ladder), newlyLost = [...lost(r)].filter(n => !oldLost.has(n));
+          if (partitionOk && Object.values(checks).every(Boolean) && !newlyLost.length) return null;
+          const isPower = n => { try { return powerNets.has(String(JSON.parse(n)[1])); } catch { return false; } };
+          const missing = [...baseSignature.names].filter(n => !sg.names.has(n));
+          return {stage, ladder, partition: partitionOk, names: Object.keys(checks).filter(k => !checks[k]), lost: newlyLost.slice(0, 8), lostCount: newlyLost.length,
+            unshown: missing.filter(n => !(ladder && isPower(n))).slice(0, 6), relievedNames: ladder ? missing.filter(isPower).length : 0};
+        };
+        // ONE place decides the fallback: evaluateHierarchy evaluates a single candidate (the ladder or the generic bands, never both). If the ladder is not selected for any
+        // reason (not drawn, relations failed, soundness, metrics, guards) the generic hierarchical drawing competes ONCE on its own merits, only while the profile budget of the
+        // call has not been spent; the reason the ladder lost, the generic one's too and the number of attempts stay in the report.
+        const tryHierarchy = (alignInterfaces = false, withLadder = !!conv) => {
+          const first = evaluateHierarchy(alignInterfaces, withLadder);
+          first.report.attempts = 1;
+          if (!withLadder || !conv || first.report.selected) return first;
+          if (work.expansions > ROUTING_BUDGET) { first.report.genericSkipped = 'budget'; return first; }
+          const generic = evaluateHierarchy(alignInterfaces, false);
+          const why = {ladder: false, ladderRejected: first.report.rejected, ladderFailure: first.report.failure, ladderRefused: first.report.converter?.refused ?? null, ladderSoundnessDetail: first.report.soundnessDetail ?? null};
+          generic.report.attempts = 2;
+          if (generic.report.selected) { generic.report.converter = {...(generic.report.converter ?? {kind: conv.kind, synchronous: conv.synchronous}), ...why}; return generic; }
+          first.report.genericRejected = generic.report.rejected; first.report.genericFailure = generic.report.failure; first.report.genericSoundnessDetail = generic.report.soundnessDetail ?? null; first.report.attempts = 2;
+          return first;
+        };
+        const evaluateHierarchy = (alignInterfaces = false, withLadder = !!conv) => {
           const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
-          const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces});
-          const found = raw && sound(raw) ? lateRepair(refine(raw)) : null;
-          const signature = found && hierarchySignature(found,args,groups);
+          const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces, ...(withLadder ? {converter: conv} : {})});
+          const rawDetail = raw ? soundDetail(raw, 'raw') : null;
+          const found = raw && !rawDetail ? textRepair(lateRepair(refine(raw))) : null;
+          const signature = found && hierarchySignature(found,args,groups);   // computed ONCE for the drawing that would be selected, after the late repairs
+          const finalDetail = found ? soundDetail(found, 'final', signature) : null;
           const hopeless = !!raw && !found;
           const candidatePenalty = found ? penalty(found) : null;
           // Every measure is protected on its own: a new defect is never hidden in a sum of costs.
+          const candidateScore = found && conv && withLadder ? convScore(found) : null;
+          // The treatment of a ladder is only for a drawing that satisfies every relation, positions and wires: otherwise it is the generic hierarchical drawing, with no allowance
+          if (candidateScore && candidateScore.failed.length) {
+            return {found: null, report: {selected: false, baselinePenalty, candidatePenalty, droppedEarly: false, baselineLabels: base.stats.labelsAddedByClass ?? {}, candidateLabels: null,
+              candidateQuality: null, candidateCrossings: null, candidateBends: null, failure: null, rejected: ['ladder-relations'], ...(finalDetail ? {soundnessDetail: finalDetail} : {}),
+              converter: {kind: conv.kind, synchronous: conv.synchronous, ladder: false, refused: candidateScore.failed, total: baseScore.total, baseline: baseScore.score, baselineFailed: baseScore.failed, candidate: candidateScore.score, candidateFailed: candidateScore.failed}}};
+          }
+          const ladderBetter = !!candidateScore && candidateScore.score > baseScore.score && candidatePenalty <= baselinePenalty;
           const checks = found ? {
-            order: candidatePenalty < baselinePenalty,
+            order: candidatePenalty < baselinePenalty || ladderBetter,
+            ...(candidateScore ? {converter: candidateScore.score >= baseScore.score} : {}),
             partition: signature.partition === baseSignature.partition,
-            ...hierarchyNameChecks(baseSignature,signature),
+            ...nameChecks(signature, !!found.stats.converterKind),
             lostNames: [...lost(found)].every(n => oldLost.has(n)),
             ...hierarchyStatChecks(base.stats, found.stats),
           } : null;
+          // What the ladder costs by construction is accounted for, never forgiven: the labels that the band policy already allows (`labels:signal` and
+          // `labels:interface`, each bounded on its own) and the frame of the drawing, whose four corners and return rail the conventions ask for
+          // (`stats.converterFrame`). Both are taken out of the weighted sum and of the bends; every other term is compared as it is.
+          if (checks && ladderBetter) {
+            const G0 = args.options?.grid ?? G_DEFAULT, cf = candidateScore.frame, bf = baseScore.frame;
+            // a name left on a continuous wire is not a lost name: `namesLost` stays strict, `namesUnshown` (a visual measure) is not required of the ladder
+            // the frame is measured on both drawings, on the wires that the power nets really have there; what is not frame is compared as it is
+            // the labels that the band policy lets the ladder add (bounded on its own) are charged the bends their stubs REALLY have, at most one per added label
+            const addedLabels = Math.min(Math.max(0, candidateScore.labelBends - baseScore.labelBends), ['signal','interface'].reduce((n, k) => n + Math.max(0, (found.stats.labelsAddedByClass?.[k] ?? 0) - (base.stats.labelsAddedByClass?.[k] ?? 0)), 0));
+            checks.metrics = ['crossings','bends','uTurns','namesLost'].every(k => (found.stats[k] ?? 0) - (k === 'bends' ? cf.bends + addedLabels : 0) <= (base.stats[k] ?? 0) - (k === 'bends' ? bf.bends : 0));
+            if (!checks.quality) {
+              const grew = k => Math.max(0, (found.stats.labelsAddedByClass?.[k] ?? 0) - (base.stats.labelsAddedByClass?.[k] ?? 0)) * LEGIBILITY.label[k];
+              const frameCost = f => LEGIBILITY.bend * f.bends + LEGIBILITY.length * f.length / G0;
+              const adjusted = [...found.stats.quality], baseAdjusted = [...base.stats.quality];
+              adjusted[adjusted.length - 1] -= grew('signal') + grew('interface') + frameCost(cf) + LEGIBILITY.bend * addedLabels;
+              baseAdjusted[baseAdjusted.length - 1] -= frameCost(bf);
+              checks.quality = compareLayoutQuality(adjusted, baseAdjusted) <= 0;
+            }
+          }
           const chosen = !!checks && Object.values(checks).every(Boolean);
           return {found, report: {selected: chosen, baselinePenalty, candidatePenalty, droppedEarly: hopeless,
             baselineLabels: base.stats.labelsAddedByClass ?? {}, candidateLabels: found?.stats.labelsAddedByClass ?? null,
             candidateQuality: found?.stats.quality ?? null, candidateCrossings: found?.stats.crossings ?? null,
-            candidateBends: found?.stats.bends ?? null, failure: raw ? null : (error !== errorBefore ? error?.code : null) ?? 'layout',
+            candidateBends: found?.stats.bends ?? null, lateText: found?.stats.lateText ?? null,
+            ...(conv ? {converter: {kind: conv.kind, synchronous: conv.synchronous, ladder: withLadder && !!found?.stats.converterKind, total: baseScore.total, baseline: baseScore.score, baselineFailed: baseScore.failed,
+              candidate: candidateScore?.score ?? null, candidateFailed: candidateScore?.failed ?? null,
+                ...(candidateScore ? {frame: {candidate: candidateScore.frame, baseline: baseScore.frame}} : {})}} : {}), failure: raw ? null : (error !== errorBefore ? error?.code : null) ?? 'layout',
+            ...((rawDetail ?? finalDetail) ? {soundnessDetail: rawDetail ?? finalDetail} : {}),
             rejected: checks ? Object.keys(checks).filter(k => !checks[k]) : hopeless ? ['soundness'] : null}};
         };
         let {found, report} = tryHierarchy();
@@ -1058,6 +1276,27 @@ function searchLayout(args) {
     }
   }
   return winner;
+  }
+  // Late placement of labels: with the circuit drawn, the text of each component is placed as the view does, and a generated label that sits on it is moved or turned.
+  // Only new drawings, only the labels this call generated, never a worse drawing: every defect count stays, and bends and length may grow by a small bounded amount.
+  function textRepair(winner) {
+    const {registry,options={}}=args, textItems=options.textItems;
+    if(!textItems||args.previous||Object.keys(args.positions??{}).length||!winner.document.components.length) return winner;
+    const G=options.grid??G_DEFAULT, sizeOf=options.sizeOf??defaultSize(registry);
+    const bodyOf=c=>{const b=boxOf(c,sizeOf(c));return {x:b.x0,y:b.y0,w:b.x1-b.x0,h:b.y1-b.y0};};
+    const existing=new Set([...args.netlist.components.map(c=>c.id),...Object.keys(args.positions??{})]);
+    const helpers=new Set(winner.document.components.filter(c=>!existing.has(c.id)&&registry.getType(c.type).netLabel).map(c=>c.id));
+    if(!helpers.size) return winner;
+    const only=new Set(winner.document.wires.map(w=>w.id));
+    const valid=candidate=>{try{assertDomainGeometry(candidate,registry,only);return true;}catch{return false;}};
+    const partition=s=>computeNets(s,registry).map(n=>n.ports.map(p=>p.componentId+'.'+p.portId).sort().join('|')).sort().join(';');
+    const budget={get left(){return work.textProposals;},set left(v){work.textProposals=v;},get tried(){return work.textTried;},set tried(v){work.textTried=v;},get refused(){return work.textRefused;},set refused(v){work.textRefused=v;}};
+    const repaired=repairLabelsOnText(winner.document,registry,{helpers,bodyOf,textItems,grid:G,valid,partition,budget});
+    const {state:st,before:start,after:now,moved}=repaired;
+    if(!moved) { winner.stats.lateText={before:start,after:start,moved:0,tried:repaired.tried,refused:repaired.refused,why:repaired.why,exhausted:repaired.exhausted,budgetLeft:work.textProposals,totalTried:work.textTried,totalRefused:work.textRefused}; return winner; }
+    const stats={...winner.stats,lateText:{before:start,after:now,moved,tried:repaired.tried,refused:repaired.refused,why:repaired.why,exhausted:repaired.exhausted,budgetLeft:work.textProposals,totalTried:work.textTried,totalRefused:work.textRefused}};
+    measureLayout(fromJSON(st,registry).state,registry,bodyOf,G,stats,winner.warnings,stats.shaftsOpen,true);
+    return {...winner,document:st,stats};
   }
   // Meters reserve their place in the physical graph; their final orientation and labels'
   // orientation/offset are decided against the completed route, never the user's drawing.
@@ -1204,6 +1443,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const todo = [...comps.values()].filter((c) => !placement.has(c.id));
   let bridgeGroups=0, branchParts=0;
   const topologyLocked=new Set(), topologyWires=new Map();   // net name -> polylines that the bridge template draws
+  let converterPlan = null;                    // the DC-DC ladder that the hierarchical placement made ({conv, returnY}); its wires come from the final positions
   if (todo.length) {
     if (!placement.size) {
       if(profile.topology)bridgeGroups=placePowerTopology(todo,topologyLocked,topologyWires);
@@ -1269,7 +1509,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   };
   let wireSeq = 0, tagSeq = 0;
   const newWires = [], stubWires = [];
-  const stats = {bridgeGroups, branchParts, components: comps.size, placed: todo.length, kept: keptReal.size, nets: 0, netsKept: keptNets.length, netsRouted: 0, labelsAdded: 0, wiresKept: outWires.length};
+  const stats = {bridgeGroups, branchParts, ...(converterPlan ? {converterKind: converterPlan.conv.kind, ...(converterPlan.frame ? {converterFrame: converterPlan.frame} : {})} : {}), components: comps.size, placed: todo.length, kept: keptReal.size, nets: 0, netsKept: keptNets.length, netsRouted: 0, labelsAdded: 0, wiresKept: outWires.length};
 
   const addHelper = (type, name, preferredId) => {
     const d = d_of(type), params = Object.fromEntries(Object.entries(d.params ?? {}).map(([k, s]) => [k, s.default]));
@@ -1424,11 +1664,48 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     }
   }
 
+  // The ladder of a DC-DC converter: trunks of the chain nets and the return rail with one ground symbol, from the pins where the parts ended up
+  if (converterPlan) {
+    const pinAtFinal = (id, port) => { const p = placement.get(id), c = comps.get(id); return transformPoint(portList(c).find(q => q.id === port).offset, p.rotation, p.mirror, {x: p.x, y: p.y}); };
+    const lw = ladderWires(converterPlan.conv, pinAtFinal);
+    if (lw) {
+      for (const [name, lines] of lw.nets) topologyWires.set(name, lines);
+      converterPlan.wires = lw;
+      const rail = lw.ret.lines[0];
+      converterPlan.frame = {bends: 4, railLength: Math.abs(rail[rail.length - 1].x - rail[0].x)};
+      stats.converterFrame = converterPlan.frame;
+    }
+  }
   // The wires of a bridge drawing are part of its template (phase lanes, rails); a net whose template is not free is routed as any other.
   for (const [name, seed] of topologyWires) {
     const n = nets.get(name);
     if (!n || n.reference || keptNetNames.has(name) || namedNets.has(name)) continue;
     if (router.routeNet(++tagSeq, n.pins.map((p) => p.ref), classWeights('power'), seed).ok) { routedFirst.add(name); stats.netsRouted++; }
+  }
+  // The return rail of a DC-DC ladder: its branches joined by one rail with a single ground symbol, as a power electronics drawing has it.
+  // The ladder is a template, not a guess: if the rail cannot be drawn, the candidate fails and the others compete.
+  if (converterPlan?.wires?.ret) {
+    const ret = converterPlan.wires.ret, refs = ret.pins.map(p => refOf(p.id, p.port)), net = pinInfo.get(refs[0]);
+    if (!net?.reference || !refs.every(r => pinInfo.get(r) === net)) throw new LayoutError('placement', 'retorno do conversor não é uma referência única');
+    const pin = net.pins.find(p => p.ref === refs[0]), type = groundTypes[domainOf(pin)];
+    if (!type) throw new LayoutError('placement', 'sem símbolo de terra para o retorno do conversor');
+    const h = addHelper(type, '', net.grounds.find(g => g.type === type && !usedIds.has(g.id))?.id), hp = d_of(type).ports[0], size = sizeOf(h);
+    let fit = null;
+    for (const rotation of [0, 90, 180, 270]) {
+      const probe = {...h, position: {x: 0, y: 0}, rotation, mirror: false}, q = portExit(registry, probe, hp, boxOf(probe, size));
+      if (q.dir[0] !== 0 || q.dir[1] !== -1) continue;
+      const off = transformPoint(hp.offset, rotation, false, {x: 0, y: 0});
+      fit = {rotation, position: {x: ret.ground.x - off.x, y: ret.ground.y - off.y}};
+      break;
+    }
+    if (!fit) throw new LayoutError('placement', 'símbolo de terra sem posição para o retorno do conversor');
+    Object.assign(h, fit);
+    if (collides(boxOf(h, size), 10)) throw new LayoutError('placement', 'sem espaço para o símbolo de terra do retorno');
+    registerHelper(h);
+    const lines = [...ret.lines, [{x: ret.ground.x, y: ret.railY}, {x: ret.ground.x, y: ret.ground.y}]];
+    if (!router.routeNet(++tagSeq, [...refs, pinRefOfHelper(h)], classWeights('power'), lines).ok) throw new LayoutError('routing', 'retorno do conversor sem traçado');
+    for (const r of refs) keptRefs.add(r);
+    stats.netsRouted++;
   }
   for (const n of refNets) {
     let touched = false;
@@ -2066,6 +2343,52 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   /** Place independent groups with the existing layered placer, then pack their
    * bounding boxes into compact bands. Shafts, orientation and fine routing still
    * use the ordinary passes below; the profile may lose the competition. */
+  /**
+   * Places the power section of a recognized DC-DC converter (routing-topology.js, findDcDcConverters) as a ladder (routing-converters.js): the series chain on one
+   * horizontal line, shunt branches hanging from it and a return rail below. Only when every member of the band is in the ladder; no partial placement.
+   * The wires of the template are made later, from the final positions of the pins (`converterWires`).
+   */
+  function placeConverterLadder(members) {
+    const conv = options.converter, ids = new Set([...conv.chain.map(e => e.id), ...Object.values(conv.shunts).flat(2).map(p => p.id), ...conv.taps.map(t => t.id)]);
+    if (members.length !== ids.size || members.some(c => !ids.has(c.id))) return null;
+    const ports = (id) => portList(comps.get(id));
+    const boxAt = (c, rotation, mirror) => { const b = boxOf({...c, position: {x: 0, y: 0}, rotation, mirror}, sizeOf(c)); return {x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1}; };
+    const spots = [];
+    for (const mirror of [false, true]) for (const rotation of [0, 90, 180, 270]) spots.push({rotation, mirror});
+    const pick = (id, ends, ok, penalty) => {
+      const c = comps.get(id), by = new Map(ports(id).map(p => [p.id, p]));
+      if (ends.some(e => !by.has(e))) return null;
+      let best = null;
+      for (const {rotation, mirror} of spots) {
+        const at = ends.map(e => transformPoint(by.get(e).offset, rotation, mirror, {x: 0, y: 0}));
+        if (!ok(at, rotation, mirror)) continue;
+        const control = ports(id).filter(p => p.kind === 'signal-in').map(p => transformPoint(p.offset, rotation, mirror, {x: 0, y: 0}));
+        const k = Number(mirror) * 2 + penalty(at, control) + (rotation ? 0.5 : 0);
+        if (!best || k < best.k) best = {k, rotation, mirror, at, box: boxAt(c, rotation, mirror)};
+      }
+      return best;
+    };
+    const shapes = {
+      h: (id, l, r) => { const b = pick(id, [l, r], ([a, c]) => a.y === c.y && a.x < c.x, ([a], ctl) => ctl.reduce((n, p) => n + (p.y > a.y ? 0 : 4), 0)); return b && {rotation: b.rotation, mirror: b.mirror, left: b.at[0], right: b.at[1], box: b.box}; },
+      v: (id, t, u, outward = false) => { const b = pick(id, [t, u], ([a, c]) => a.x === c.x && a.y < c.y, ([a], ctl) => ctl.reduce((n, p) => n + ((outward ? p.x > a.x : p.x < a.x) ? 0 : 4), 0)); return b && {rotation: b.rotation, mirror: b.mirror, top: b.at[0], bottom: b.at[1], box: b.box}; },
+      tap: (id, p) => {
+        const c = comps.get(id), port = ports(id).find(q => q.id === p);
+        let best = null;
+        for (const {rotation, mirror} of spots) {
+          const probe = {...c, position: {x: 0, y: 0}, rotation, mirror}, box = boxOf(probe, sizeOf(c)), ex = portExit(registry, probe, port, box);
+          if (ex.dir[0] !== 0 || ex.dir[1] !== -1) continue;
+          const k = Number(mirror) * 2 + (rotation ? 0.5 : 0);
+          if (!best || k < best.k) best = {k, rotation, mirror, pin: ex.pos, box: {x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1}};
+        }
+        return best;
+      },
+    };
+    const plan = planConverterLadder(conv, shapes, {grid: G});
+    if (!plan) return null;
+    for (const [id, q] of plan.slots) { placement.set(id, q); topologyLocked.add(id); }
+    converterPlan = {conv, returnY: plan.returnY};
+    return {returnY: plan.returnY};
+  }
   function placeHierarchy(list) {
     const groups = options.hierarchyGroups, byGroup = new Map();
     for (const c of list) {
@@ -2075,34 +2398,64 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     }
     const bounds = new Map(), gap = snapTo(140,G);
     for (const [g, members] of byGroup) {
-      fullPlacement(members);
+      const ladder = g === 'power' && options.converter ? placeConverterLadder(members) : null;
+      if (!ladder) fullPlacement(members);
       const boxes = members.map(c => {const p=placement.get(c.id);return boxOf({...c,position:{x:p.x,y:p.y}},sizeOf(c));});
       bounds.set(g,{x0:Math.min(...boxes.map(b=>b.x0)),y0:Math.min(...boxes.map(b=>b.y0)),
-        x1:Math.max(...boxes.map(b=>b.x1)),y1:Math.max(...boxes.map(b=>b.y1))});
+        x1:Math.max(...boxes.map(b=>b.x1)),y1:Math.max(...boxes.map(b=>b.y1),...(ladder ? [ladder.returnY + 90] : []))});
     }
     const width = g => bounds.has(g) ? bounds.get(g).x1-bounds.get(g).x0 : 0;
     const height = g => bounds.has(g) ? bounds.get(g).y1-bounds.get(g).y0 : 0;
-    // The result instruments are distributed in a balanced grid instead of one tall column: the drawing keeps
-    // the proportions of a landscape screen. Members keep their reading order (top to bottom, then left to right).
-    if (bounds.has('widget-result')) {
-      const members = [...byGroup.get('widget-result')].sort((m,n) => placement.get(m.id).y-placement.get(n.id).y || placement.get(m.id).x-placement.get(n.id).x);
-      const cols = Math.ceil(Math.sqrt(members.length)), colGap = snapTo(100,G), rowGap = snapTo(100,G);   // a near-square grid: ceil(sqrt(n)) columns (2 for 2 to 4 instruments, 3 for 5 to 9)
-      const boxes = members.map(c => {const q=placement.get(c.id);return boxOf({...c,position:{x:q.x,y:q.y}},sizeOf(c));});
-      const colW = Array.from({length: cols}, (_,k) => Math.max(...boxes.filter((_,i) => i%cols===k).map(b => b.x1-b.x0)));
-      const b0 = bounds.get('widget-result');
+    // Late placement of the widgets: the commands in a column on the left, the result instruments in a near-square grid on the right, both under the control band, never
+    // turned or mirrored. Each widget is lined up by its SIGNAL PIN (the pins of a row of results share a y, the pins of a column of commands share an x), so that the
+    // net labels of their signals sit in tidy rows/columns; the gaps are wide enough for a label between a widget and its neighbour. Members keep their reading order.
+    // Cost: one pass for the signal pin of each widget, one for the per-column widths and pin extremes, one for the rows: O(n log n) with the sort.
+    // The anchor of a widget is its first CONNECTED signal port (ports in declaration order); a widget with several inputs (XY, oscilloscope) is aligned by that one, the others
+    // keep their offsets from it, and the order of the members is reading order with the id as the tie-break (the whole layout follows the order of the netlist: no independence from the order of the input is claimed).
+    const connectedPorts = new Set();
+    for (const n of nets.values()) if (n.pins.length > 1 || n.reference) for (const p of n.pins) connectedPorts.add(p.comp.id+'.'+p.port.id);
+    const arrange = (g, cols, mode) => {
+      if (!bounds.has(g)) return;
+      const members = [...byGroup.get(g)].sort((m,n) => placement.get(m.id).y-placement.get(n.id).y || placement.get(m.id).x-placement.get(n.id).x || (m.id < n.id ? -1 : m.id > n.id ? 1 : 0));
+      const colGap = snapTo(WIDGET_LABEL_ROOM,G), rowGap = snapTo(100,G), n = members.length;
+      const boxes = new Array(n), pin = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const c = members[i], q = placement.get(c.id);
+        boxes[i] = boxOf({...c,position:{x:q.x,y:q.y}},sizeOf(c));
+        const ports = portList(c).filter(p => String(p.kind).startsWith('signal'));
+        const port = ports.find(p => connectedPorts.has(c.id+'.'+p.id)) ?? ports[0];
+        if (!port) { pin[i] = {x:0,y:0}; continue; }
+        const at = transformPoint(port.offset,q.rotation,q.mirror,{x:q.x,y:q.y});
+        pin[i] = {x:at.x-boxes[i].x0,y:at.y-boxes[i].y0};
+      }
+      const colW = new Array(cols).fill(0), pinMax = new Array(cols).fill(0), pinMin = new Array(cols).fill(Infinity);
+      for (let i = 0; i < n; i++) {
+        const k = i%cols;
+        colW[k] = Math.max(colW[k],boxes[i].x1-boxes[i].x0);
+        pinMax[k] = Math.max(pinMax[k],pin[i].x); pinMin[k] = Math.min(pinMin[k],pin[i].x);
+      }
+      const b0 = bounds.get(g);
       let y = b0.y0, x1 = b0.x0, y1 = b0.y0;
-      for (let r = 0; r*cols < members.length; r++) {
-        const row = members.slice(r*cols, r*cols+cols), rowH = Math.max(...row.map((_,k) => {const b=boxes[r*cols+k];return b.y1-b.y0;}));
+      for (let r0 = 0; r0 < n; r0 += cols) {
+        const end = Math.min(n,r0+cols);
+        let lineY = 0;
+        if (mode === 'row') for (let i = r0; i < end; i++) lineY = Math.max(lineY,pin[i].y);
+        let rowH = 0;
+        for (let i = r0; i < end; i++) rowH = Math.max(rowH,(mode==='row' ? lineY-pin[i].y : 0)+boxes[i].y1-boxes[i].y0);
         let x = b0.x0;
-        row.forEach((c,k) => {
-          const bx = boxes[r*cols+k], q = placement.get(c.id);
-          placement.set(c.id,{...q,x:q.x+snapTo(x-bx.x0,G),y:q.y+snapTo(y-bx.y0,G)});
-          x1 = Math.max(x1,x+bx.x1-bx.x0); y1 = Math.max(y1,y+bx.y1-bx.y0); x += colW[k]+colGap;
-        });
+        for (let i = r0; i < end; i++) {
+          const k = i-r0, c = members[i], bx = boxes[i], q = placement.get(c.id);
+          const px = x + (mode==='column' ? pinMax[k]-pin[i].x : 0), py = y + (mode==='row' ? lineY-pin[i].y : 0);
+          placement.set(c.id,{...q,x:q.x+snapTo(px-bx.x0,G),y:q.y+snapTo(py-bx.y0,G)});
+          x1 = Math.max(x1,px+bx.x1-bx.x0); y1 = Math.max(y1,py+bx.y1-bx.y0);
+          x += colW[k]+colGap+(mode==='column' ? pinMax[k]-pinMin[k] : 0);
+        }
         y += rowH+rowGap;
       }
-      bounds.set('widget-result',{x0:b0.x0,y0:b0.y0,x1,y1});
-    }
+      bounds.set(g,{x0:b0.x0,y0:b0.y0,x1,y1});
+    };
+    if (bounds.has('widget-result')) arrange('widget-result', Math.ceil(Math.sqrt(byGroup.get('widget-result').length)), 'row');   // a near-square grid: ceil(sqrt(n)) columns
+    if (bounds.has('widget-control')) arrange('widget-control', Math.ceil(byGroup.get('widget-control').length/6), 'column');   // one column, two from the seventh command on
     const put = (g,x,y) => {
       if (!bounds.has(g)) return;
       const b=bounds.get(g), dx=snapTo(x-b.x0,G), dy=snapTo(y-b.y0,G);
@@ -2154,7 +2507,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       align('control',['power','interface','thermal','mechanical'],'x',['signal']);
       const widgetY=bottom('power','interface','thermal','mechanical','control')+(present('power','interface','thermal','mechanical','control')?gap:0);
       move('widget-control',left,widgetY);
-      move('widget-result',right('widget-control')+(present('widget-control')?gap:0),widgetY);
+      move('widget-result',right('widget-control')+(present('widget-control')?gap+WIDGET_LABEL_ROOM/2:0),widgetY);
       return;
     }
     const left=40, top=60;
@@ -2172,7 +2525,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     put('mechanical',mechX,plantY);
     put('control',left,controlY);
     put('widget-control',left,widgetY);
-    put('widget-result',left+(bounds.has('widget-control')?width('widget-control')+gap:0),widgetY);
+    put('widget-result',left+(bounds.has('widget-control')?width('widget-control')+gap+WIDGET_LABEL_ROOM/2:0),widgetY);
   }
   function fullPlacement(list) {
     const idsList = list.map((c) => c.id), index = new Map(idsList.map((id, i) => [id, i]));

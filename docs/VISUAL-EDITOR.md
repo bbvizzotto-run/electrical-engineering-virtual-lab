@@ -789,6 +789,51 @@ Após a #1021, manter entregas separadas e revisáveis:
   e realimentação e o desempenho em diagramas grandes. Cada novo perfil deve
   concorrer com os anteriores sem regredir os critérios já estabelecidos.
 
+### Regeneração de desenvolvimento (implementada na PR de regeneração)
+
+`assets/js/editor/layout-regeneration.js` reúne as verificações compartilhadas (partição dos pinos, diferenças de conectividade e nomes, veredito do perfil efetivo) e
+`assets/js/fastsim/layout-regeneration.js` o adaptador do FastSim; o Spice pode reutilizar as primeiras com sua própria extração. O comportamento, as recusas e os limites
+estão em [docs/FAST-SIM-TEXT.md](FAST-SIM-TEXT.md) (“Regenerar layout / comparar perfis”). O planejamento das etapas seguintes está na PR #1035.
+
+### Escada de conversores CC-CC (perfil hierárquico experimental)
+
+`findDcDcConverters` (`assets/js/editor/routing-topology.js`) lê o circuito como uma **escada**: uma cadeia série da rede da fonte até a saída e ramos em derivação
+das redes da cadeia até a referência. O reconhecimento é pela conectividade e pela função (polaridade do diodo e da chave, posição do indutor), nunca por nomes, ids,
+ordem de declaração ou nome do exemplo:
+- **buck** (chave e depois indutor; diodo de roda livre ou chave síncrona em derivação no nó comutado), **boost** (indutor e depois diodo ou chave síncrona em série; a chave é a derivação),
+  **buck-boost inversor** (chave em série, indutor em derivação, diodo invertido para a saída). Filtros LC de entrada/saída, cargas adicionais (ramos de duas peças, como R + chave),
+  amperímetros em série (também dentro de um ramo) e voltímetros em derivação ficam na escada. Medidores em série não participam da classificação, mas mantêm seu lugar na cadeia.
+- Não reconhece (e a PR não declara suporte): conversores com transformador, dois estágios ambíguos, ramificações que não chegam à referência, fontes adicionais, peças desconhecidas nas
+  redes de potência, buck-boost não inversor de quatro chaves. Nesses casos nada muda.
+
+`planConverterLadder` e `ladderWires` (`assets/js/editor/routing-converters.js`) pedem a geometria aos símbolos por callbacks (compartilhável com o Spice): fonte à esquerda, cadeia
+horizontal em ordem de fluxo, derivações verticais (diodo com o catodo para cima, capacitor e cargas em colunas paralelas) e **um trilho de retorno** abaixo, com um único símbolo de terra.
+`converterRelations` mede, nos pinos e corpos do desenho pronto, oito relações (série horizontal, fluxo da esquerda para a direita, derivações verticais abaixo da linha, fonte à esquerda,
+saída à direita, retorno abaixo, nó comutado entre as peças do núcleo, controle e mostradores abaixo da potência) e `converterWireRelations` mede sete nos **fios** (uma só rede de
+retorno, trilho de retorno contínuo e não acima dos pinos da escada, um único símbolo de referência, troncos contínuos ao longo da cadeia, derivações ligadas aos troncos, nenhum rótulo em qualquer rede que toque um pino da escada ou uma derivação); o controle abaixo do retorno entra na pontuação: 15 relações no total. O retorno é a rede para onde
+volta a fonte; ramos que terminam em outra referência, sondas no retorno ou dentro de um ramo e referências de outro domínio não são reconhecidos.
+**Variante não inversora.** Um meio buck (chave, indutor, com roda livre no primeiro nó) e um meio boost (indutor, chave ou diodo, com chave ativa no segundo nó) que compartilham **o mesmo indutor em série** formam um conversor só, `buck-boost-noninverting` (`core.inductor` diz qual; `core.groups` traz as duas células: a de roda livre entre a chave de entrada e L e a ativa entre L e o elemento de saída). A relação `switched-node-between-core` exige, **para cada célula**, uma coluna de derivação entre as duas peças **dela**: uma célula não vale pela outra. Variantes testadas: três chaves e um diodo, quatro chaves, duas chaves e dois diodos; um diodo invertido ou dois estágios com indutores diferentes não são unidos. A escada pode ser recusada por solidez quando um nome de sinal (por exemplo o da porta de uma chave) ficaria sobre um fio direto sem rótulo; nesse caso o hierárquico genérico concorre e `converter.ladderRejected` registra o motivo. Conversores em submodelos e de várias células (entrelaçados) continuam sem reconhecimento.
+
+**Seleção.** Só no perfil hierárquico (`hierarchy: true`, `?devLayout`), dentro da banda de potência, e somente depois das guardas de conectividade, partição, identidade lógica dos nomes
+e domínio. O tratamento de escada só vale para um desenho que cumpre **todas** as 15 relações (posições e fios); se alguma falha, o candidato é o hierárquico genérico, sem franquia nenhuma
+(`converter.refused` diz quais). Uma única função decide o fallback: `evaluateHierarchy` avalia **um** candidato (escada ou genérico) e `tryHierarchy` chama o genérico **uma só vez** quando a escada não foi desenhada, falhou nas relações, na solidez, nas métricas ou nas guardas, e só se o orçamento de expansões da chamada (`ROUTING_BUDGET`) ainda não foi gasto (`genericSkipped: 'budget'` caso contrário). O motivo da escada fica em `converter.ladderRejected`/`ladderFailure`/`ladderRefused`, o do genérico em `genericRejected`, e `attempts` conta as tentativas (1 ou 2). O candidato é escolhido se melhora as relações da escada e cada medida continua protegida por si (defeitos, cruzamentos, retornos em U, nomes perdidos, rótulos por classe).
+O que a escada custa por construção é contabilizado, não perdoado: os rótulos de sinal e de interface que a política das bandas já permite (`labels:signal` +4, `labels:interface` +2)
+e o **quadro** do desenho (curvas e comprimento dos fios das redes de potência do conversor, **medidos** no desenho final e também no de base, só na rede de retorno, pelo menor entre o medido e o ideal de 2 cantos + vão + descidas até um trilho a no máximo `RETURN_MARGIN` = 8 células abaixo do pino mais baixo da escada — a altura que o candidato escolheu não aumenta o desconto —, `converter.frame`) e uma curva por rótulo de
+sinal/interface acrescentado saem da soma ponderada e das curvas; o que não é quadro é comparado como é; `namesLost` continua estrito e a comparação de rótulos visíveis
+(`namesUnshown`) deixa de ser exigida só para os nomes das redes de potência do conversor (um fio contínuo os carrega); todo nome de sinal continua tendo de aparecer. O perfil convencional, o Spice e desenhos com posições, fios ou
+desenho anterior não mudam. O relatório do ensaio de perfis (`hierarchyTrial.converter`) traz o tipo, as relações antes/depois e as que falharam.
+
+Capturas (buck-live publicado, hierárquico antes e depois, variantes): `docs/img/canvas-late/pr2-*.png`.
+
+### Colocação tardia de widgets (perfil hierárquico experimental)
+
+
+**Custo e âncora.** `arrange` é linear: uma passagem para o pino-âncora de cada widget, uma para largura e extremos de pino por coluna, uma para as linhas (mais a ordenação por leitura, com o id como desempate). A âncora é a primeira porta de sinal **ligada** (na ordem de declaração; o id desempata), então um widget de várias entradas (XY, osciloscópio) é alinhado por essa e as demais mantêm seus deslocamentos. Medição (pipeline completo, buck-live estendido, mediana de 7 execuções): 0 extras 567 ms, 2+2 620 ms, 6+4 397 ms, 10+8 529 ms; o tempo total não cresce com o painel. Teste de painel cheio: 8 comandos (4 tipos, ids longos; um deles ligado ao XY), 10 resultados incluindo um XY de duas entradas com a primeira desligada, corpos reais (`boxOf`) sem sobreposição, tudo abaixo da faixa de controle, comandos à esquerda dos resultados, sem rotação nem espelho; mais um teste com nomes de **rede** longos (rótulos de ambas as entradas do XY fora dos corpos dos widgets e entre si; zonas de texto estimadas contadas). **Adiado:** a ordem dos widgets por origem/destino do sinal (vale a ordem de leitura com o id como desempate), e o tempo medido é do pipeline completo — não prova o custo isolado da etapa; a medição por fase está na #1041.
+Sob a banda de controle, os **comandos** ficam numa coluna à esquerda (duas colunas a partir do sétimo) e os **instrumentos de resultado** numa grade quase quadrada à direita, nunca girados nem espelhados.
+Cada widget é alinhado pelo seu **pino de sinal**: os pinos de uma linha de resultados têm o mesmo y e os de uma coluna de comandos o mesmo x, para que os rótulos dos sinais fiquem em fileiras
+arrumadas; o espaço entre comandos e resultados e entre colunas (`WIDGET_LABEL_ROOM`) comporta um rótulo ao lado do pino. Captura: `docs/img/canvas-late/pr4-buck-live-hierarquico-widgets.png`.
+Teste: `tests/fastsim-autolayout.test.mjs` (a grade passou a ser medida pelo pino, não pelo canto do símbolo).
+
 ### Shared application shell and figures
 
 The editor shell, mobile controller and stylesheet live in `assets/js/ui/editor-shell.js`, `assets/js/ui/editor-mobile.js` and `assets/css/editor-shell.css`. EEVL Spice and FastSim use them directly (`initDockShell`); each app supplies its own storage key and panel dimensions. Both place the inputs on the left and the results (workspace over figures) on the right, and both side columns fold to a rail. The figure panel and its rendering dependencies live in `assets/js/ui/figures/`, with separate figure-window channels for the two editors. Legacy entry points re-export shared implementations for compatibility. The FastSim numerical engine is unchanged.
@@ -887,3 +932,37 @@ O script é o mesmo EEVL Scripts da infraestrutura (`assets/js/script/exec`). Fa
 ### Paleta com categorias recolhíveis e menu do Workspace (EEVL Spice)
 - A paleta tem categorias recolhíveis como a do FastSim (Básicos aberta; Funções matemáticas, Lógica e Eletrônica de potência fechadas; estado em `eevl-circuit-editor-categories`; a busca abre as que têm resultado; botão *Categorias* recolhe/expande todas). CSS compartilhado em `assets/css/editor-shell.css` (`fs-cat*`).
 - **Botão direito** (tecla de menu, toque longo) numa variável do Workspace: *Plotar* (roda `figure; plot(t, X); ...` no Worker sobre os sinais da última simulação e abre uma figura nova; o eixo é `t` na transitória, `x` no DC e `f` com `X_mag` no AC; no ponto de operação não há plot) e *Escrever o plot no script final* (acrescenta as linhas ao script final e abre a aba Scripts). Variáveis dos scripts plotam contra o índice.
+
+### Colocação tardia de rótulos (perfil hierárquico experimental)
+
+Com o circuito desenhado, `late-labels.js` calcula as **zonas de texto** de cada componente (os dois lados em que a vista escreve nome e valor, com o mesmo `layoutLabelLines` da vista; o texto de cada componente vem do adaptador por `options.textItems`) e `textRepair` (em `auto-layout.js`) move ou gira os rótulos de rede **gerados nesta chamada** que estão sobre a zona de outro componente. Só vale para desenho novo no candidato hierárquico; `repairLabelsOnText` tem **um orçamento só para a chamada inteira do layout** (`TEXT_REPAIR_EVALS` = 40 propostas, compartilhado por todos os candidatos: escada, genérico e alinhado; a proposta é contada **antes** de ser construída e validada), no máximo 2 rodadas, 16 alvos e 12 propostas por alvo, e uma **linha de base imutável** (o desenho que entrou na etapa): curvas/comprimento crescem no máximo +2 / +8 células **no total**, não por alvo. Os pares rótulo/texto são identificados por id e um passo só é aceito se seus pares forem um subconjunto **estrito** dos anteriores; cada defeito também tem identidade (ids de fios, pinos e componentes, sem coordenadas: `defectIds`) a **guarda de contagens** continua (nenhuma contagem de defeito cresce) **e** o conjunto de defeitos do candidato, como **multiconjunto** (identidade × multiplicidade), tem de estar contido no do desenho de entrada: um defeito não é trocado por outro de mesma contagem nem multiplicado; os que não envolvem o fio em reparo carregam também o lugar (ponto do cruzamento, comprimento da sobreposição); a partição dos pinos não muda. O resultado vem em `hierarchyTrial.lateText` (`before`, `after`, `moved`, `tried`, `refused`, `why` — recusas por tipo, inclusive as propostas descartadas pelo gerador antes de construí-las —, `exhausted`, `budgetLeft`, e os totais da chamada `totalTried`/`totalRefused`). Sem orçamento, a etapa sai antes de qualquer varredura (`skipped`). As medidas de texto (`labelSize`, `layoutLabelLines`) ficam em `label-text.js`, puro, reexportado pela vista. Na escada CC-CC, os pinos de sinal da última coluna olham para o lado livre (à direita). Não há medição do texto real da vista (só um navegador a conhece): as zonas são conservadoras. Testes: `tests/editor-late-labels.test.mjs`. Captura: `docs/img/canvas-late/pr3-buck-live-hierarquico-depois.png` (compare com `pr2-buck-live-4-…`: o rótulo `extra` saiu de cima do texto de R1).
+
+### Por que alguns exemplos continuam no perfil convencional (diagnóstico do perfil hierárquico experimental)
+
+O ensaio de perfis (`hierarchyTrial`) diz sempre por que recusou o candidato (`rejected`); para a recusa por **solidez** ele agora traz `soundnessDetail`: `partition` (a conectividade é a mesma?), `names` (quais comparações de nomes falharam: `names` = nome visível, `logicalNames`, `primaryNames`), `lost`/`lostCount` (nomes perdidos) e `unshown` (os primeiros pares `[pino, nome]` cujo nome deixou de aparecer). Nenhuma decisão muda; só o relatório.
+
+| Exemplo | Motivo da recusa | Detalhe |
+|---|---|---|
+| `widgets-xy` | `metrics`, `quality`, `labels:signal` | modelo só de sinais: o candidato acrescentaria 29 rótulos de sinal contra 6 (teto de 4 acrescidos) |
+| `pv-generator`, `pv-generator-live` | `soundness` (`names`) | conectividade e identidade preservadas; a rede de potência `a` (PV → amperímetro, voltímetro) fica num fio contínuo sem rótulo, e o nome visível some |
+| `buck-submodel`, `synchronous-generators` | `soundness` | o mesmo tipo de nome visível de redes de potência desenhadas em fio contínuo |
+| `inverter-motor`, `inverter-motor-live` | `soundness` + falha `domain-geometry` | além do nome visível (`Vbus`, `Va`…), `logicalNames` e `primaryNames` falham e o candidato quebra a geometria de domínio: é problema de verdade, não só de rótulo |
+| `rl-pi` | `defects`, `metrics`, `quality` | o candidato é pior |
+| `dab-battery`, `rectifier-12-pulse-scr` | `skipped:ordered` | o desenho convencional já é ordenado: o candidato nem é gerado |
+
+**Decisão do mantenedor (não tomada aqui):** a escada CC-CC dispensa o nome *visível* das redes de potência que um fio contínuo carrega (a identidade lógica continua estrita). Estender essa dispensa a toda rede de potência desenhada contínua em desenhos hierárquicos aprovaria `pv-generator*` e talvez `buck-submodel`, mas é uma mudança de política de legibilidade, não um ajuste técnico; por isso não foi feita. Os exemplos do inversor precisam antes de correção de geometria de domínio.
+
+**Tempos por fase** (`regenerateLayout`, 7 execuções, ms, formato mediana / pior caso, máquina de CI em nuvem; `extract` = leitura canônica, depois cada perfil e o total). As fases **internas** do ensaio hierárquico (escada, rodadas de reparo, rótulos) ainda não são cronometradas: só o perfil inteiro.
+
+| Exemplo | extract | convencional | hierárquico | total | perfil efetivo |
+|---|---|---|---|---|---|
+| buck-live | 8 / 23 | 357 / 726 | 418 / 472 | 778 / 1252 | hierárquico |
+| pv-generator | 7 / 8 | 258 / 305 | 254 / 273 | 535 / 599 | convencional |
+| pv-generator-live | 7 / 9 | 320 / 345 | 328 / 339 | 661 / 696 | convencional |
+| widgets-xy | 7 / 8 | 470 / 592 | 598 / 646 | 1101 / 1277 | convencional |
+| buck-submodel | 12 / 24 | 578 / 687 | 614 / 662 | 1217 / 1384 | convencional |
+| synchronous-generators | 16 / 23 | 1422 / 1555 | 2124 / 2200 | 3578 / 3826 | convencional |
+| rl-pi | 7 / 9 | 130 / 142 | 174 / 179 | 330 / 344 | convencional |
+| inverter-motor-live | 11 / 13 | 2517 / 2785 | 3199 / 3501 | 5774 / 6346 | convencional |
+
+**Medidores (estado medido, e o que não está).** Nos exemplos rápidos do catálogo com medidores ou sondas (8 testados: `*meter`, `*sensor`, `probe`), o desenho **final** (medido por `analyzeWires` sobre o diagrama que sai, não por estatística intermediária como `lateBodyHits`, que é calculada antes do reparo de rótulos) tem zero fio atravessando medidor, zero pino sobre fio e zero sobreposição de corpos, nos dois modos; o teste imprime, por exemplo, se o hierárquico foi selecionado ou o convencional mantido (e por quê). **Limites do dado:** quando o hierárquico é recusado o desenho medido é o convencional, então a geometria do *candidato* recusado não está medida; e os exemplos pesados (inversor, geradores síncronos) não entram no teste. Zero defeitos nos desenhos selecionados **não** elimina a etapa de reserva generalizada de espaço para amperímetros em série e de colocação tardia dos voltímetros em derivação do #1035: legibilidade e convenção técnica também são objetivos. A pendência continua aberta, não implementada nesta PR.
