@@ -26,6 +26,7 @@ import {analyzeWires, hasUTurn, isLateRoutingSymbol} from './wire-quality.js?v=1
 import {clearPinsFromWires, reorientRepair} from './wire-clearance.js?v=1.1.183';
 
 const G_DEFAULT = 10;
+const RETURN_MARGIN = 8; // grid steps that the return rail of a ladder may sit below its lowest pin before the extra drops stop counting as frame
 /**
  * Routing profiles of the bounded candidates (docs/VISUAL-EDITOR.md "Auto-layout"). All of them obey the domain policy (routing order, forbidden
  * crossings, straight shafts); they differ in how the soft costs are balanced:
@@ -711,7 +712,7 @@ function wirePolyline(state, registry, w) {
  * (eight relations) and what only the wires tell (a common return net with a continuous rail, one reference symbol, continuous trunks, no label on a power net).
  * `frame` is what the power nets of the converter cost in this drawing (bends and length of their wires), measured, never assumed.
  */
-function converterScore(result, {registry, netlist, options = {}}, conv) {
+export function converterScore(result, {registry, netlist, options = {}}, conv) {
   const size = options.sizeOf ?? defaultSize(registry), state = fromJSON(result.document, registry).state, byId = new Map(state.components.map(c => [c.id, c]));
   const pinAt = (id, port) => { const c = byId.get(id), p = componentPorts(registry, c).find(q => q.id === port); return transformPoint(p.offset, c.rotation ?? 0, !!c.mirror, c.position); };
   const inLadder = new Set([...conv.chain.map(e => e.id), ...Object.values(conv.shunts).flat(2).map(p => p.id), ...conv.taps.map(t => t.id)]);
@@ -737,7 +738,9 @@ function converterScore(result, {registry, netlist, options = {}}, conv) {
         if (i > 1 && (pts[i].x - pts[i - 1].x === 0) !== (pts[i - 1].x - pts[i - 2].x === 0)) measured.bends++;
       }
     }
-    const railLine = wire.railY ?? Math.max(...bottoms.map(q => q.y));
+    // the ideal rail is a DESIGN margin below the lowest ladder pin, not the height the candidate happened to choose: a return drawn farther away is not discounted for the extra drops
+    const lowest = Math.max(...bottoms.map(q => q.y)), gridStep = options.grid ?? G_DEFAULT;
+    const railLine = Math.min(wire.railY ?? lowest, lowest + RETURN_MARGIN * gridStep);
     const ideal = {bends: 2, length: bottoms.length ? Math.max(...bottoms.map(q => q.x)) - Math.min(...bottoms.map(q => q.x)) + bottoms.reduce((n, q) => n + Math.max(0, railLine - q.y), 0) : 0};
     const frame = {bends: Math.min(measured.bends, ideal.bends), length: Math.min(measured.length, ideal.length), measured, ideal};
     // bends of the stubs of the net labels: measured, so that the labels the policy lets the ladder add are charged what their wires really cost
@@ -1060,21 +1063,24 @@ function searchLayout(args) {
         };
         const sound = r => { const sg = hierarchySignature(r,args,groups);
           return sg.partition === baseSignature.partition && Object.values(nameChecks(sg, !!r.stats.converterKind)).every(Boolean) && [...lost(r)].every(n => oldLost.has(n)); };
-        // The ladder competes first; if it is not selected for any reason (soundness, metrics, guards), the generic hierarchical drawing competes on its own merits, within the
-        // budget of the call, and the reason the ladder was refused stays in the report.
+        // ONE place decides the fallback: evaluateHierarchy evaluates a single candidate (the ladder or the generic bands, never both). If the ladder is not selected for any
+        // reason (not drawn, relations failed, soundness, metrics, guards) the generic hierarchical drawing competes ONCE on its own merits, only while the profile budget of the
+        // call has not been spent; the reason the ladder lost, the generic one's too and the number of attempts stay in the report.
         const tryHierarchy = (alignInterfaces = false, withLadder = !!conv) => {
           const first = evaluateHierarchy(alignInterfaces, withLadder);
-          if (!withLadder || !conv || first.report.selected || first.report.converter?.refused || work.expansions > ROUTING_BUDGET) return first;
+          first.report.attempts = 1;
+          if (!withLadder || !conv || first.report.selected) return first;
+          if (work.expansions > ROUTING_BUDGET) { first.report.genericSkipped = 'budget'; return first; }
           const generic = evaluateHierarchy(alignInterfaces, false);
-          const why = {ladder: false, ladderRejected: first.report.rejected, ladderFailure: first.report.failure};
+          const why = {ladder: false, ladderRejected: first.report.rejected, ladderFailure: first.report.failure, ladderRefused: first.report.converter?.refused ?? null};
+          generic.report.attempts = 2;
           if (generic.report.selected) { generic.report.converter = {...(generic.report.converter ?? {kind: conv.kind, synchronous: conv.synchronous}), ...why}; return generic; }
-          first.report.genericRejected = generic.report.rejected;
+          first.report.genericRejected = generic.report.rejected; first.report.genericFailure = generic.report.failure; first.report.attempts = 2;
           return first;
         };
         const evaluateHierarchy = (alignInterfaces = false, withLadder = !!conv) => {
           const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
           const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces, ...(withLadder ? {converter: conv} : {})});
-          if (!raw && withLadder) return tryHierarchy(alignInterfaces, false);   // the ladder could not be drawn: the hierarchical bands still compete without it
           const found = raw && sound(raw) ? lateRepair(refine(raw)) : null;
           const signature = found && hierarchySignature(found,args,groups);
           const hopeless = !!raw && !found;
@@ -1083,9 +1089,9 @@ function searchLayout(args) {
           const candidateScore = found && conv && withLadder ? convScore(found) : null;
           // The treatment of a ladder is only for a drawing that satisfies every relation, positions and wires: otherwise it is the generic hierarchical drawing, with no allowance
           if (candidateScore && candidateScore.failed.length) {
-            const generic = tryHierarchy(alignInterfaces, false);
-            generic.report.converter = {...(generic.report.converter ?? {kind: conv.kind, synchronous: conv.synchronous}), ladder: false, refused: candidateScore.failed};
-            return generic;
+            return {found: null, report: {selected: false, baselinePenalty, candidatePenalty, droppedEarly: false, baselineLabels: base.stats.labelsAddedByClass ?? {}, candidateLabels: null,
+              candidateQuality: null, candidateCrossings: null, candidateBends: null, failure: null, rejected: ['ladder-relations'],
+              converter: {kind: conv.kind, synchronous: conv.synchronous, ladder: false, refused: candidateScore.failed, total: baseScore.total, baseline: baseScore.score, baselineFailed: baseScore.failed, candidate: candidateScore.score, candidateFailed: candidateScore.failed}}};
           }
           const ladderBetter = !!candidateScore && candidateScore.score > baseScore.score && candidatePenalty <= baselinePenalty;
           const checks = found ? {
