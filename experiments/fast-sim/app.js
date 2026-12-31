@@ -2085,7 +2085,6 @@ const faceCtl = attachFaceController({
 async function showRegenerationPreview(result, regenerationReport, current = () => true) {
   const {previewModel} = await import('../../assets/js/fastsim/layout-regeneration.js');
   const {circuitImage} = await import('../../assets/js/editor/view/circuit-image.js');
-  document.getElementById('layout-dev-preview')?.remove();
   const layer = document.createElement('div');
   layer.id = 'layout-dev-preview';
   layer.setAttribute('role', 'dialog');
@@ -2110,7 +2109,7 @@ async function showRegenerationPreview(result, regenerationReport, current = () 
     fig.append(cap, box);
     layer.append(fig);
   }
-  if (current()) document.body.append(layer);   // a result that the document or a later click has overtaken is dropped
+  if (current()) { document.getElementById('layout-dev-preview')?.remove(); document.body.append(layer); }   // a result that the document or a later click has overtaken is dropped, and never takes the newer preview away
 }
 if (devLayout) {
   $('#layout-dev').hidden = false;
@@ -2118,23 +2117,23 @@ if (devLayout) {
   select.value = devHierarchy ? 'hierarchy' : 'conventional';
   select.addEventListener('change', () => { devHierarchy = select.value === 'hierarchy'; });
   // Development only: draws the open model again on a temporary copy, with both profiles from the same connectivity, and reports what each gave. Nothing is installed.
-  let regen = null;   // guard of the asynchronous action (assets/js/fastsim/layout-regeneration.js, regenerationSession)
   const functionalState = () => JSON.stringify([wholeModel(), path.length, symbolView, doc.toJSON()]);   // model, context and drawing, with unsaved changes
+  // the guard of the asynchronous action (assets/js/fastsim/layout-regeneration.js, regenerationSession): loaded at once, so that EVERY click, even a refused one, takes its turn
+  const regenReady = import('../../assets/js/fastsim/layout-regeneration.js').then((mod) => ({mod, session: mod.regenerationSession(functionalState)}));
   $('#layout-dev-regen').addEventListener('click', async () => {
     try {
-      // The snapshot is taken before the (asynchronous) import: the model and the drawing on screen, with unsaved changes, in one coherent copy. Contexts that are not the root model are refused.
+      // The snapshot is taken before any await: the model and the drawing on screen, with unsaved changes, in one coherent copy. Contexts that are not the root model are refused.
       const contextRefused = path.length > 0 || symbolView;
-      const snapshot = contextRefused ? null : structuredClone(wholeModel()), before = contextRefused ? null : functionalState();
-      const mod = await import('../../assets/js/fastsim/layout-regeneration.js');
-      regen ??= mod.regenerationSession(functionalState);
-      const token = contextRefused ? null : regen.begin(before);
-      const current = () => !token || regen.isCurrent(token);
+      const snapshot = contextRefused ? null : structuredClone(wholeModel()), before = contextRefused ? '' : functionalState();
+      const {mod, session} = await regenReady;
+      const token = session.begin(before);   // a refused click also invalidates the earlier ones
+      const current = () => session.isCurrent(token) && !contextRefused;
       const result = contextRefused ? {ok: false, refused: [{code: 'context'}], timings: {}} : mod.regenerateLayout(snapshot);
-      if (!current()) { log(tr('layout.devRefusal.stale'), 'warn'); return; }
+      if (!contextRefused && !current()) { log(tr('layout.devRefusal.stale'), 'warn'); return; }
       window.__devLayoutRegeneration = result;   // for the browser checks; never read by the application
       for (const line of mod.regenerationReport(result, tr)) log(line, result.ok ? 'info' : 'warn');
-      say(tr(result.ok ? 'layout.devRegenDone' : 'layout.devRegenRefusedShort'));
-      if (result.ok) await showRegenerationPreview(result, mod.regenerationReport, current);
+      say(tr(!result.ok ? 'layout.devRegenRefusedShort' : result.valid ? 'layout.devRegenDone' : 'layout.devRegenInvalidShort'));
+      if (result.ok) await showRegenerationPreview(result, mod.regenerationReport, () => session.isCurrent(token));
     } catch (e) { log(String(e?.message ?? e), 'error'); }
   });
 }

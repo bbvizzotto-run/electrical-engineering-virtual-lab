@@ -9,15 +9,15 @@ import {toNetlist} from './model.js';
 import {createFastSimRegistry} from './submodel.js';
 import {fromJSON, computeNets} from '../editor/document.js?v=1.1.183';
 import {layoutMetrics, layoutMetricsByClass, completeParams} from '../editor/auto-layout.js';
-import {connectivityDifferences, profileVerdict, pinPartition, pinNets} from '../editor/layout-regeneration.js';
+import {connectivityDifferences, profileVerdict, pinPartition, pinNets, stable} from '../editor/layout-regeneration.js';
 import {isVisualBlock} from './visual-blocks.js?v=1.1.183';
 import {parseModelText, printModelText} from './text-model.js?v=1.1.183';
 
 const clone = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
 const GROUNDS = new Set(['ground', 'mech_ground', 'thermal_ground']);
 /** Parameters compared with the defaults of the type filled in on both sides: the drawing writes a default that the text leaves out, and neither is a change of the circuit. */
-function withParams(nl, registry) {
-  const text = (v) => (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v));
+export function withParams(nl, registry) {
+  const text = (v) => (typeof v === 'object' && v !== null ? stable(v) : String(v));   // nested values by structure: the order of the keys does not matter at any depth
   const fill = (c) => { try { return Object.fromEntries(Object.entries(completeParams(registry, c.type, c.params ?? {})).map(([k, v]) => [k, text(v)])); } catch { return Object.fromEntries(Object.entries(c.params ?? {}).map(([k, v]) => [k, text(v)])); } };
   return {components: nl.components.map((c) => ({...c, params: fill(c)}))};
 }
@@ -166,6 +166,7 @@ export function regenerationReport(result, tr) {
   const m = (x) => (x ? `${x.metrics.length}/${x.metrics.bends}/${x.metrics.crossings}/${x.metrics.pinsOnWire}` : '-');
   const lines = [tr('layout.devRegenSource', {source: result.source})];
   if (!result.valid) lines.push(tr('layout.devRegenInvalid', {}));
+  if (result.nameNotes?.length) lines.push(tr('layout.devRegenNameNotes', {count: result.nameNotes.length, list: result.nameNotes.slice(0, 6).join('; ')}));
   if (result.published) lines.push(tr('layout.devRegenPublished', {metrics: m(result.published)}));
   for (const [name, p] of Object.entries(result.profiles)) {
     if (p.error) { lines.push(tr('layout.devRegenFailed', {profile: name, message: p.error})); continue; }
