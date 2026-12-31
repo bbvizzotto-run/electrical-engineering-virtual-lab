@@ -484,6 +484,7 @@ aceitação estão em [Editor visual — posicionamento hierárquico por domíni
   e mecânica, térmica e mecânica, controle e, na faixa inferior, widgets
   (controles à esquerda, resultados à direita). Preservar associações SEP; compactar faixas ausentes;
   aproximar conversores, máquinas e interfaces térmicas dos respectivos domínios.
+  Uma segunda tentativa experimental desloca faixas conectadas pelos pinos físicos, sob as mesmas guardas; integração SEP e refinamento por componente ainda pendentes.
   Finalizar widgets/medidores/rótulos por último.
 - [ ] Barramentos, referências e retornos comuns.
 - [ ] Associação série/paralelo recursiva e filtros LC/LCL.

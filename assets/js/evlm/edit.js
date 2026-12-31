@@ -398,12 +398,14 @@ const wireCall = (from, to, via) => `wire(${endText(from)}, ${endText(to)}${via.
  * A document: the text, its view and one history for edits made in the text and in the diagram. Undo and redo restore the text byte for
  * byte; every change, undo and redo included, is a new revision, so spans of an older view never point into a newer text.
  */
-export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlmView } = {}) {
+export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlmView, hierarchy = false } = {}) {
   values = snapshotValues(values);
-  let view = viewer(String(text), { lang, values });
+  hierarchy = hierarchy === true;
+  const draw = (t, opts) => viewer(t, hierarchy ? {...opts, hierarchy: true} : opts);
+  let view = draw(String(text), { lang, values });
   const past = [], future = [];
   // `moves: 'keep'`: the positions and the wires of an edit made in the diagram are the ones on the screen
-  const go = (next, moves) => { view = viewer(next, { lang, values, previous: view, moves }); return view; };
+  const go = (next, moves) => { view = draw(next, { lang, values, previous: view, moves }); return view; };
   /** Applies diagram edits one after the other, each on the view of the text the previous one left; nothing is committed here. */
   const run = (steps) => {
     let v = view, info = {};
@@ -415,7 +417,7 @@ export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlm
       const r = fn(v, tree, v.text, args);
       info = { ...info, ...(r.info ?? {}) };
       const next = applyEdits(v.text, r.edits);
-      v = next === v.text ? v : viewer(next, { lang, values, previous: v, moves: 'keep' });
+      v = next === v.text ? v : draw(next, { lang, values, previous: v, moves: 'keep' });
     }
     return { text: v.text, info };
   };
@@ -430,6 +432,7 @@ export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlm
     get revision() { return view.revision; },
     get viewRevision() { return view.viewRevision; },
     get values() { return values; },
+    get hierarchy() { return hierarchy; },
     /** Values of the run (structural counts, the chosen variant): same text, another expanded view; diagram edits of the old one are refused. */
     setValues(v) { values = snapshotValues(v); return go(view.text); },
     get canUndo() { return past.length > 0; },
@@ -441,7 +444,7 @@ export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlm
     setText(t, { accept } = {}) {
       const next = String(t);
       if (next === view.text) return view;
-      const v = viewer(next, { lang, values, previous: view });
+      const v = draw(next, { lang, values, previous: view });
       if (accept && !accept(v)) return v;
       past.push(view.text); future.length = 0; view = v;
       return view;
@@ -458,7 +461,7 @@ export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlm
       const r = run(steps);
       // `accept(view)` sees the view of the new text before anything is kept: when it throws, the document, its revisions and both
       // histories stay exactly as they were
-      if (accept && r.text !== view.text) accept(viewer(r.text, { lang, values, previous: view, moves: 'keep' }));
+      if (accept && r.text !== view.text) accept(draw(r.text, { lang, values, previous: view, moves: 'keep' }));
       return { ...r.info, view: commit(r.text) };
     },
     undo() { if (!past.length) return view; future.push(view.text); return go(past.pop()); },

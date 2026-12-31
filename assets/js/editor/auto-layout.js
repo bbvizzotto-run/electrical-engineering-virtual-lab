@@ -51,6 +51,7 @@ const POWER_REACH = 1.25;   // a power net keeps its wire over a longer span tha
 const SHAFT_CORNER = 200;   // a corner of a shaft of a gearbox that cannot be straight, in tenths of a grid step: as few as possible
 /** Names that the editor gives by itself. Any other name was chosen by the user: only a label shows it, and a net drawn without one loses it when the text is written again. */
 const AUTO_NET_NAME = /^n?\d+$/i;
+const USER_NET_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;   // an identifier of the text, of any length: the label carries it whole (what the label of the FastSim domain accepts, domains/fastsim.js)
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -627,7 +628,7 @@ function measureLayout(state,registry,qualityBodyOf,G,stats,warnings,shaftsOpen,
   const ambiguous = quality.overlaps.length + branch.overlaps.length + branch.touches.length + branch.strayDots.length;
   const labels = Object.entries(stats.labelsAddedByClass ?? {}).reduce((sum, [k, n]) => sum + n * LEGIBILITY.label[k], 0);
   const legibility = LEGIBILITY.throughBody * quality.throughBody.length + LEGIBILITY.nearPin * quality.crossingsNearPin.length + LEGIBILITY.crossing * quality.crossings.length
-    + LEGIBILITY.uTurn * quality.uTurns.length + LEGIBILITY.bend * quality.bends + LEGIBILITY.length * quality.length / G + labels + LEGIBILITY.nameLost * (stats.namesLost ?? 0);
+    + LEGIBILITY.uTurn * quality.uTurns.length + LEGIBILITY.bend * quality.bends + LEGIBILITY.length * quality.length / G + labels + LEGIBILITY.nameLost * ((stats.namesUnshown ?? 0) + (stats.namesLost ?? 0));
   stats.ambiguousBy = {overlaps: quality.overlaps.length + branch.overlaps.length, touches: branch.touches.length, strayDots: branch.strayDots.length};
   Object.assign(stats, {routingCost, defects: [shaftsOpen, quality.pinsOnWire.length, quality.bodyOverlaps.length, quality.throughBody.length, ambiguous, quality.crossingsNearPin.length, warnings.length],
     uTurns: quality.uTurns.length, quality: [shaftsOpen, quality.pinsOnWire.length, quality.bodyOverlaps.length, ambiguous, warnings.length, legibility]});
@@ -658,7 +659,7 @@ export function hierarchyStatChecks(base, found) {
   const lab = (st, k) => st.labelsAddedByClass?.[k] ?? 0;
   const checks = {
     defects: found.defects.every((n,i) => n <= base.defects[i]),
-    metrics: ['crossings','bends','uTurns','namesLost'].every(k => found[k] <= base[k]),
+    metrics: ['crossings','bends','uTurns','namesLost','namesUnshown'].every(k => (found[k] ?? 0) <= (base[k] ?? 0)),
     ambiguous: ['overlaps','touches','strayDots'].every(k => found.ambiguousBy[k] <= base.ambiguousBy[k]),
     lateBodyHits: (found.lateBodyHits ?? 0) <= (base.lateBodyHits ?? 0),
     quality: compareLayoutQuality(found.quality, base.quality) <= 0,
@@ -703,29 +704,83 @@ function hierarchyGroups({registry, netlist, options = {}}) {
   return distinct.size >= 2 ? groups : null;
 }
 
+/** One vote per connected net (not per pair of pins); a median minimizes the absolute
+ * misalignment without letting a large fan-out dominate. Snap toward the legal band. */
+export function hierarchyAnchorShift(offsets, grid, min = -240, max = 240) {
+  const sorted = offsets.filter(Number.isFinite).sort((a,b) => a-b);
+  if (!sorted.length) return 0;
+  const mid = Math.floor(sorted.length/2);
+  const median = sorted.length%2 ? sorted[mid] : (sorted[mid-1]+sorted[mid])/2;
+  const lo = Math.ceil(min/grid)*grid, hi = Math.floor(max/grid)*grid;
+  return lo <= hi ? Math.max(lo, Math.min(hi, snapTo(median,grid))) : 0;
+}
+const PHYSICAL_HIERARCHY_GROUPS = new Set(['power','interface','thermal','mechanical']);
+/** Real cross-band physical links, never a shared reference or a signal. */
+function hasHierarchyInterface({registry,netlist,options = {}}, groups) {
+  const references = new Set(Array.from(options.referenceNames ?? [], String));
+  const grounds = new Set(Object.values(options.groundTypes ?? {}));
+  for (const c of netlist.components) if (grounds.has(c.type)) for (const n of Object.values(c.ports ?? {})) references.add(String(n));
+  const memberships = new Map();
+  for (const c of netlist.components) {
+    const group = groups.get(c.id);
+    if (!PHYSICAL_HIERARCHY_GROUPS.has(group)) continue;
+    const ports = componentPorts(registry,{...c,params:completeParams(registry,c.type,c.params)});
+    for (const p of ports) {
+      const name = c.ports?.[p.id], kind = portClass(p);
+      if (name == null || references.has(String(name)) || !['power','thermal','mechanical'].includes(kind)) continue;
+      const key = JSON.stringify([kind,String(name)]);
+      if (memberships.has(key) && memberships.get(key) !== group) return true;
+      memberships.set(key,group);
+    }
+  }
+  return false;
+}
+
 /** Extra comparison for the experimental profile: compare all real pin memberships,
- * even singleton/open pins, and preserve every original net name shown by a label
- * in the baseline (including names that look automatic). Reference symbols are
+ * even singleton/open pins, and preserve original names carried by labels or logical anchors.
+ * Names are compared per pin, not just as a set of names of the whole drawing. Reference symbols are
  * equivalent within their physical domain, even if drawn separately. */
-function hierarchySignature(result, args, groups) {
+export function hierarchySignature(result, args, groups) {
   const {registry} = args, state = fromJSON(result.document,registry).state;
   const grounds = new Set(Object.values(args.options.groundTypes ?? {}));
   const byId = new Map(state.components.map(c => [c.id,c])), members = new Map(), names = new Set();
-  const knownNames = new Set(args.netlist.components.flatMap(c => Object.values(c.ports ?? {}).map(String)));
+  const logicalNames = new Set(), primaryNames = new Set(), misplacedNames = new Set();
+  const expected = new Map(args.netlist.components.flatMap(c => Object.entries(c.ports ?? {}).map(([p,n]) => [refOf(c.id,p),String(n)])));
+  const knownNames = new Set(expected.values());
   for (const n of computeNets(state,registry)) {
     const pins = n.ports.filter(p => groups.has(p.componentId)).map(p => refOf(p.componentId,p.portId)).sort();
     if (!pins.length) continue;
     const ref = n.ports.some(p => grounds.has(byId.get(p.componentId)?.type));
     const key = ref ? '@ref:'+n.domain : pins.join(' ');
     for (const pin of pins) members.set(pin,key);
-    for (const l of n.labels ?? []) if (knownNames.has(l.name)) for (const pin of pins) names.add(JSON.stringify([pin,l.name]));
+    const labels = (n.labels ?? []).map(l => l.name).filter(Boolean);
+    const logical = [...labels,...(n.names ?? [])].filter(name => knownNames.has(name));
+    // Printing gives visible labels precedence over anchors; preserve the primary name too
+    // so that introducing/reordering an alias cannot silently change the written netlist.
+    const primary = labels[0] ?? n.names?.[0];
+    for (const pin of pins) {
+      for (const name of labels) if (knownNames.has(name)) names.add(JSON.stringify([pin,name]));
+      for (const name of logical) {
+        const entry = JSON.stringify([pin,name]);
+        logicalNames.add(entry);
+        if (expected.get(pin) !== name) misplacedNames.add(entry);
+      }
+      if (knownNames.has(primary)) primaryNames.add(JSON.stringify([pin,primary]));
+    }
   }
   for (const c of state.components) if (groups.has(c.id)) for (const p of componentPorts(registry,c)) {
     if (p.manual) continue;
     const pin=refOf(c.id,p.id);
     if (!members.has(pin)) members.set(pin,pin);
   }
-  return {partition:JSON.stringify([...members].sort((a,b)=>a[0].localeCompare(b[0]))),names};
+  return {partition:JSON.stringify([...members].sort((a,b)=>a[0].localeCompare(b[0]))),names,logicalNames,primaryNames,misplacedNames};
+}
+
+/** The same name-preservation checks run before repair and on the final drawing. A name
+ * may gain a visible label, not lose its identity, change nets or change precedence. */
+export function hierarchyNameChecks(base, found) {
+  return {...Object.fromEntries(['names','logicalNames','primaryNames'].map(k => [k,[...base[k]].every(n => found[k].has(n))])),
+    misplacedNames: [...found.misplacedNames].every(n => base.misplacedNames.has(n))};
 }
 
 /** Repair labels/grounds which are newly generated one-wire leaves. Sliding a helper can
@@ -873,7 +928,7 @@ function searchLayout(args) {
     // The effort is limited by the size of the netlist and by the cells expanded so far, never by the clock: the same input gives the same drawing.
     const pool = [...policyFirst];
     const add = name => { for (const orient of orientations) { const r = attempt(orient,0,name); if (r) pool.push(r); } };
-    const clean = () => pool.some(r => !r.stats.defects.some(Boolean) && !r.stats.crossings && !r.stats.uTurns && !r.stats.namesLost && r.stats.bends <= GOOD_BENDS);   // a name given by the user that no label shows may still be kept by another candidate
+    const clean = () => pool.some(r => !r.stats.defects.some(Boolean) && !r.stats.crossings && !r.stats.uTurns && !r.stats.namesLost && !r.stats.namesUnshown && r.stats.bends <= GOOD_BENDS);   // a name given by the user that no label shows may still be kept by another candidate
     const small = args.netlist.components.length <= SMALL_NETLIST;
     if (small || !winner) add('guarded');
     if (args.options?.router !== 'pair') for (const name of !places ? ['legible'] : small ? ['legible','legibleWide','legibleWider'] : ['legibleWider']) {
@@ -926,34 +981,45 @@ function searchLayout(args) {
         winner.stats.hierarchyTrial = {selected: false, baselinePenalty, candidatePenalty: null, skipped: 'ordered'};
       } else {
         const baseSignature = hierarchySignature(base,args,groups);
-        const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
-        const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups});
         const lost = r => new Set(r.diagnostics.filter(d => d.code === 'net-names-lost').flatMap(d => d.params.names.split(', ')));
         const oldLost = lost(base);
-        // Neither the local repair nor the late one can give a name back or change the pin partition,
-        // so a candidate that already fails on those is dropped before the costly measurements.
+        // Neither the local repair nor the late one can give a name back or change the pin partition.
         const sound = r => { const sg = hierarchySignature(r,args,groups);
-          return sg.partition === baseSignature.partition && [...baseSignature.names].every(n => sg.names.has(n)) && [...lost(r)].every(n => oldLost.has(n)); };
-        const found = raw && sound(raw) ? lateRepair(refine(raw)) : null;
-        const signature = found && hierarchySignature(found,args,groups);
-        const hopeless = !!raw && !found;
-        const candidatePenalty = found ? penalty(found) : null;
-        // Every measure is protected on its own: a new defect is never hidden in a sum of costs.
-        const checks = found ? {
-          order: candidatePenalty < penalty(base),
-          partition: signature.partition === baseSignature.partition,
-          names: [...baseSignature.names].every(n => signature.names.has(n)),
-          lostNames: [...lost(found)].every(n => oldLost.has(n)),
-          ...hierarchyStatChecks(base.stats, found.stats),
-        } : null;
-        const chosen = !!checks && Object.values(checks).every(Boolean);
-        const report = {selected: chosen, baselinePenalty, candidatePenalty, droppedEarly: hopeless,
-          baselineLabels: base.stats.labelsAddedByClass ?? {}, candidateLabels: found?.stats.labelsAddedByClass ?? null,
-          candidateQuality: found?.stats.quality ?? null, candidateCrossings: found?.stats.crossings ?? null,
-          candidateBends: found?.stats.bends ?? null, failure: raw ? null : (error !== errorBefore ? error?.code : null) ?? 'layout',
-          rejected: checks ? Object.keys(checks).filter(k => !checks[k]) : hopeless ? ['soundness'] : null};
-        winner = chosen ? found : base;
-        if (chosen && base.stats.branchTrial) found.stats.branchTrial = {...base.stats.branchTrial, selected:false};
+          return sg.partition === baseSignature.partition && Object.values(hierarchyNameChecks(baseSignature,sg)).every(Boolean) && [...lost(r)].every(n => oldLost.has(n)); };
+        const tryHierarchy = (alignInterfaces = false) => {
+          const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
+          const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces});
+          const found = raw && sound(raw) ? lateRepair(refine(raw)) : null;
+          const signature = found && hierarchySignature(found,args,groups);
+          const hopeless = !!raw && !found;
+          const candidatePenalty = found ? penalty(found) : null;
+          // Every measure is protected on its own: a new defect is never hidden in a sum of costs.
+          const checks = found ? {
+            order: candidatePenalty < baselinePenalty,
+            partition: signature.partition === baseSignature.partition,
+            ...hierarchyNameChecks(baseSignature,signature),
+            lostNames: [...lost(found)].every(n => oldLost.has(n)),
+            ...hierarchyStatChecks(base.stats, found.stats),
+          } : null;
+          const chosen = !!checks && Object.values(checks).every(Boolean);
+          return {found, report: {selected: chosen, baselinePenalty, candidatePenalty, droppedEarly: hopeless,
+            baselineLabels: base.stats.labelsAddedByClass ?? {}, candidateLabels: found?.stats.labelsAddedByClass ?? null,
+            candidateQuality: found?.stats.quality ?? null, candidateCrossings: found?.stats.crossings ?? null,
+            candidateBends: found?.stats.bends ?? null, failure: raw ? null : (error !== errorBefore ? error?.code : null) ?? 'layout',
+            rejected: checks ? Object.keys(checks).filter(k => !checks[k]) : hopeless ? ['soundness'] : null}};
+        };
+        let {found, report} = tryHierarchy();
+        // Keep an accepted original hierarchy. Only if it failed, try a port-aligned arrangement
+        // of connected physical bands; both candidates face exactly the same conventional baseline.
+        if (!report.selected && work.expansions <= ROUTING_BUDGET && hasHierarchyInterface(args, groups)) {
+          const aligned = tryHierarchy(true);
+          if (aligned.report.selected) {
+            found = aligned.found;
+            report = {...aligned.report, interfaceTrial: {...aligned.report}, originalTrial: report};
+          } else report = {...report, interfaceTrial: aligned.report};
+        }
+        winner = report.selected ? found : base;
+        if (report.selected && base.stats.branchTrial) found.stats.branchTrial = {...base.stats.branchTrial, selected:false};
         finalized = true;
         winner.stats.hierarchyTrial = report;
       }
@@ -1174,6 +1240,8 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const labelNames = new Set(keptHelperComps.filter((c) => isLabelType(c.type)).map((c) => c.params[d_of(c.type).netLabel.param]));
   for (const c of outComps) if (isLabelType(c.type)) labelNames.add(c.params[d_of(c.type).netLabel.param]);
   for (const name of namedNets) labelNames.add(name);   // reserved: other nets never take these names
+  const userNames = new Set([...nets.keys()].filter((name) => USER_NET_NAME.test(name) && !AUTO_NET_NAME.test(name)));   // permanent: a failed attempt never frees one
+  for (const name of userNames) labelNames.add(name);   // the real names come first: a generated name never takes one
 
   /* ---------- 6. helpers (ground symbols, labels) and routing of the nets that are not kept ---------- */
   const bodyComps = () => [...outComps, ...keptHelperComps, ...newHelpers];
@@ -1323,6 +1391,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     const own = net.pins.find((p) => isLabelType(p.comp.type));   // drawn again with its label (`pieces`): the net keeps that name
     if (own) return own.comp.params[d_of(own.comp.type).netLabel.param];
     if (namedNets.has(net.name)) return net.name;
+    if (USER_NET_NAME.test(net.name) && !AUTO_NET_NAME.test(net.name)) return net.name;   // a name the user wrote is a valid identifier: the label carries it whole, never shortened
     const base = /^[A-Za-z_]/.test(net.name) ? net.name.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 20) : `n${String(net.name).replace(/[^A-Za-z0-9_]/g, '_')}`.slice(0, 20);
     let name = base || 'n', k = 2;
     while (labelNames.has(name)) name = `${base}_${k++}`.slice(0, 24);
@@ -1416,9 +1485,10 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     }
     return tryLabelNet(n,maxWireCost,n.pins.map(p=>[p]),singletons);
   }
+  const labelledNames = new Set();   // names of the nets that have a label of the drawing
   function tryLabelNet(n, maxWireCost, groups, strict = false, given = null) {
     const hybrid = groups.some(g => g.length > 1);
-    const name = given ?? labelName(n), reserved = given !== null || namedNets.has(name);
+    const name = given ?? labelName(n), reserved = given !== null || namedNets.has(name) || userNames.has(name);
     const kinds = isPhysical(n.pins[0].port) ? 'phys' : 'sig';
     const plans = [];
     for (const group of groups) {
@@ -1459,6 +1529,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       if (ok) for (const pl of plans) newHelpers.push(pl.h);
     } else for (const pl of plans) commitStub(pl);
     stats.labelsAdded += plans.length;
+    labelledNames.add(n.name);
     if (hybrid) stats.hybridNets = (stats.hybridNets ?? 0) + 1;
     (stats.labelsAddedByClass ??= {})[labelKind(n)] = (stats.labelsAddedByClass?.[labelKind(n)] ?? 0) + plans.length;
     stats.labelCost = (stats.labelCost ?? 0) + labelCost(labelKind(n), plans.length, 0);
@@ -1513,6 +1584,24 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     pairWires(refs, netClass(n));
   }
 
+  // The name of a net and its drawing are apart: a name chosen by the user (vin, vo) is kept in the document (`netNames`, anchored at a pin), with or without a
+  // net label. A label is drawn only where it helps the reader (long, backward or crossing nets); every other net keeps its name without one, so the names never
+  // cost a label, a branch or a crossing. The nets of a previous drawing keep the names that it had, while their pin exists.
+  const netNames = [];
+  if (!options.pieces) {
+    const seen = new Set();
+    for (const n of netList) {
+      if (n.reference || n.pins.length < 2 || isNamed(n) || AUTO_NET_NAME.test(n.name) || seen.has(n.name)) continue;
+      if (n.pins.some((p) => isLabelType(p.comp.type) || p.comp.type === 'port')) continue;   // a label or a port block carries the name
+      if (labelledNames.has(n.name)) continue;
+      const pin = n.pins.find((p) => !String(p.comp.type).startsWith('sub.')) ?? n.pins[0];   // a port of a submodel instance may be switched off (`when`)
+      seen.add(n.name); netNames.push({name: n.name, pin: pin.ref});
+    }
+    // the names of the previous drawing stay only where the netlist still gives that name to the net of the pin: a name the text replaced or took away is not brought back
+    const nameAtPin = new Map(netList.flatMap((n) => n.pins.map((p) => [p.ref, n.name])));
+    for (const x of prev?.netNames ?? []) if (!seen.has(x.name) && nameAtPin.get(x.pin) === x.name) { seen.add(x.name); netNames.push({name: x.name, pin: x.pin}); }
+  }
+
   /* ---------- 7. assemble ---------- */
   const built = router.build({wireStart: 0, junctionStart: 0});
   let wn = Math.max(counters.wire, ...outWires.map((w) => Number(/^W(\d+)$/.exec(w.id)?.[1] ?? 0)), 0);
@@ -1525,6 +1614,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const documentJSON0 = {
     format: FORMAT, version: FORMAT_VERSION, domain: options.domain ?? prev?.domain ?? outComps[0]?.domainId ?? null,
     components: allComps(), junctions: outJunctions, wires: outWires, meta: clone(options.meta ?? prev?.meta ?? {}),
+    ...(netNames.length ? {netNames} : {}),
     counters: {component: counters.component, wire: wn, junction: jn}
   };
   // wires drawn now that leave one pin together and part later: the branch point (dot) goes where they part, not on the pin
@@ -1553,8 +1643,11 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   // every path is checked; only the last resort (`relaxed`) and the comparator without priorities may return a drawing that breaks a rule, and both say so
   stats.domainViolations = domainViolations(state, registry, drawnNow).map((v) => ({...v, ...netsOfWires(state, v.wires)}));
   if (domainPolicy && !options.relaxed) assertDomainGeometry(state, registry, drawnNow);
-  const lost = options.pieces ? [] : namesLost(state);
-  stats.namesLost = lost.filter((n) => n.pins.length > 2 && labelCapable(n)).length;   // what the choice of the drawing can still avoid
+  const lost = options.pieces ? [] : namesLost(state), unlabelled = options.pieces ? [] : namesLost(state, false);
+  // The names are safe in `netNames`, so a name is lost only when neither a label nor `netNames` carries it (`lost`, reported). A net of three pins or more that is
+  // named is still better with a label than with a branch, which is what the choice of the drawing weighs (`namesUnshown`, as before the names were kept apart).
+  stats.namesLost = lost.length;   // the names that nothing in the drawing carries: a real loss
+  stats.namesUnshown = unlabelled.filter((n) => n.pins.length > 2 && labelCapable(n)).length;   // a named net of three pins or more without a label: the name is safe, the reader sees no label
   if (lost.length) diagnose('net-names-lost', {names: lost.map((n) => n.name).join(', '), count: lost.length}, 'info');
   shaftsOpen = Math.max(shaftsOpen, bentShafts);
   measureLayout(state,registry,qualityBodyOf,G,stats,warnings,shaftsOpen,domainPolicy);
@@ -1565,11 +1658,11 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     const pins = on.map((cn) => cn.ports.filter((p) => comps.has(p.componentId)));
     return {nets: pins.map((list) => pinInfo.get(list.map((p) => refOf(p.componentId, p.portId)).find((ref) => pinInfo.has(ref)))?.name ?? '?'), components: [...new Set(pins.flat().map((p) => p.componentId))]};
   }
-  /** Nets drawn by this call whose name was chosen by the user and that no label of the drawing shows: read back from the drawing, they get an automatic name. */
-  function namesLost(st) {
+  /** Nets drawn by this call whose name was chosen by the user and that the drawing does not carry (neither a label nor `netNames`): read back from the drawing, they get an automatic name. */
+  function namesLost(st, withKept = true) {
     const byId = new Map(st.components.map((c) => [c.id, c])), shown = new Map();
     for (const cn of computeNets(st, registry)) {
-      const names = cn.ports.map((p) => byId.get(p.componentId)).filter((c) => c && isLabelType(c.type)).map((c) => c.params[d_of(c.type).netLabel.param]);
+      const names = [...cn.ports.map((p) => byId.get(p.componentId)).filter((c) => c && isLabelType(c.type)).map((c) => c.params[d_of(c.type).netLabel.param]), ...(withKept ? cn.names : [])];
       for (const p of cn.ports) shown.set(refOf(p.componentId, p.portId), names);
     }
     return netList.filter((n) => !n.reference && n.pins.length > 1 && !keptNetNames.has(n.name) && !AUTO_NET_NAME.test(n.name) && !shown.get(n.pins[0].ref)?.includes(n.name));
@@ -2015,6 +2108,55 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       const b=bounds.get(g), dx=snapTo(x-b.x0,G), dy=snapTo(y-b.y0,G);
       for (const c of byGroup.get(g)) {const p=placement.get(c.id);placement.set(c.id,{...p,x:p.x+dx,y:p.y+dy});}
     };
+    if (options.hierarchyAlignInterfaces) {
+      // Translate complete bands, preserving the internal layered placement. Use connected port coordinates
+      // before the normal orientation and shaft-alignment passes. Anchors are one vote per non-reference net.
+      const move = (g,x,y) => {
+        if (!bounds.has(g)) return;
+        const b = bounds.get(g), dx = snapTo(x-b.x0,G), dy = snapTo(y-b.y0,G);
+        put(g,x,y);
+        bounds.set(g,{x0:b.x0+dx,y0:b.y0+dy,x1:b.x1+dx,y1:b.y1+dy});
+      };
+      const pinCoord = (p,axis) => {
+        const q = placement.get(p.comp.id);
+        return transformPoint(p.port.offset,q.rotation,q.mirror,{x:q.x,y:q.y})[axis];
+      };
+      const align = (g,anchors,axis,classes) => {
+        const b = bounds.get(g);
+        if (!b) return;
+        const offsets = [];
+        for (const n of nets.values()) {
+          if (n.reference) continue;
+          const pins = n.pins.filter(p => p.port.kind !== 'any' && classes.includes(portClass(p.port)));
+          const own = pins.filter(p => groups.get(p.comp.id)===g), other = pins.filter(p => anchors.includes(groups.get(p.comp.id)));
+          if (!own.length || !other.length) continue;
+          const average = ps => ps.reduce((sum,p) => sum+pinCoord(p,axis),0)/ps.length;
+          offsets.push(average(other)-average(own));
+        }
+        // Keep the left/top of the diagram at the original margin; the caller packs
+        // subsequent bands from the updated bounds, so shifts cannot overlap a neighbour.
+        const min = Math.max(-240,(axis==='x'?40:60)-b[axis+'0']);
+        const delta = hierarchyAnchorShift(offsets,G,min,240);
+        move(g,b.x0+(axis==='x'?delta:0),b.y0+(axis==='y'?delta:0));
+      };
+      const left=40, top=60;
+      const right = (...gs) => Math.max(left,...gs.map(g=>bounds.get(g)?.x1 ?? left));
+      const bottom = (...gs) => Math.max(top,...gs.map(g=>bounds.get(g)?.y1 ?? top));
+      const present = (...gs) => gs.some(g=>bounds.has(g));
+      move('power',left,top);
+      move('interface',right('power')+(present('power')?gap:0),top);
+      align('interface',['power'],'y',['power']);
+      move('thermal',left,bottom('power','interface')+(present('power','interface')?gap:0));
+      align('thermal',['power','interface'],'x',['thermal']);
+      move('mechanical',right('power','interface','thermal')+(present('power','interface','thermal')?gap:0),top);
+      align('mechanical',['interface'],'y',['mechanical']);
+      move('control',left,bottom('power','interface','thermal','mechanical')+(present('power','interface','thermal','mechanical')?gap:0));
+      align('control',['power','interface','thermal','mechanical'],'x',['signal']);
+      const widgetY=bottom('power','interface','thermal','mechanical','control')+(present('power','interface','thermal','mechanical','control')?gap:0);
+      move('widget-control',left,widgetY);
+      move('widget-result',right('widget-control')+(present('widget-control')?gap:0),widgetY);
+      return;
+    }
     const left=40, top=60;
     const plantY=top;
     const powerW=width('power')+(bounds.has('power')&&bounds.has('interface')?gap:0)+width('interface');

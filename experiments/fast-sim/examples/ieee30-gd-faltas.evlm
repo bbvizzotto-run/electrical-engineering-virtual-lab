@@ -66,43 +66,43 @@ model ieee30_gd_faltas
     )
   end
   netlist
-    LN1_2 = line(P=n1, Q=n2, lineModel=impedance, R1t=3.345408, X1t=10.0188, view=uni)
-    LN1_3 = line(P=n1, Q=n3, lineModel=impedance, R1t=7.875648, X1t=28.78445, view=uni)
-    LN2_4 = line(P=n2, Q=n4, lineModel=impedance, R1t=9.93168, X1t=30.26549, view=uni)
-    LN3_4 = line(P=n3, Q=n4, lineModel=impedance, R1t=2.299968, X1t=6.603696, view=uni)
-    LN2_5 = line(P=n2, Q=n5, lineModel=impedance, R1t=8.224128, X1t=34.55179, view=uni)
-    LN2_6 = line(P=n2, Q=n6, lineModel=impedance, R1t=10.12334, X1t=30.71851, view=uni)
-    LN4_6 = line(P=n4, Q=n6, lineModel=impedance, R1t=2.073456, X1t=7.213536, view=uni)
-    LN5_7 = line(P=n5, Q=n7, lineModel=impedance, R1t=8.01504, X1t=20.21184, view=uni)
-    LN6_7 = line(P=n6, Q=n7, lineModel=impedance, R1t=4.652208, X1t=14.28768, view=uni)
-    LN6_8 = line(P=n6, Q=n8, lineModel=impedance, R1t=2.09088, X1t=7.31808, view=uni)
-    LN12_14 = line(P=n9, Q=n10, lineModel=impedance, R1t=1.340559, X1t=2.786751, view=uni)
-    LN12_15 = line(P=n9, Q=n11, lineModel=impedance, R1t=0.720918, X1t=1.420056, view=uni)
-    LN12_16 = line(P=n9, Q=n12, lineModel=impedance, R1t=1.029105, X1t=2.163843, view=uni)
-    LN14_15 = line(P=n10, Q=n11, lineModel=impedance, R1t=2.40669, X1t=2.174733, view=uni)
-    LN16_17 = line(P=n12, Q=n13, lineModel=impedance, R1t=0.570636, X1t=2.094147, view=uni)
-    LN15_18 = line(P=n11, Q=n14, lineModel=impedance, R1t=1.168497, X1t=2.379465, view=uni)
-    LN18_19 = line(P=n14, Q=n15, lineModel=impedance, R1t=0.695871, X1t=1.406988, view=uni)
-    LN19_20 = line(P=n15, Q=n16, lineModel=impedance, R1t=0.37026, X1t=0.74052, view=uni)
-    LN10_20 = line(P=n17, Q=n16, lineModel=impedance, R1t=1.019304, X1t=2.27601, view=uni)
-    LN10_17 = line(P=n17, Q=n13, lineModel=impedance, R1t=0.352836, X1t=0.920205, view=uni)
-    LN10_21 = line(P=n17, Q=n18, lineModel=impedance, R1t=0.378972, X1t=0.815661, view=uni)
-    LN10_22 = line(P=n17, Q=n19, lineModel=impedance, R1t=0.791703, X1t=1.632411, view=uni)
-    LN21_22 = line(P=n18, Q=n19, lineModel=impedance, R1t=0.126324, X1t=0.257004, view=uni)
-    LN15_23 = line(P=n11, Q=n20, lineModel=impedance, R1t=1.089, X1t=2.19978, view=uni)
-    LN22_24 = line(P=n19, Q=n21, lineModel=impedance, R1t=1.25235, X1t=1.94931, view=uni)
-    LN23_24 = line(P=n20, Q=n21, lineModel=impedance, R1t=1.43748, X1t=2.9403, view=uni)
-    LN24_25 = line(P=n21, Q=n22, lineModel=impedance, R1t=2.052765, X1t=3.584988, view=uni)
-    LN25_26 = line(P=n22, Q=n23, lineModel=impedance, R1t=2.770416, X1t=4.1382, view=uni)
-    LN25_27 = line(P=n22, Q=n24, lineModel=impedance, R1t=1.190277, X1t=2.272743, view=uni)
-    LN27_29 = line(P=n24, Q=n25, lineModel=impedance, R1t=2.393622, X1t=4.522617, view=uni)
-    LN27_30 = line(P=n24, Q=n26, lineModel=impedance, R1t=3.486978, X1t=6.563403, view=uni)
-    LN29_30 = line(P=n25, Q=n26, lineModel=impedance, R1t=2.612511, X1t=4.936437, view=uni)
-    LN8_28 = line(P=n8, Q=n27, lineModel=impedance, R1t=11.08166, X1t=34.848, view=uni)
-    LN6_28 = line(P=n6, Q=n27, lineModel=impedance, R1t=2.944656, X1t=10.43698, view=uni)
+    LN1_2 = line(P=b1, Q=b2, lineModel=impedance, R1t=3.345408, X1t=10.0188, view=uni)
+    LN1_3 = line(P=b1, Q=b3, lineModel=impedance, R1t=7.875648, X1t=28.78445, view=uni)
+    LN2_4 = line(P=b2, Q=b4, lineModel=impedance, R1t=9.93168, X1t=30.26549, view=uni)
+    LN3_4 = line(P=b3, Q=b4, lineModel=impedance, R1t=2.299968, X1t=6.603696, view=uni)
+    LN2_5 = line(P=b2, Q=b5, lineModel=impedance, R1t=8.224128, X1t=34.55179, view=uni)
+    LN2_6 = line(P=b2, Q=b6, lineModel=impedance, R1t=10.12334, X1t=30.71851, view=uni)
+    LN4_6 = line(P=b4, Q=b6, lineModel=impedance, R1t=2.073456, X1t=7.213536, view=uni)
+    LN5_7 = line(P=b5, Q=b7, lineModel=impedance, R1t=8.01504, X1t=20.21184, view=uni)
+    LN6_7 = line(P=b6, Q=b7, lineModel=impedance, R1t=4.652208, X1t=14.28768, view=uni)
+    LN6_8 = line(P=b6, Q=b8, lineModel=impedance, R1t=2.09088, X1t=7.31808, view=uni)
+    LN12_14 = line(P=b12, Q=b14, lineModel=impedance, R1t=1.340559, X1t=2.786751, view=uni)
+    LN12_15 = line(P=b12, Q=b15, lineModel=impedance, R1t=0.720918, X1t=1.420056, view=uni)
+    LN12_16 = line(P=b12, Q=b16, lineModel=impedance, R1t=1.029105, X1t=2.163843, view=uni)
+    LN14_15 = line(P=b14, Q=b15, lineModel=impedance, R1t=2.40669, X1t=2.174733, view=uni)
+    LN16_17 = line(P=b16, Q=b17, lineModel=impedance, R1t=0.570636, X1t=2.094147, view=uni)
+    LN15_18 = line(P=b15, Q=b18, lineModel=impedance, R1t=1.168497, X1t=2.379465, view=uni)
+    LN18_19 = line(P=b18, Q=b19, lineModel=impedance, R1t=0.695871, X1t=1.406988, view=uni)
+    LN19_20 = line(P=b19, Q=b20, lineModel=impedance, R1t=0.37026, X1t=0.74052, view=uni)
+    LN10_20 = line(P=b10, Q=b20, lineModel=impedance, R1t=1.019304, X1t=2.27601, view=uni)
+    LN10_17 = line(P=b10, Q=b17, lineModel=impedance, R1t=0.352836, X1t=0.920205, view=uni)
+    LN10_21 = line(P=b10, Q=b21, lineModel=impedance, R1t=0.378972, X1t=0.815661, view=uni)
+    LN10_22 = line(P=b10, Q=b22, lineModel=impedance, R1t=0.791703, X1t=1.632411, view=uni)
+    LN21_22 = line(P=b21, Q=b22, lineModel=impedance, R1t=0.126324, X1t=0.257004, view=uni)
+    LN15_23 = line(P=b15, Q=b23, lineModel=impedance, R1t=1.089, X1t=2.19978, view=uni)
+    LN22_24 = line(P=b22, Q=b24, lineModel=impedance, R1t=1.25235, X1t=1.94931, view=uni)
+    LN23_24 = line(P=b23, Q=b24, lineModel=impedance, R1t=1.43748, X1t=2.9403, view=uni)
+    LN24_25 = line(P=b24, Q=b25, lineModel=impedance, R1t=2.052765, X1t=3.584988, view=uni)
+    LN25_26 = line(P=b25, Q=b26, lineModel=impedance, R1t=2.770416, X1t=4.1382, view=uni)
+    LN25_27 = line(P=b25, Q=b27, lineModel=impedance, R1t=1.190277, X1t=2.272743, view=uni)
+    LN27_29 = line(P=b27, Q=b29, lineModel=impedance, R1t=2.393622, X1t=4.522617, view=uni)
+    LN27_30 = line(P=b27, Q=b30, lineModel=impedance, R1t=3.486978, X1t=6.563403, view=uni)
+    LN29_30 = line(P=b29, Q=b30, lineModel=impedance, R1t=2.612511, X1t=4.936437, view=uni)
+    LN8_28 = line(P=b8, Q=b28, lineModel=impedance, R1t=11.08166, X1t=34.848, view=uni)
+    LN6_28 = line(P=b6, Q=b28, lineModel=impedance, R1t=2.944656, X1t=10.43698, view=uni)
     TR6_9 = transformer3ph(
-      H=n6,
-      X=n28,
+      H=b6,
+      X=b9,
       grounding1=solid,
       grounding2=solid,
       view=uni,
@@ -114,8 +114,8 @@ model ieee30_gd_faltas
       ll2=0.0006669343,
     )
     TR6_10 = transformer3ph(
-      H=n6,
-      X=n17,
+      H=b6,
+      X=b10,
       grounding1=solid,
       grounding2=solid,
       view=uni,
@@ -127,8 +127,8 @@ model ieee30_gd_faltas
       ll2=0.0160449,
     )
     TR9_10 = transformer3ph(
-      H=n28,
-      X=n17,
+      H=b9,
+      X=b10,
       grounding1=solid,
       grounding2=solid,
       view=uni,
@@ -139,8 +139,8 @@ model ieee30_gd_faltas
       ll2=0.003174351,
     )
     TR4_12 = transformer3ph(
-      H=n4,
-      X=n9,
+      H=b4,
+      X=b12,
       grounding1=solid,
       grounding2=solid,
       view=uni,
@@ -152,8 +152,8 @@ model ieee30_gd_faltas
       ll2=0.00738758,
     )
     TR12_13 = transformer3ph(
-      H=n9,
-      X=n29,
+      H=b12,
+      X=b13,
       grounding1=solid,
       grounding2=solid,
       view=uni,
@@ -164,8 +164,8 @@ model ieee30_gd_faltas
       ll2=0.0004488981,
     )
     TR28_27 = transformer3ph(
-      H=n27,
-      X=n24,
+      H=b28,
+      X=b27,
       grounding1=solid,
       grounding2=solid,
       view=uni,
@@ -176,44 +176,44 @@ model ieee30_gd_faltas
       n2=0.25,
       ll2=0.01142766,
     )
-    LN9_11 = line(P=n28, Q=n30, lineModel=impedance, R1t=0, X1t=0.25168, view=uni)
-    CH1 = capacitor3ph(P=n1, input=power, Qn=4680000, Vn=132000, view=uni)
-    CH2 = capacitor3ph(P=n2, input=power, Qn=8440000, Vn=132000, view=uni)
-    CH3 = capacitor3ph(P=n3, input=power, Qn=2460000, Vn=132000, view=uni)
-    CH4 = capacitor3ph(P=n4, input=power, Qn=2710000, Vn=132000, view=uni)
-    CH5 = capacitor3ph(P=n5, input=power, Qn=3110000, Vn=132000, view=uni)
-    CH6 = capacitor3ph(P=n6, input=power, Qn=4270000, Vn=132000, view=uni)
-    CH7 = capacitor3ph(P=n7, input=power, Qn=1870000, Vn=132000, view=uni)
-    CH8 = capacitor3ph(P=n8, input=power, Qn=2590000, Vn=132000, view=uni)
-    CH28 = capacitor3ph(P=n27, input=power, Qn=2790000, Vn=132000, view=uni)
-    SH10 = capacitor3ph(P=n17, input=power, Qn=19000000, Vn=33000, view=uni)
-    SH24 = capacitor3ph(P=n21, input=power, Qn=4300000, Vn=33000, view=uni)
-    LD2 = cpl_ac3(S=n2, view=uni, P=21700000, Q=12700000, Imax=10000, angle=int, Vn=132000)
-    LD3 = cpl_ac3(S=n3, view=uni, P=2400000, Q=1200000, Imax=10000, angle=int, Vn=132000)
-    LD4 = cpl_ac3(S=n4, view=uni, P=7600000, Q=1600000, Imax=10000, angle=int, Vn=132000)
-    LD5 = cpl_ac3(S=n5, view=uni, P=94200000, Q=19000000, Imax=10000, angle=int, Vn=132000)
-    LD7 = cpl_ac3(S=n7, view=uni, P=22800000, Q=10900000, Imax=10000, angle=int, Vn=132000)
-    LD8 = cpl_ac3(S=n8, view=uni, P=30000000, Q=30000000, Imax=10000, angle=int, Vn=132000)
-    LD10 = cpl_ac3(S=n17, view=uni, P=5800000, Q=2000000, Imax=10000, angle=int, Vn=33000)
-    LD12 = cpl_ac3(S=n9, view=uni, P=11200000, Q=7500000, Imax=10000, angle=int, Vn=33000)
-    LD14 = cpl_ac3(S=n10, view=uni, P=6200000, Q=1600000, Imax=10000, angle=int, Vn=33000)
-    LD15 = cpl_ac3(S=n11, view=uni, P=8200000, Q=2500000, Imax=10000, angle=int, Vn=33000)
-    LD16 = cpl_ac3(S=n12, view=uni, P=3500000, Q=1800000, Imax=10000, angle=int, Vn=33000)
-    LD17 = cpl_ac3(S=n13, view=uni, P=9000000, Q=5800000, Imax=10000, angle=int, Vn=33000)
-    LD18 = cpl_ac3(S=n14, view=uni, P=3200000, Q=900000, Imax=10000, angle=int, Vn=33000)
-    LD19 = cpl_ac3(S=n15, view=uni, P=9500000, Q=3400000, Imax=10000, angle=int, Vn=33000)
-    LD20 = cpl_ac3(S=n16, view=uni, P=2200000, Q=700000, Imax=10000, angle=int, Vn=33000)
-    LD21 = cpl_ac3(S=n18, view=uni, P=17500000, Q=11200000, Imax=10000, angle=int, Vn=33000)
-    LD23 = cpl_ac3(S=n20, view=uni, P=3200000, Q=1600000, Imax=10000, angle=int, Vn=33000)
-    LD24 = cpl_ac3(S=n21, view=uni, P=8700000, Q=6700000, Imax=10000, angle=int, Vn=33000)
-    LD26 = cpl_ac3(S=n23, view=uni, P=3500000, Q=2300000, Imax=10000, angle=int, Vn=33000)
-    LD29 = cpl_ac3(S=n25, view=uni, P=2400000, Q=900000, Imax=10000, angle=int, Vn=33000)
-    LD30 = cpl_ac3(S=n26, view=uni, P=10600000, Q=1900000, Imax=10000, angle=int, Vn=33000)
-    EQ1 = equivalent_grid(S=n1, grounding=solid, Vn=132000, Scc=600000000, xr=10, flowBus=slack, Vset=1.06, view=uni)
+    LN9_11 = line(P=b9, Q=b11, lineModel=impedance, R1t=0, X1t=0.25168, view=uni)
+    CH1 = capacitor3ph(P=b1, input=power, Qn=4680000, Vn=132000, view=uni)
+    CH2 = capacitor3ph(P=b2, input=power, Qn=8440000, Vn=132000, view=uni)
+    CH3 = capacitor3ph(P=b3, input=power, Qn=2460000, Vn=132000, view=uni)
+    CH4 = capacitor3ph(P=b4, input=power, Qn=2710000, Vn=132000, view=uni)
+    CH5 = capacitor3ph(P=b5, input=power, Qn=3110000, Vn=132000, view=uni)
+    CH6 = capacitor3ph(P=b6, input=power, Qn=4270000, Vn=132000, view=uni)
+    CH7 = capacitor3ph(P=b7, input=power, Qn=1870000, Vn=132000, view=uni)
+    CH8 = capacitor3ph(P=b8, input=power, Qn=2590000, Vn=132000, view=uni)
+    CH28 = capacitor3ph(P=b28, input=power, Qn=2790000, Vn=132000, view=uni)
+    SH10 = capacitor3ph(P=b10, input=power, Qn=19000000, Vn=33000, view=uni)
+    SH24 = capacitor3ph(P=b24, input=power, Qn=4300000, Vn=33000, view=uni)
+    LD2 = cpl_ac3(S=b2, view=uni, P=21700000, Q=12700000, Imax=10000, angle=int, Vn=132000)
+    LD3 = cpl_ac3(S=b3, view=uni, P=2400000, Q=1200000, Imax=10000, angle=int, Vn=132000)
+    LD4 = cpl_ac3(S=b4, view=uni, P=7600000, Q=1600000, Imax=10000, angle=int, Vn=132000)
+    LD5 = cpl_ac3(S=b5, view=uni, P=94200000, Q=19000000, Imax=10000, angle=int, Vn=132000)
+    LD7 = cpl_ac3(S=b7, view=uni, P=22800000, Q=10900000, Imax=10000, angle=int, Vn=132000)
+    LD8 = cpl_ac3(S=b8, view=uni, P=30000000, Q=30000000, Imax=10000, angle=int, Vn=132000)
+    LD10 = cpl_ac3(S=b10, view=uni, P=5800000, Q=2000000, Imax=10000, angle=int, Vn=33000)
+    LD12 = cpl_ac3(S=b12, view=uni, P=11200000, Q=7500000, Imax=10000, angle=int, Vn=33000)
+    LD14 = cpl_ac3(S=b14, view=uni, P=6200000, Q=1600000, Imax=10000, angle=int, Vn=33000)
+    LD15 = cpl_ac3(S=b15, view=uni, P=8200000, Q=2500000, Imax=10000, angle=int, Vn=33000)
+    LD16 = cpl_ac3(S=b16, view=uni, P=3500000, Q=1800000, Imax=10000, angle=int, Vn=33000)
+    LD17 = cpl_ac3(S=b17, view=uni, P=9000000, Q=5800000, Imax=10000, angle=int, Vn=33000)
+    LD18 = cpl_ac3(S=b18, view=uni, P=3200000, Q=900000, Imax=10000, angle=int, Vn=33000)
+    LD19 = cpl_ac3(S=b19, view=uni, P=9500000, Q=3400000, Imax=10000, angle=int, Vn=33000)
+    LD20 = cpl_ac3(S=b20, view=uni, P=2200000, Q=700000, Imax=10000, angle=int, Vn=33000)
+    LD21 = cpl_ac3(S=b21, view=uni, P=17500000, Q=11200000, Imax=10000, angle=int, Vn=33000)
+    LD23 = cpl_ac3(S=b23, view=uni, P=3200000, Q=1600000, Imax=10000, angle=int, Vn=33000)
+    LD24 = cpl_ac3(S=b24, view=uni, P=8700000, Q=6700000, Imax=10000, angle=int, Vn=33000)
+    LD26 = cpl_ac3(S=b26, view=uni, P=3500000, Q=2300000, Imax=10000, angle=int, Vn=33000)
+    LD29 = cpl_ac3(S=b29, view=uni, P=2400000, Q=900000, Imax=10000, angle=int, Vn=33000)
+    LD30 = cpl_ac3(S=b30, view=uni, P=10600000, Q=1900000, Imax=10000, angle=int, Vn=33000)
+    EQ1 = equivalent_grid(S=b1, grounding=solid, Vn=132000, Scc=600000000, xr=10, flowBus=slack, Vset=1.06, view=uni)
     GS2 = wfsm(
-      S=n2,
-      shaft=n31,
-      f=n32,
+      S=b2,
+      shaft=sh2,
+      f=fd2,
       fn=gnd,
       view=uni,
       Rs=0.5808,
@@ -229,12 +229,12 @@ model ieee30_gd_faltas
       flowQmin=-40000000,
       flowQmax=50000000,
     )
-    JG2 = inertia(p=n31, J=1000)
-    IF2 = idc(p=gnd, n=n32, I=100)
+    JG2 = inertia(p=sh2, J=1000)
+    IF2 = idc(p=gnd, n=fd2, I=100)
     GS5 = wfsm(
-      S=n5,
-      shaft=n33,
-      f=n34,
+      S=b5,
+      shaft=sh5,
+      f=fd5,
       fn=gnd,
       view=uni,
       Rs=0.69696,
@@ -250,12 +250,12 @@ model ieee30_gd_faltas
       flowQmin=-40000000,
       flowQmax=40000000,
     )
-    JG5 = inertia(p=n33, J=1000)
-    IF5 = idc(p=gnd, n=n34, I=100)
+    JG5 = inertia(p=sh5, J=1000)
+    IF5 = idc(p=gnd, n=fd5, I=100)
     GS8 = wfsm(
-      S=n8,
-      shaft=n35,
-      f=n36,
+      S=b8,
+      shaft=sh8,
+      f=fd8,
       fn=gnd,
       view=uni,
       Rs=0.69696,
@@ -271,12 +271,12 @@ model ieee30_gd_faltas
       flowQmin=-10000000,
       flowQmax=40000000,
     )
-    JG8 = inertia(p=n35, J=1000)
-    IF8 = idc(p=gnd, n=n36, I=100)
+    JG8 = inertia(p=sh8, J=1000)
+    IF8 = idc(p=gnd, n=fd8, I=100)
     GS11 = wfsm(
-      S=n30,
-      shaft=n37,
-      f=n38,
+      S=b11,
+      shaft=sh11,
+      f=fd11,
       fn=gnd,
       view=uni,
       Rs=0.008066667,
@@ -292,12 +292,12 @@ model ieee30_gd_faltas
       flowQmin=-6000000,
       flowQmax=24000000,
     )
-    JG11 = inertia(p=n37, J=1000)
-    IF11 = idc(p=gnd, n=n38, I=100)
+    JG11 = inertia(p=sh11, J=1000)
+    IF11 = idc(p=gnd, n=fd11, I=100)
     GS13 = wfsm(
-      S=n29,
-      shaft=n39,
-      f=n40,
+      S=b13,
+      shaft=sh13,
+      f=fd13,
       fn=gnd,
       view=uni,
       Rs=0.008066667,
@@ -313,16 +313,16 @@ model ieee30_gd_faltas
       flowQmin=-6000000,
       flowQmax=24000000,
     )
-    JG13 = inertia(p=n39, J=1000)
-    IF13 = idc(p=gnd, n=n40, I=100)
-    DG12 = cpl_ac3(S=n9, view=uni, pdir=gen, P=P_gd12, Q=0, Imax=10000, angle=int, Vn=33000)
-    DG18 = cpl_ac3(S=n14, view=uni, pdir=gen, P=P_gd18, Q=0, Imax=10000, angle=int, Vn=33000)
-    FLT2 = fault(F=n2, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni, disabled=true)
-    FLT4 = fault(F=n4, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni, disabled=true)
-    FLT5 = fault(F=n5, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni, disabled=true)
-    FLT8 = fault(F=n8, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni, disabled=true)
-    FLT12 = fault(F=n9, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni)
-    FLT18 = fault(F=n14, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni, disabled=true)
+    JG13 = inertia(p=sh13, J=1000)
+    IF13 = idc(p=gnd, n=fd13, I=100)
+    DG12 = cpl_ac3(S=b12, view=uni, pdir=gen, P=P_gd12, Q=0, Imax=10000, angle=int, Vn=33000)
+    DG18 = cpl_ac3(S=b18, view=uni, pdir=gen, P=P_gd18, Q=0, Imax=10000, angle=int, Vn=33000)
+    FLT2 = fault(F=b2, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni, disabled=true)
+    FLT4 = fault(F=b4, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni, disabled=true)
+    FLT5 = fault(F=b5, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni, disabled=true)
+    FLT8 = fault(F=b8, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni, disabled=true)
+    FLT12 = fault(F=b12, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni)
+    FLT18 = fault(F=b18, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni, disabled=true)
     GN1 = ground(p=gnd)
     GN2 = ground(p=gnd)
     GN3 = ground(p=gnd)
