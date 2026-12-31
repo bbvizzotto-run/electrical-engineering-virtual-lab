@@ -2082,7 +2082,7 @@ const faceCtl = attachFaceController({
   onBlocked: (b) => { if (lessonPartName && b.reason === 'disabled') { say(tr('lesson.widgetStopped')); showLessonBar(); } else say(tr(b.reason === 'disabled' ? 'widget.blocked' : b.reason === 'component-disabled' ? 'widget.blockedComponent' : 'widget.err.typed.format')); },
 });
 /** Development only: the regenerated drawings as images beside the report, in a temporary read-only layer over the page. Nothing here reaches the document, the autosave or the history. */
-async function showRegenerationPreview(result, regenerationReport) {
+async function showRegenerationPreview(result, regenerationReport, current = () => true) {
   const {previewModel} = await import('../../assets/js/fastsim/layout-regeneration.js');
   const {circuitImage} = await import('../../assets/js/editor/view/circuit-image.js');
   document.getElementById('layout-dev-preview')?.remove();
@@ -2110,7 +2110,7 @@ async function showRegenerationPreview(result, regenerationReport) {
     fig.append(cap, box);
     layer.append(fig);
   }
-  document.body.append(layer);
+  if (current()) document.body.append(layer);   // a result that the document or a later click has overtaken is dropped
 }
 if (devLayout) {
   $('#layout-dev').hidden = false;
@@ -2118,18 +2118,23 @@ if (devLayout) {
   select.value = devHierarchy ? 'hierarchy' : 'conventional';
   select.addEventListener('change', () => { devHierarchy = select.value === 'hierarchy'; });
   // Development only: draws the open model again on a temporary copy, with both profiles from the same connectivity, and reports what each gave. Nothing is installed.
+  let regen = null;   // guard of the asynchronous action (assets/js/fastsim/layout-regeneration.js, regenerationSession)
+  const functionalState = () => JSON.stringify([wholeModel(), path.length, symbolView, doc.toJSON()]);   // model, context and drawing, with unsaved changes
   $('#layout-dev-regen').addEventListener('click', async () => {
     try {
       // The snapshot is taken before the (asynchronous) import: the model and the drawing on screen, with unsaved changes, in one coherent copy. Contexts that are not the root model are refused.
       const contextRefused = path.length > 0 || symbolView;
-      const snapshot = contextRefused ? null : structuredClone(wholeModel()), drawing = contextRefused ? '' : JSON.stringify(doc.toJSON());
-      const {regenerateLayout, regenerationReport} = await import('../../assets/js/fastsim/layout-regeneration.js');
-      const stale = !contextRefused && (path.length > 0 || symbolView || JSON.stringify(doc.toJSON()) !== drawing);
-      const result = contextRefused || stale ? {ok: false, refused: [{code: contextRefused ? 'context' : 'stale'}], timings: {}} : regenerateLayout(snapshot);
+      const snapshot = contextRefused ? null : structuredClone(wholeModel()), before = contextRefused ? null : functionalState();
+      const mod = await import('../../assets/js/fastsim/layout-regeneration.js');
+      regen ??= mod.regenerationSession(functionalState);
+      const token = contextRefused ? null : regen.begin(before);
+      const current = () => !token || regen.isCurrent(token);
+      const result = contextRefused ? {ok: false, refused: [{code: 'context'}], timings: {}} : mod.regenerateLayout(snapshot);
+      if (!current()) { log(tr('layout.devRefusal.stale'), 'warn'); return; }
       window.__devLayoutRegeneration = result;   // for the browser checks; never read by the application
-      for (const line of regenerationReport(result, tr)) log(line, result.ok ? 'info' : 'warn');
+      for (const line of mod.regenerationReport(result, tr)) log(line, result.ok ? 'info' : 'warn');
       say(tr(result.ok ? 'layout.devRegenDone' : 'layout.devRegenRefusedShort'));
-      if (result.ok) await showRegenerationPreview(result, regenerationReport);
+      if (result.ok) await showRegenerationPreview(result, mod.regenerationReport, current);
     } catch (e) { log(String(e?.message ?? e), 'error'); }
   });
 }
