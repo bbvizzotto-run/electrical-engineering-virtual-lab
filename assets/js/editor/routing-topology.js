@@ -161,7 +161,7 @@ const CONVERTER_TAPS = Object.freeze({voltmeter: 'p'});
  * (a transformer, a machine, a second source, a branch that forks) means no recognition: the caller keeps its other candidates.
  *
  * Variants: `buck` (switch, then inductor; the freewheel diode or the synchronous switch is a shunt at the switched node), `boost` (inductor, then a diode or synchronous switch
- * in series; the switch is the shunt), `buck-boost` (inverting: switch in series, inductor as the shunt, the diode reversed towards the output). Input and output filters
+ * in series; the switch is the shunt), `buck-boost` (inverting: switch in series, inductor as the shunt, the diode reversed towards the output), `buck-boost-noninverting` (a buck half and a boost half around the same series inductor: switch, inductor, switch or diode, with a freewheel at the first node and an active switch at the second). Input and output filters
  * (series R/L, shunt C/R and their meters) around the core are kept in the ladder.
  * Returns the single recognized converter, or null (zero or more than one candidate is no recognition).
  * Output: {kind, synchronous, source, nets:[net], chain:[{id,type,role,fromPort,toPort,from,to}], shunts:{net:[[{id,type,role,topPort,bottomPort,top,bottom}]]}, taps:[{id,port,net,type}], core:{first,second,node}, reference}
@@ -267,7 +267,12 @@ export function findDcDcConverters(components, {references = [], roles = CONVERT
       if (reversed) found.push({kind: 'buck-boost', synchronous: b.role === 'switch', first: a, second: b, node: nodes});
     }
   }
+  // the non-inverting buck-boost (four switches, or two plus two diodes): a buck half and a boost half that share THE SAME inductor, in that order, form one converter
+  if (found.length === 2 && found[0].kind === 'buck' && found[1].kind === 'boost' && found[0].second.id === found[1].first.id) {
+    const [h, t] = found;
+    found.splice(0, 2, {kind: 'buck-boost-noninverting', synchronous: h.synchronous || t.synchronous, first: h.first, second: t.second, node: [...new Set([...h.node, ...t.node])], inductor: h.second.id});
+  }
   if (found.length !== 1) return [];
   const f = found[0];
-  return [{kind: f.kind, synchronous: f.synchronous, source: source.id, reference: [...refs], nets, chain, shunts: Object.fromEntries(shunts), taps: tapsOn, core: {first: f.first.id, second: f.second.id, nodes: f.node}}];
+  return [{kind: f.kind, synchronous: f.synchronous, source: source.id, reference: [...refs], nets, chain, shunts: Object.fromEntries(shunts), taps: tapsOn, core: {first: f.first.id, second: f.second.id, nodes: f.node, ...(f.inductor ? {inductor: f.inductor} : {})}}];
 }

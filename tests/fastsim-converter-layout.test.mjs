@@ -197,3 +197,18 @@ test('frame: a return drawn far below the ladder is not discounted for the extra
   assert.equal(stretched.frame.ideal.length, near.frame.ideal.length, 'the ideal does not grow with the chosen height');
   assert.ok(stretched.frame.length < stretched.frame.measured.length, 'the extra length is charged, not forgiven');
 });
+
+test('non-inverting buck-boost (four switches): recognized by connectivity; the drawing keeps the circuit, and when the ladder is refused the report says why', () => {
+  const nl = withMeters(FIX.buckBoostNI()), conv = findDcDcConverters(nl, {references: ['0']});
+  assert.equal(conv.length, 1);
+  assert.equal(conv[0].kind, 'buck-boost-noninverting');
+  assert.equal(conv[0].core.inductor, 'Lx');
+  const r = draw(nl), t = r.stats.hierarchyTrial;
+  assert.equal(t.converter.kind, 'buck-boost-noninverting');
+  assert.ok(t.selected, JSON.stringify(t.rejected));
+  // today the ladder of this variant is refused by the soundness guard: the visible name of the gate net (`ga`) is not shown on a direct wire; the generic bands are selected
+  if (!t.converter.ladder) assert.deepEqual(t.converter.ladderRejected, ['soundness']);
+  const g = regenerateLayout(modelOf(nl));
+  assert.ok(g.ok && g.valid);
+  for (const p of Object.values(g.profiles)) assert.equal(p.differences.equal, true, JSON.stringify(p.differences));
+});
