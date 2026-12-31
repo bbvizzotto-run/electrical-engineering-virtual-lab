@@ -412,7 +412,33 @@ layout e mestre para o aspecto inicial, sem exigir editor de mestres. Guardar ca
 compatível como objeto nativo efetivamente editável (não uma imagem do slide inteiro).
 Preservar a aparência inicial tanto quanto possível e permitir retomar o tema do Lecture.
 Converter equações OMML para LaTeX **quando houver conversão validada**, mantendo fallback
-visual e diagnóstico quando não houver. Não prometer fidelidade total de fontes, agrupamentos,
+visual e diagnóstico quando não houver.
+
+**Equações do MathType (requisito acrescentado em 31/12/2026).** Distinguir OMML nativo de
+matemática do Office, MathType legado (objetos OLE/CFB com dados MTEF, eventualmente
+prévia WMF/EMF) e equações que chegam apenas como imagens/SVG ou de add-ins modernos.
+Inspecionar relações e conteúdo do pacote para identificar a representação real, sem assumir
+que todo objeto MathType é OMML nem que toda prévia gráfica contém MTEF. Priorizar extração
+determinística MTEF → LaTeX (ou MTEF → MathML → LaTeX, reutilizando a infraestrutura de
+equações do Lecture). Investigar [SheetJS/js-cfb](https://github.com/SheetJS/js-cfb)
+(JavaScript, Apache-2.0, leitura de contêiner OLE/CFB), [zhexiao/mtef-go](https://github.com/zhexiao/mtef-go)
+(Go, Apache-2.0, candidato de referência para decodificação MTEF → LaTeX) e
+[jure/mathtype_to_mathml](https://github.com/jure/mathtype_to_mathml)
+(Ruby/XSLT, MIT declarado no gemspec; dependências/proveniência ainda a auditar).
+Não incorporar runtime Ruby/Go ou software proprietário MathType por padrão; avaliar
+reaproveitamento seletivo/porta JavaScript ou WASM apenas se justificado e auditado.
+Nenhum conversor MTEF foi validado neste levantamento. Criar corpus de PPTX reais com
+MathType e OMML (frações, matrizes, integrais, símbolos gregos, vetores, subscritos e
+sobrescritos, fontes especiais, equações aninhadas), comparar representação visual e
+semântica e testar edição e persistência LaTeX. Não ativar OLE nem macros; limitar
+extração binária. Quando a estrutura não for recuperável ou a conversão for incerta,
+preservar prévia visual sanitizada, posicionamento e diagnóstico, com possibilidade
+de substituição manual por LaTeX; OCR/IA apenas opcional com revisão do professor e
+aviso de possíveis erros matemáticos. O suporte integral a MTEF não bloqueia a primeira
+versão de importação, mas a preservação visual e a indicação explícita de que a
+equação não é editável são critérios desde a primeira entrega.
+
+Não prometer fidelidade total de fontes, agrupamentos,
 SmartArt, gráficos, tabelas, transições e animações; fallback estático por objeto (imagem/SVG
 sanitizado) quando possível, marcado como não editável estruturalmente, com relatório por slide
 e elemento de aproximações, perdas e incompatibilidades. Não converter slides completos em
@@ -426,7 +452,7 @@ sanitizar HTML/SVG/links e conteúdo de notas pelo caminho existente, respeitar 
 executar código importado na origem do editor. Informar recursos rejeitados. Preferir
 processamento pesado em Worker quando compatível com o parser escolhido.
 
-**Aceitação:** corpus autorizado de aulas reais de professores de diferentes áreas e formatos
+**Aceitação:** corpus autorizado de aulas reais de professores de diferentes áreas e formatos (incluindo MathType legado)
 (16:9/4:3, texto português com acentos, equações, imagens, formas e notas); comparar imagens de
 referência de PowerPoint/LibreOffice, dimensões e conteúdo estrutural, medir proporção de objetos
 efetivamente editáveis, tempo/memória e tamanho do carregamento sob demanda. Confirmar edição
