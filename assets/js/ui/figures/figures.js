@@ -124,10 +124,13 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   async function getPlotly() {
     if (!plotly) {
       note.textContent = tr('loading');
-      plotly = await loadPlotly();
-      await ready;
-      if (locales) registerPlotlyLocales(plotly, locales);
-      renderNote();
+      note.dataset.picture = 'wait'; // o retrato para o PDF de uma aula espera (lesson-picture.js)
+      try {
+        plotly = await loadPlotly();
+        await ready;
+        if (locales) registerPlotlyLocales(plotly, locales);
+        renderNote();
+      } finally { setTimeout(() => { delete note.dataset.picture; }, 0); } // depois de quem esperava começar a desenhar
     }
     return plotly;
   }

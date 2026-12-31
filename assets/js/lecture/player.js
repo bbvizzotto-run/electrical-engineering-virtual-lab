@@ -852,25 +852,35 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       .map(element => ({ element, state: element.dataset.appState, status: element.querySelector(':scope > .app-status') }));
     for (const { element } of opened) mountApp(element);
     const found = new Map();
+    // Frames can divide a thread: while one opens or makes its picture, the others are silent. So the silence of each one counts from the last sign of any.
+    let heard = 0;
     const ask = async element => {
       const from = Date.now();
       while (!given && element.dataset.appState === 'loading' && Date.now() - from < 60000) await patience(100);
       const frame = element.querySelector(':scope > .app-frame');
       if (given || element.dataset.appState !== 'open' || !frame) return;
+      heard = Date.now();
       const id = `p${Math.random().toString(36).slice(2)}`;
-      let listen = null;
+      let listen = null, timer = 0;
       const answer = await new Promise(resolve => {
-        let timer = window.setTimeout(() => resolve(null), 3000);
+        // One that can answer says so soon. Its picture can take longer.
+        let limit = 10000;
+        const wait = () => {
+          const left = heard + limit - Date.now();
+          if (left > 0) timer = window.setTimeout(wait, left); else resolve(null);
+        };
         listen = ({ source, data }) => {
           if (source !== frame.contentWindow || data?.type !== 'eevl-lesson-picture' || data.id !== id) return;
-          window.clearTimeout(timer);
-          if (data.svg === undefined) { timer = window.setTimeout(() => resolve(null), 20000); return; }
+          heard = Date.now();
+          if (data.svg === undefined) { limit = 30000; return; }
           resolve(data);
         };
         window.addEventListener('message', listen);
         void stopped.then(() => resolve(null));
+        wait();
         frame.contentWindow.postMessage({ type: 'eevl-lesson-picture', id }, '*');
       });
+      window.clearTimeout(timer);
       window.removeEventListener('message', listen);
       const { svg, width, height } = answer ?? {};
       if (given || typeof svg !== 'string' || !svg.startsWith('<svg') || svg.length > 16000000 || ![width, height].every(size => Number.isFinite(size) && size > 0 && size < 20000)) return;

@@ -103,10 +103,10 @@ Quando a aula vira [PDF](EEVL-LECTURE-PDF.md#simuladores), ela pede a cada quadr
 | De | Para | Mensagem |
 | --- | --- | --- |
 | Aula | Aplicativo | `{type: 'eevl-lesson-picture', id}` |
-| Aplicativo | Aula | `{type: 'eevl-lesson-picture', id}`: sabe fazer, e vai responder. Sem isto em 3 s, a aula deixa o quadro para a impressão do navegador |
+| Aplicativo | Aula | `{type: 'eevl-lesson-picture', id}`: sabe fazer, e vai responder. Depois de 10 s sem isto, contados do último quadro que abriu ou respondeu, a aula deixa o quadro para a impressão do navegador |
 | Aplicativo | Aula | `{type: 'eevl-lesson-picture', id, svg, width, height}`: o retrato, com até 16 milhões de caracteres. `svg` é `null` quando não deu certo |
 
-Só a janela que contém o quadro, ou uma em volta dela, é atendida, e só num slide (`lesson=1`), onde a página mostra o que a aula entregou e nada do navegador do leitor. O retrato espera a página parar de mudar, por no máximo 2 s, e só lê a página. Um elemento com `data-picture="none"` fica de fora, como a barra de botões de um gráfico do Plotly.
+Só a janela que contém o quadro, ou uma em volta dela, é atendida, e só num slide (`lesson=1`), onde a página mostra o que a aula entregou e nada do navegador do leitor. O retrato espera a página parar de mudar, por no máximo 2 s, e só lê a página. Quem ainda está carregando o que vai mostrar, sem mudar nada enquanto isso, diz isso num elemento com `data-picture="wait"`: o retrato espera ele sair, por no máximo 15 s, e só então conta os 2 s. O painel de figuras faz isso enquanto o Plotly carrega. Um elemento com `data-picture="none"` fica de fora, como a barra de botões de um gráfico do Plotly.
 
 ## Reprodução
 
