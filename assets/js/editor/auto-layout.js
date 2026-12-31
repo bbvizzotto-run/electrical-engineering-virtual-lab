@@ -932,7 +932,7 @@ export function repairLabelsOnText(state0,registry,{helpers,bodyOf,textItems,gri
       const w=st.wires.find(x=>[x.from,x.to].some(e=>e.componentId===id)); if(!w) continue;
       const baseDefects=defectIds(st,registry,bodyOf,{free:w.id});
       let best=null, local=0, proposed=0, yielded=0;
-      const own=()=>{ if(local++>=12) return false; proposed++; return tick(); };
+      const own=()=>{ if(local>=12||!tick()) return false; local++; proposed++; return true; };   // a proposal is counted only once the budget has accepted it
       for(const cand of stubVariants(st,registry,{w,helpers,bodyOf,grid,tick:own})){
         yielded++;
         const cp=pairsOf(cand);
