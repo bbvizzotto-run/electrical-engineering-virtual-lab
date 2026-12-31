@@ -675,6 +675,39 @@ export function hierarchyStatChecks(base, found) {
 }
 // Mechanical spans the power/thermal rows, to their right and above control and widgets.
 const WIDGET_LABEL_ROOM = 160;   // room for a net label between two widgets or between the commands and the results
+const WIDGET_BANDS = ['power','interface','thermal','mechanical','control','signal'];   // the order in which the bands are laid out
+const WIDGET_KEY_ORDER = (a, b) => a[0]-b[0] || a[1]-b[1] || a[2]-b[2];
+const isWidgetBand = g => String(g).startsWith('widget-');
+/**
+ * The ordering key of each widget by the parts it connects to (docs/VISUAL-EDITOR.md, "Ordenação funcional dos widgets"). `nets` is the Map of nets of the layout (each with
+ * `pins: [{comp, port}]`), `groupOf(id)` the band of a component and `positionOf(id)` its {x, y}. A COMMAND (a widget `signal-out` pin) is keyed by the part that it DRIVES: a
+ * `signal-in` pin of a non-widget on the same net; a RESULT (a widget `signal-in` pin) by the part that it READS: a `signal-out` pin of a non-widget. There is no fallback: a net without a
+ * complementary pin (only other inputs, only other widgets, a one-pin net) gives the widget no key, and a generic pin is never taken for a source or a destination. The key is
+ * [band, y, x] of the earliest such part; a widget with several connected pins takes the smallest. One pass per net computes the smallest key of the drivers and of the readers
+ * once, and each widget pin of the net reads it: O(pins + widgets).
+ * @returns {Map<string, number[]>} widget id -> key (widgets without a key are absent)
+ */
+export function widgetOrderKeys(nets, groupOf, positionOf) {
+  const keys = new Map();
+  for (const n of nets.values()) {
+    let drive = null, read = null;   // the smallest key of a part that READS the net (`signal-in`) and of one that DRIVES it (`signal-out`)
+    const widgets = [];
+    for (const p of n.pins) {
+      const g = groupOf(p.comp.id);
+      if (isWidgetBand(g)) { if (p.port.kind === 'signal-out' || p.port.kind === 'signal-in') widgets.push(p); continue; }
+      if (p.port.kind !== 'signal-in' && p.port.kind !== 'signal-out') continue;
+      const q = positionOf(p.comp.id), band = WIDGET_BANDS.indexOf(g), key = [band < 0 ? WIDGET_BANDS.length : band, q.y, q.x];
+      if (p.port.kind === 'signal-in') { if (!read || WIDGET_KEY_ORDER(key, read) < 0) read = key; }
+      else if (!drive || WIDGET_KEY_ORDER(key, drive) < 0) drive = key;
+    }
+    for (const w of widgets) {
+      const key = w.port.kind === 'signal-out' ? read : drive;   // a command drives the readers of its net; a result reads the drivers of its net
+      const old = keys.get(w.comp.id);
+      if (key && (!old || WIDGET_KEY_ORDER(key, old) < 0)) keys.set(w.comp.id, key);
+    }
+  }
+  return keys;
+}
 const HIERARCHY_ROW = {power: 0, interface: 0, thermal: 1, control: 2, 'widget-control': 3, 'widget-result': 3};
 /** Count ordered pairs that do not follow the preferred bands. Mechanical spans
  * the power/thermal rows, so it is compared horizontally to both. */
@@ -2414,9 +2447,20 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     // keep their offsets from it, and the order of the members is reading order with the id as the tie-break (the whole layout follows the order of the netlist: no independence from the order of the input is claimed).
     const connectedPorts = new Set();
     for (const n of nets.values()) if (n.pins.length > 1 || n.reference) for (const p of n.pins) connectedPorts.add(p.comp.id+'.'+p.port.id);
+    // The order of the members follows the signals (docs/VISUAL-EDITOR.md, "Ordenação funcional dos widgets"): a command is placed by the part it DRIVES, a result by the part it
+    // READS, both found through the nets by connectivity, never by name. The key is the band of that part (the order the bands are laid out: power, interface, thermal,
+    // mechanical, control), then its reading position inside the band; a widget with several connected inputs takes the earliest of its ports; a widget with no part on its
+    // nets with the COMPLEMENTARY direction (a one-pin net, only other widgets, or a result next to inputs only) has no key and keeps the reading order after the ones that
+    // have one: no source or destination is guessed from mere incidence (`widgetOrderKeys`). The id is the last tie-break.
+    const widgetEnds = widgetOrderKeys(nets, id => groups.get(id), id => placement.get(id));
+    const byEnds = (m,n) => {
+      const a = widgetEnds.get(m.id), b = widgetEnds.get(n.id);
+      if (a && b) return WIDGET_KEY_ORDER(a, b);
+      return a ? -1 : b ? 1 : 0;
+    };
     const arrange = (g, cols, mode) => {
       if (!bounds.has(g)) return;
-      const members = [...byGroup.get(g)].sort((m,n) => placement.get(m.id).y-placement.get(n.id).y || placement.get(m.id).x-placement.get(n.id).x || (m.id < n.id ? -1 : m.id > n.id ? 1 : 0));
+      const members = [...byGroup.get(g)].sort((m,n) => byEnds(m,n) || placement.get(m.id).y-placement.get(n.id).y || placement.get(m.id).x-placement.get(n.id).x || (m.id < n.id ? -1 : m.id > n.id ? 1 : 0));
       const colGap = snapTo(WIDGET_LABEL_ROOM,G), rowGap = snapTo(100,G), n = members.length;
       const boxes = new Array(n), pin = new Array(n);
       for (let i = 0; i < n; i++) {
