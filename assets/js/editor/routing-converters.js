@@ -16,6 +16,7 @@ const orderOf = (branch) => ROLE_ORDER[branch[0].role] ?? 5;
  * Slots for the parts of a recognized converter.
  * `shapes.h(id, leftPort, rightPort)` -> {rotation, mirror, left:{x,y}, right:{x,y}, box:{x0,y0,x1,y1}} (offsets from the origin of the part, left.y === right.y, left.x < right.x) or null;
  * `shapes.v(id, topPort, bottomPort, outward)` (`outward`: the last column of the ladder, whose signal pins face the free side to the right) -> {rotation, mirror, top, bottom, box} (top.x === bottom.x, top.y < bottom.y) or null;
+ * Optional `downControl` (series) and `leftControl` (shunt) describe connected control inputs facing the intermediate label corridor.
  * `shapes.tap(id, port)` -> {rotation, mirror, pin, box} (the pin leaves upwards) or null.
  * @returns {{slots:Map<string,{x:number,y:number,rotation:number,mirror:boolean}>, columns:object[], railY:number, returnY:number}|null}  null when a symbol cannot be oriented: no partial placement
  */
@@ -25,7 +26,7 @@ export function planConverterLadder(conv, shapes, {grid = 10, x = 60, y = 100, s
   const set = (id, s, ox, oy) => slots.set(id, {x: ox, y: oy, rotation: s.rotation, mirror: !!s.mirror});
   let cursor = x, bottomMost = y;
   const sortBranches = (list) => list.map((b, i) => ({b, i})).sort((p, q) => orderOf(p.b) - orderOf(q.b) || p.i - q.i).map(p => p.b);
-  const netColumns = (net) => {
+  const netColumns = (net, preceding = null) => {
     const branches = sortBranches(conv.shunts[net] ?? []);
     const items = [...branches.map(b => ({kind: 'branch', b})), ...conv.taps.filter(t => t.net === net).map(t => ({kind: 'tap', t}))];
     for (const it of items) {
@@ -42,7 +43,12 @@ export function planConverterLadder(conv, shapes, {grid = 10, x = 60, y = 100, s
       const outward = net === conv.nets.at(-1) && it === items.filter(q => q.kind === 'branch').at(-1);   // nothing to its right but the taps: its signal pins face that side
       const shapesOf = it.b.map(p => shapes.v(p.id, p.topPort, p.bottomPort, outward));
       if (shapesOf.some(s => !s)) return false;
-      const half = snap(Math.max(...shapesOf.map(s => Math.max(s.top.x - s.box.x0, s.box.x1 - s.top.x))), grid), cx = cursor + gap + half;
+      const half = snap(Math.max(...shapesOf.map(s => Math.max(s.top.x - s.box.x0, s.box.x1 - s.top.x))), grid);
+      // A downward gate lead of the preceding series part and a leftward gate
+      // lead of this branch compete for the same space. Give that column three
+      // extra grid steps so the two labels can leave without a U-turn.
+      const controlRoom = preceding?.downControl && shapesOf.some(s => s.leftControl) ? 3 * grid : 0;
+      const cx = cursor + gap + half + controlRoom;
       let py = y + stub;
       shapesOf.forEach((s, j) => {
         set(it.b[j].id, s, cx - s.top.x, py - s.top.y);
@@ -63,7 +69,7 @@ export function planConverterLadder(conv, shapes, {grid = 10, x = 60, y = 100, s
     set(e.id, s, cursor - s.left.x, y - s.left.y);
     cursor += s.right.x - s.left.x;
     cursor = Math.max(cursor, cursor - s.right.x + s.box.x1);
-    if (!netColumns(conv.nets[i + 1])) return null;
+    if (!netColumns(conv.nets[i + 1], s)) return null;
   }
   return {slots, columns, railY: y, returnY: snap(bottomMost + 40, grid)};
 }
