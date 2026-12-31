@@ -487,7 +487,7 @@ aceitação estão em [Editor visual — posicionamento hierárquico por domíni
   aproximar conversores, máquinas e interfaces térmicas dos respectivos domínios.
   Uma segunda tentativa experimental desloca faixas conectadas pelos pinos físicos, sob as mesmas guardas; integração SEP e refinamento por componente ainda pendentes.
   Finalizar widgets/medidores/rótulos por último.
-- [ ] Barramentos, referências e retornos comuns.
+- [ ] Barramentos, referências e retornos comuns (plano em etapas: [docs/BARRAMENTOS-PLANO.md](docs/BARRAMENTOS-PLANO.md)).
 - [ ] Associação série/paralelo recursiva e filtros LC/LCL.
 - [ ] Refinamento de inversores, retificadores e sistemas trifásicos.
 - [ ] Fluxo esquerdo-direito de sinais e realimentações.
