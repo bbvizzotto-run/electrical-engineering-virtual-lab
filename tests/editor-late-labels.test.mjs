@@ -51,3 +51,78 @@ test('buck-live: the signal pin of the last column of the ladder faces the free 
   assert.ok(s1 && extra, 'switch and its label found');
   assert.ok(extra.position.x > s1.position.x, `label at ${extra.position.x}, switch at ${s1.position.x}`);
 });
+
+// ---- the pass itself: one budget, an immutable baseline, pairs by id ----
+import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';
+import {fromJSON, computeNets} from '../assets/js/editor/document.js';
+import {repairLabelsOnText, boxOf} from '../assets/js/editor/auto-layout.js';
+import {getSpec} from '../assets/js/editor/domains/fastsim.js';
+import {analyzeWires} from '../assets/js/editor/wire-quality.js';
+
+const registry = createFastSimRegistry({});
+const sizeOf = (c) => { const s = getSpec(c.type, c.params); return {W: s.W, H: s.bodyH ?? s.H}; };
+const bodyOfC = (c) => { const b = boxOf(c, sizeOf(c)); return {x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0}; };
+const partitionOf = (s) => computeNets(s, registry).map((n) => n.ports.map((p) => p.componentId + '.' + p.portId).sort().join('|')).sort().join(';');
+// a drawing with MANY conflicts: every component writes a long text, so several generated labels sit on text
+const drawn = () => {
+  const {state} = fromJSON(buck().diagram, registry);
+  const helpers = new Set(state.components.filter((c) => c.type === 'label').map((c) => c.id));
+  const textItems = (c) => (c.type === 'label' || /ground/.test(c.type) ? [] : ['L1', 'a long value text 1234567890']);
+  return {state, helpers, textItems};
+};
+const pairs = (s, {helpers, textItems}) => new Set(labelsOnText(s, textZones(s, registry, {bodyOf: bodyOfC, textItems, grid: 10}), helpers, bodyOfC).map((h) => `${h.label}>${h.text}`));
+
+test('many targets: one budget for the whole pass, the result never has a pair that was not there, and the circuit is kept', () => {
+  const ctx = drawn(), before = pairs(ctx.state, ctx), original = partitionOf(ctx.state);
+  assert.ok(before.size >= 5, 'the fixture really has several conflicts');
+  let last = null;
+  for (const budget of [40, 3, 0]) {
+    const o = repairLabelsOnText(ctx.state, registry, {...ctx, bodyOf: bodyOfC, grid: 10, partition: partitionOf, budget});
+    assert.ok(o.evals <= budget, `evals ${o.evals} within ${budget}`);
+    assert.equal(partitionOf(o.state), original, 'same pin partition');
+    const after = pairs(o.state, ctx);
+    assert.ok([...after].every((p) => before.has(p)), 'no new label/text pair');
+    assert.equal(after.size, o.after);
+    assert.ok(o.after <= o.before);
+    if (budget === 0) assert.equal(o.moved, 0, 'no budget, no change (and no regression)');
+    if (last) assert.ok(o.after >= last.after, 'a smaller budget never does better than a larger one');
+    last = o;
+  }
+});
+
+test('the pass never worsens the drawing: defects stay and bends/length stay within the bound of the entry drawing, however many labels move', () => {
+  const ctx = drawn();
+  const o = repairLabelsOnText(ctx.state, registry, {...ctx, bodyOf: bodyOfC, grid: 10, partition: partitionOf});
+  const analyze = (s) => analyzeWires(s, registry, {bodyOf: bodyOfC}), a = analyze(ctx.state), b = analyze(o.state);
+  for (const k of ['pinsOnWire', 'bodyOverlaps', 'throughBody', 'overlaps', 'crossings', 'uTurns']) assert.ok(b[k].length <= a[k].length, k);
+  assert.ok(b.bends <= a.bends + 2, `bends ${a.bends} -> ${b.bends}`);
+  assert.ok(b.length <= a.length + 80, `length ${a.length} -> ${b.length}`);
+  assert.equal(partitionOf(o.state), partitionOf(ctx.state));
+});
+
+test('deterministic: the same drawing gives the same repaired drawing', () => {
+  const ctx = drawn();
+  const run = () => JSON.stringify(repairLabelsOnText(ctx.state, registry, {...ctx, bodyOf: bodyOfC, grid: 10, partition: partitionOf}).state.components.map((c) => [c.id, c.position, c.rotation, c.mirror]));
+  assert.equal(run(), run());
+});
+
+test('a drawing without generated labels (or with no conflict) is returned as it came', () => {
+  const ctx = drawn();
+  const none = repairLabelsOnText(ctx.state, registry, {...ctx, helpers: new Set(), bodyOf: bodyOfC, grid: 10, partition: partitionOf});
+  assert.equal(none.moved, 0);
+  assert.equal(none.state, ctx.state);
+  const clean = repairLabelsOnText(ctx.state, registry, {...ctx, textItems: () => [], bodyOf: bodyOfC, grid: 10, partition: partitionOf});
+  assert.equal(clean.before, 0);
+  assert.equal(clean.state, ctx.state);
+});
+
+test('a manual or previous drawing is never moved by the late label pass', async () => {
+  const {buildDiagram} = await import('../assets/js/fastsim/netlist-diagram.js');
+  const {parseModelText, printModelText} = await import('../assets/js/fastsim/text-model.js');
+  const model = parseModelText(printModelText(evlmView(exampleText('buck-live.evlm'), {lang: 'en'}).model)).model;
+  const first = buildDiagram({model, hierarchy: true});   // a drawing the user already has (here: one that went through the late pass)
+  const again = buildDiagram({model, previous: first.diagram, hierarchy: true});
+  const pos = (d) => JSON.stringify(d.components.map((c) => [c.id, c.position, c.rotation, c.mirror]).sort());
+  assert.equal(pos(again.diagram), pos(first.diagram));
+  assert.equal(again.stats.hierarchyTrial?.lateText ?? null, null);
+});

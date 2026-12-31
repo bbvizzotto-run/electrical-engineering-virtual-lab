@@ -1,19 +1,12 @@
 /**
  * Late placement of labels (docs/VISUAL-EDITOR.md, "Colocação tardia de rótulos"): once the circuit is drawn, the text that the view writes beside each
- * component (name, value) is placed with the SAME rule as the view (`layoutLabelLines` + `chooseLabelPlacement`, in document order), and the generated
+ * component (name, value) is placed with the SAME rule as the view (`layoutLabelLines`: the same lines and size; the SIDE the renderer picks depends on the real symbol, so both sides are kept free), and the generated
  * one-wire net labels whose body sits on that text are moved or turned. Pure functions on a state; the domain gives the text of a component (`textItems`).
  * @module editor/late-labels
  */
-import {layoutLabelLines, chooseLabelPlacement} from './view/interaction.js?v=1.1.183';
-import {endpointPosition} from './document.js?v=1.1.183';
+import {layoutLabelLines} from './label-text.js?v=1.1.183';
 
 const overlap = (a, b, pad = 0) => a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
-
-/** The polyline of a wire in world coordinates, or null when an end cannot be resolved. */
-function wirePath(state, registry, w) {
-  const a = endpointPosition(state, registry, w.from), b = endpointPosition(state, registry, w.to);
-  return a && b ? [a, ...(w.vertices ?? []), b] : null;
-}
 
 /**
  * The text zones of every component: the boxes where the view may write its name and value (the two sides it tries for the shape of the body, `gap` apart,

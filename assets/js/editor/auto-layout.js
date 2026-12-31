@@ -605,6 +605,7 @@ export function clusterLabelPins(pins, positionOf, maxSpan) {
 
 const SMALL_NETLIST = 32;   // components: up to here every profile is tried; beyond, only the widest one (it is also the one that wins on the big examples)
 const GOOD_BENDS = 4;       // a drawing without defects, crossings, U-turns or lost names and with no more bends than this ends the search
+const TEXT_REPAIR_EVALS = 40; // candidates evaluated by the whole late-label pass of one call
 const ROUTING_BUDGET = 4e6; // cells expanded by one call (the examples need up to 1.2e6): beyond it each branch gets SHORT_SEARCH and no more profiles are tried
 const FULL_SEARCH = 20000, SHORT_SEARCH = 2000;
 const FINALISTS = {small: 8, big: 2};   // candidates that get the local repair
@@ -723,19 +724,34 @@ function converterScore(result, {registry, netlist, options = {}}, conv) {
   try {
     const pos = converterRelations(conv, pinAt, id => boxOf(byId.get(id), size(byId.get(id))), others);
     const nets = computeNets(state, registry), wires = new Map(state.wires.map(w => [w.id, w]));
-    const wire = converterWireRelations(conv, {pinAt, nets, pathOf: id => wirePolyline(state, registry, wires.get(id)), isGround: id => grounds.has(byId.get(id)?.type), });
-    // the power nets: those of every pin of the chain and of the shunts
-    const pins = new Set([...conv.chain.flatMap(e => [`${e.id}.${e.fromPort}`, `${e.id}.${e.toPort}`]), ...Object.values(conv.shunts).flat(2).flatMap(p => [`${p.id}.${p.topPort}`, `${p.id}.${p.bottomPort}`])]);
-    const frame = {bends: 0, length: 0};
-    for (const n of nets) if (n.ports.some(p => pins.has(`${p.componentId}.${p.portId}`))) for (const id of n.wires) {
+    const wire = converterWireRelations(conv, {pinAt, nets, pathOf: id => wirePolyline(state, registry, wires.get(id)), isGround: id => grounds.has(byId.get(id)?.type), boxOf: id => boxOf(byId.get(id), size(byId.get(id)))});
+    // the controls and instruments are below the REAL return rail, not only below the pins
+    const belowRail = wire.railY !== null && others.every(id => boxOf(byId.get(id), size(byId.get(id))).y0 >= wire.railY - 1);
+    wire.results.push({name: 'control-below-return', ok: belowRail}); wire.total++; if (belowRail) wire.score++; else wire.failed.push('control-below-return');
+    // The frame that the conventions ask for, and nothing else: the wires of the RETURN net (the rail and the drops to it) are measured, and only as much as an ideal rail
+    // needs is discounted (two corners; the span of the bottoms plus the drops to the rail). A detour in the return, or any wire of another net, is never discounted.
+    const bottoms = Object.values(conv.shunts).flat().map(b => b.at(-1)).map(p => pinAt(p.id, p.bottomPort));
+    const refNet = nets.find(n => bottoms.length && n.ports.some(q => q.componentId === Object.values(conv.shunts).flat()[0].at(-1).id && q.portId === Object.values(conv.shunts).flat()[0].at(-1).bottomPort));
+    const measured = {bends: 0, length: 0};
+    for (const id of refNet?.wires ?? []) {
       const pts = wirePolyline(state, registry, wires.get(id)) ?? [];
       for (let i = 1; i < pts.length; i++) {
-        frame.length += Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y);
-        if (i > 1 && (pts[i].x - pts[i - 1].x === 0) !== (pts[i - 1].x - pts[i - 2].x === 0)) frame.bends++;
+        measured.length += Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y);
+        if (i > 1 && (pts[i].x - pts[i - 1].x === 0) !== (pts[i - 1].x - pts[i - 2].x === 0)) measured.bends++;
       }
     }
-    return {score: pos.score + wire.score, total: pos.total + wire.total, failed: [...pos.failed, ...wire.failed], results: [...pos.results, ...wire.results], frame};
-  } catch { return {score: 0, total: 13, failed: ['unreadable'], results: [], frame: {bends: 0, length: 0}}; }
+    const railLine = wire.railY ?? Math.max(...bottoms.map(q => q.y));
+    const ideal = {bends: 2, length: bottoms.length ? Math.max(...bottoms.map(q => q.x)) - Math.min(...bottoms.map(q => q.x)) + bottoms.reduce((n, q) => n + Math.max(0, railLine - q.y), 0) : 0};
+    const frame = {bends: Math.min(measured.bends, ideal.bends), length: Math.min(measured.length, ideal.length), measured, ideal};
+    // bends of the stubs of the net labels: measured, so that the labels the policy lets the ladder add are charged what their wires really cost
+    let labelBends = 0;
+    for (const w of state.wires) {
+      if (![w.from, w.to].some(e => { const t = byId.get(e.componentId)?.type; return t && registry.hasType(t) && registry.getType(t).netLabel; })) continue;
+      const pts = wirePolyline(state, registry, w) ?? [];
+      for (let i = 2; i < pts.length; i++) if ((pts[i].x - pts[i - 1].x === 0) !== (pts[i - 1].x - pts[i - 2].x === 0)) labelBends++;
+    }
+    return {labelBends, score: pos.score + wire.score, total: pos.total + wire.total, failed: [...pos.failed, ...wire.failed], results: [...pos.results, ...wire.results], frame};
+  } catch { return {labelBends: 0, score: 0, total: 15, failed: ['unreadable'], results: [], frame: {bends: 0, length: 0}}; }
 }
 function hierarchyGroups({registry, netlist, options = {}}) {
   const grounds = new Set(Object.values(options.groundTypes ?? {})), groups = new Map();
@@ -870,6 +886,42 @@ function* stubVariants(st,registry,{w,helpers,bodyOf,grid}) {
 function stubReport(s,registry,bodyOf) {
   const r=analyzeWires(s,registry,{bodyOf}),b=branchReport(s,registry);
   return {r,b,key:[r.pinsOnWire.length,r.bodyOverlaps.length,r.throughBody.length,r.overlaps.length,b.touches.length,b.overlaps.length,b.strayDots.length,r.crossingsNearPin.length,r.crossings.length,r.uTurns.length,r.bends,r.length]};
+}
+/**
+ * The generated one-wire labels that sit on the text of ANOTHER component are moved or turned (docs/VISUAL-EDITOR.md, "Colocação tardia de rótulos").
+ * One budget for the whole pass (`TEXT_REPAIR_EVALS` candidates over every target, round and variant), and one IMMUTABLE baseline: a candidate must keep
+ * the defect counts and stay within `bends +2` / `length +8 grid` of the drawing that entered the pass, so the cost cannot accumulate target after target.
+ * A pair {label, text} is identified by ids: a step is accepted only if its pairs are a STRICT subset of the pairs before it (nothing new collides).
+ * @returns {{state, before:number, after:number, moved:number, evals:number, exhausted:boolean}}
+ */
+export function repairLabelsOnText(state0,registry,{helpers,bodyOf,textItems,grid,valid=()=>true,partition,budget=TEXT_REPAIR_EVALS}) {
+  const pairsOf=s=>new Set(labelsOnText(s,textZones(s,registry,{bodyOf,textItems,grid}),helpers,bodyOf).map(h=>h.label+'>'+h.text));
+  const original=partition(state0), baseKey=stubReport(state0,registry,bodyOf).key;
+  let st=state0, pairs=pairsOf(st); const start=pairs.size;
+  let moved=0, evals=0, exhausted=false;
+  for(let round=0;round<3&&pairs.size>0&&!exhausted;round++){
+    const targets=[...new Set([...pairs].map(p=>p.split('>')[0]))];
+    let progressed=false;
+    for(const id of targets){
+      const w=st.wires.find(x=>[x.from,x.to].some(e=>e.componentId===id)); if(!w) continue;
+      let best=null;
+      for(const cand of stubVariants(st,registry,{w,helpers,bodyOf,grid})){
+        if(evals>=budget){exhausted=true;break;}
+        evals++;
+        const cp=pairsOf(cand);
+        if(cp.size>=pairs.size||![...cp].every(p=>pairs.has(p))) continue;   // strictly fewer, and none that was not there
+        const k=stubReport(cand,registry,bodyOf).key;
+        if(k.slice(0,10).some((v,j)=>v>baseKey[j])||k[10]>baseKey[10]+2||k[11]>baseKey[11]+8*grid) continue;
+        if(best&&(cp.size>best.n||(cp.size===best.n&&(k[10]*1000+k[11])>=best.cost))) continue;
+        if(!valid(cand)||partition(cand)!==original) continue;
+        best={cand,n:cp.size,cost:k[10]*1000+k[11],pairs:cp};
+      }
+      if(best){st=best.cand;pairs=best.pairs;moved++;progressed=true;}
+      if(exhausted) break;
+    }
+    if(!progressed) break;
+  }
+  return {state:st,before:start,after:pairs.size,moved,evals,exhausted};
 }
 function repairGeneratedStubs(state,registry,{only,helpers,bodyOf,grid,valid,maxLeaves=16}) {
   let st=state,moved=0;
@@ -1050,10 +1102,28 @@ function searchLayout(args) {
         // Neither the local repair nor the late one can give a name back or change the pin partition.
         // A ladder draws the power nets with continuous wires, so a name that the baseline showed on a label may stay on the net without one: the identity of every
         // name (logical, primary, never moved to another pin) and the partition are still compared as before; only the visible-label comparison is left out.
-        const nameChecks = (sg, ladder) => { const c = hierarchyNameChecks(baseSignature, sg); if (ladder) delete c.names; return c; };
+        // The visible-label comparison is left out ONLY for the names of the power nets of the converter (which a continuous wire carries); every other name, the signals above all, must still be shown.
+        const powerNets = conv ? new Set([...conv.nets, ...conv.reference, ...Object.values(conv.shunts).flat(2).flatMap(p => [p.top, p.bottom]), ...conv.chain.flatMap(e => [e.from, e.to])].map(String)) : new Set();
+        const nameChecks = (sg, ladder) => {
+          const c = hierarchyNameChecks(baseSignature, sg);
+          // the entries are [pin, net name]: the ones of the power nets are not compared, every other one must be shown again
+          if (ladder) c.names = [...baseSignature.names].filter(n => { try { return !powerNets.has(String(JSON.parse(n)[1])); } catch { return true; } }).every(n => sg.names.has(n));
+          return c;
+        };
         const sound = r => { const sg = hierarchySignature(r,args,groups);
           return sg.partition === baseSignature.partition && Object.values(nameChecks(sg, !!r.stats.converterKind)).every(Boolean) && [...lost(r)].every(n => oldLost.has(n)); };
+        // The ladder competes first; if it is not selected for any reason (soundness, metrics, guards), the generic hierarchical drawing competes on its own merits, within the
+        // budget of the call, and the reason the ladder was refused stays in the report.
         const tryHierarchy = (alignInterfaces = false, withLadder = !!conv) => {
+          const first = evaluateHierarchy(alignInterfaces, withLadder);
+          if (!withLadder || !conv || first.report.selected || first.report.converter?.refused || work.expansions > ROUTING_BUDGET) return first;
+          const generic = evaluateHierarchy(alignInterfaces, false);
+          const why = {ladder: false, ladderRejected: first.report.rejected, ladderFailure: first.report.failure};
+          if (generic.report.selected) { generic.report.converter = {...(generic.report.converter ?? {kind: conv.kind, synchronous: conv.synchronous}), ...why}; return generic; }
+          first.report.genericRejected = generic.report.rejected;
+          return first;
+        };
+        const evaluateHierarchy = (alignInterfaces = false, withLadder = !!conv) => {
           const errorBefore = error;   // a failure of an earlier candidate is not this attempt's
           const raw = attempt(true,0,'hierarchy',{hierarchyGroups: groups, hierarchyAlignInterfaces: alignInterfaces, ...(withLadder ? {converter: conv} : {})});
           if (!raw && withLadder) return tryHierarchy(alignInterfaces, false);   // the ladder could not be drawn: the hierarchical bands still compete without it
@@ -1085,8 +1155,8 @@ function searchLayout(args) {
             const G0 = args.options?.grid ?? G_DEFAULT, cf = candidateScore.frame, bf = baseScore.frame;
             // a name left on a continuous wire is not a lost name: `namesLost` stays strict, `namesUnshown` (a visual measure) is not required of the ladder
             // the frame is measured on both drawings, on the wires that the power nets really have there; what is not frame is compared as it is
-            // each signal / interface label that the band policy lets the ladder add (bounded on its own) may carry one bend in its stub: that bend is accounted with the label
-            const addedLabels = ['signal','interface'].reduce((n, k) => n + Math.max(0, (found.stats.labelsAddedByClass?.[k] ?? 0) - (base.stats.labelsAddedByClass?.[k] ?? 0)), 0);
+            // the labels that the band policy lets the ladder add (bounded on its own) are charged the bends their stubs REALLY have, at most one per added label
+            const addedLabels = Math.min(Math.max(0, candidateScore.labelBends - baseScore.labelBends), ['signal','interface'].reduce((n, k) => n + Math.max(0, (found.stats.labelsAddedByClass?.[k] ?? 0) - (base.stats.labelsAddedByClass?.[k] ?? 0)), 0));
             checks.metrics = ['crossings','bends','uTurns','namesLost'].every(k => (found.stats[k] ?? 0) - (k === 'bends' ? cf.bends + addedLabels : 0) <= (base.stats[k] ?? 0) - (k === 'bends' ? bf.bends : 0));
             if (!checks.quality) {
               const grew = k => Math.max(0, (found.stats.labelsAddedByClass?.[k] ?? 0) - (base.stats.labelsAddedByClass?.[k] ?? 0)) * LEGIBILITY.label[k];
@@ -1171,31 +1241,10 @@ function searchLayout(args) {
     const only=new Set(winner.document.wires.map(w=>w.id));
     const valid=candidate=>{try{assertDomainGeometry(candidate,registry,only);return true;}catch{return false;}};
     const partition=s=>computeNets(s,registry).map(n=>n.ports.map(p=>p.componentId+'.'+p.portId).sort().join('|')).sort().join(';');
-    const original=partition(winner.document);
-    const hitsOf=s=>labelsOnText(s,textZones(s,registry,{bodyOf,textItems,grid:G}),helpers,bodyOf), count=s=>hitsOf(s).length;
-    let st=winner.document, now=count(st), start=now, moved=0;
-    const allow={bends:2,length:8*G};
-    for(let round=0;round<3&&now>0;round++){
-      const targets=[...new Set(hitsOf(st).map(h=>h.label))];
-      let progressed=false;
-      for(const id of targets){
-        const w=st.wires.find(x=>[x.from,x.to].some(e=>e.componentId===id)); if(!w) continue;
-        const base=stubReport(st,registry,bodyOf).key;
-        let best=null;
-        for(const cand of stubVariants(st,registry,{w,helpers,bodyOf,grid:G})){
-          const n=count(cand); if(n>=now) continue;
-          const k=stubReport(cand,registry,bodyOf).key;
-          if(k.slice(0,10).some((v,j)=>v>base[j])||k[10]>base[10]+allow.bends||k[11]>base[11]+allow.length) continue;
-          if(best&&(n>best.n||(n===best.n&&(k[10]*1000+k[11])>=best.cost))) continue;
-          if(!valid(cand)||partition(cand)!==original) continue;
-          best={cand,n,cost:k[10]*1000+k[11]};
-        }
-        if(best){st=best.cand;now=best.n;moved++;progressed=true;}
-      }
-      if(!progressed) break;
-    }
-    if(!moved) { winner.stats.lateText={before:start,after:start,moved:0}; return winner; }
-    const stats={...winner.stats,lateText:{before:start,after:now,moved}};
+    const repaired=repairLabelsOnText(winner.document,registry,{helpers,bodyOf,textItems,grid:G,valid,partition});
+    const {state:st,before:start,after:now,moved}=repaired;
+    if(!moved) { winner.stats.lateText={before:start,after:start,moved:0,evals:repaired.evals,exhausted:repaired.exhausted}; return winner; }
+    const stats={...winner.stats,lateText:{before:start,after:now,moved,evals:repaired.evals,exhausted:repaired.exhausted}};
     measureLayout(fromJSON(st,registry).state,registry,bodyOf,G,stats,winner.warnings,stats.shaftsOpen,true);
     return {...winner,document:st,stats};
   }
