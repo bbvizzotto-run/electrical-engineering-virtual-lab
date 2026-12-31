@@ -55,7 +55,9 @@ for (const [name, build] of Object.entries(VARIANTS)) {
     assert.deepEqual(labelledPowerNets(rel.conv, rel.state).map((n) => n.id), []);
     // connectivity, parameters and names of every net, from the text, both profiles
     const g = regenerateLayout(modelOf(nl));
-    if (g.ok) for (const p of Object.values(g.profiles)) assert.equal(p.differences.equal, true, JSON.stringify(p.differences));
+    assert.ok(g.ok && g.valid, 'the regeneration reads and keeps the circuit');
+    for (const p of Object.values(g.profiles)) assert.ok(p.ok);
+    for (const p of Object.values(g.profiles)) assert.equal(p.differences.equal, true, JSON.stringify(p.differences));
   });
 }
 
@@ -149,4 +151,31 @@ test('wire relations: a ladder whose return is drawn with independent ground sym
   assert.ok(two.failed.includes('single-reference-symbol'));
   const labelled = converterWireRelations(conv, {pinAt, nets: nets.map((n) => (n === ref ? {...n, labels: [{name: 'x'}]} : n)), pathOf, isGround});
   assert.ok(labelled.failed.includes('no-power-labels'));
+  // a return rail drawn ABOVE the ladder pins is not a return below
+  const high = converterWireRelations(conv, {pinAt: (id, port) => pinAt(id, port), nets, pathOf: (id) => { const q = pathOf(id); return nets.find((n) => n === ref)?.wires.includes(id) ? q.map((p) => ({...p, y: -5000})) : q; }, isGround});
+  assert.ok(high.failed.length > 0, 'a rail above the ladder fails some relation: ' + JSON.stringify(high.failed));
+});
+
+test('integrated fallback: a ladder rejected by the guards leaves the generic hierarchical drawing to compete, and the reason stays in the report', () => {
+  // renamed fixtures where the ladder is refused by the metrics: the generic bands are selected (buckSync, seed 1) or also refused (boost, seed 11), never lost silently
+  const t1 = draw(renamed(withMeters(FIX.buckSync()), 1)).stats.hierarchyTrial;
+  assert.equal(t1.selected, true);
+  assert.equal(t1.converter.ladder, false);
+  assert.deepEqual(t1.converter.ladderRejected, ['metrics']);
+  const t2 = draw(renamed(withMeters(FIX.boost()), 11)).stats.hierarchyTrial;
+  assert.equal(t2.selected, false);
+  assert.deepEqual(t2.rejected, ['metrics']);
+  assert.deepEqual(t2.genericRejected, ['soundness']);
+});
+
+test('names: a ladder keeps every signal name shown and only drops the labels of the power nets it draws with continuous wires', () => {
+  for (const kind of ['buck', 'boost', 'buckBoost']) {
+    const components = withMeters(FIX[kind]());
+    const g = regenerateLayout(modelOf(components), {});
+    assert.ok(g.ok && g.valid, kind);
+    const h = g.profiles.hierarchical;
+    assert.ok(h.ok && h.verdict.effective === 'hierarchical', kind);   // the netlist, the partition and the explicit names are compared per terminal by the regeneration
+    assert.equal(h.differences.equal, true, kind);
+    assert.deepEqual(h.differences.names, [], kind);
+  }
 });
