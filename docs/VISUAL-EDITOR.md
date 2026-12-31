@@ -981,3 +981,31 @@ O ensaio de perfis (`hierarchyTrial`) diz sempre por que recusou o candidato (`r
 O que vale hoje, nos dois pedidos de perfil: todo medidor em série tem fios retos (0 curvas) e fica **entre** seus dois vizinhos; a leitura em derivação sai da rede por um fio de no máximo uma curva; nenhum fio de medidor é oblíquo ou tem desvio; nenhum fio atravessa corpo, nenhum corpo se sobrepõe (`quality.bodyOverlaps`), nenhum pino cai sobre fio alheio, sem retornos em U; a regeneração dos três casos preserva netlist, nomes e partição nos dois perfis. As medidas de distância são **só relatadas, sem limite**; os negativos mostram que elas percebem a piora: um medidor fora da linha deixa de ser ortogonal, e deslocado *ao longo* da linha (fio ainda reto) o maior trecho e a diferença crescem (e caem se for para o meio).
 
 **Conclusão e o que fica pendente.** Há uma **oportunidade visível, mas não implementada**: no perfil convencional o medidor em série costuma ficar colado a um vizinho e a 15 a 23 células do outro (`Am1` 2/16, `Am2` 15/2, `SM` 7/23), enquanto o perfil hierárquico desenhou o mesmo eixo com 4/4. Centralizar o medidor ou compactar os trechos é decisão de aparência que mexe no algoritmo compartilhado com o Spice e que o dado de hoje (fixtures pequenos, sem comparação com símbolos reais) ainda não mede como ganho de legibilidade; por isso **nada foi mudado** e a etapa de reserva generalizada de espaço do #1035 continua aberta. Também seguem abertos: a comparação visual no navegador com os símbolos reais (a conferência feita usa caixas e fios), os sensores em circuitos grandes (inversor com motor, geradores síncronos) e a decisão de política sobre o nome visível das redes de potência.
+
+### Validação visual e desempenho da regeneração (medido, sem mudar o algoritmo)
+
+Duas ferramentas de desenvolvimento, fora dos testes (os tempos dependem da máquina), medem a regeneração do layout (perfis convencional e hierárquico) nos 31 exemplos do catálogo FastSim:
+
+- `node scripts/bench-layout-regeneration.mjs [--runs 5] [--only nome] [--json]`: mediana, p95 e pior tempo da chamada inteira e de cada fase do ensaio hierárquico (`route`, `soundness`, `refine`, `lateRepair`, `textRepair`). O relógio por fase é opcional (`regenerateLayout(modelo, {phaseTimes: true})`, desligado por padrão: sem ele nada muda e o relatório do ensaio não ganha o campo `phaseMs`).
+- `node scripts/measure-canvas-text.mjs [--only nome] [--json]` (precisa de Chrome: `CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1`): grava o desenho publicado, o convencional e o hierárquico de cada exemplo, abre cada um no aplicativo real e conta, a partir das caixas de texto reais, pares **distintos** rótulo/rótulo, rótulo/corpo e rótulo/fio.
+
+**Desempenho** (3 execuções por exemplo, regeneração com o perfil hierárquico ligado): mediana de 60 ms por exemplo, p95 de 7,0 s, pior caso de 7,9 s (`inverter-motor`). Por fase do ensaio hierárquico (mediana / p95 / pior): `route` 24 / 847 / 855 ms, `soundness` 2 / 11 / 13 ms, `refine` 9 / 27 / 27 ms, `lateRepair` 1 / 1 / 1 ms, `textRepair` 22 / 94 / 94 ms. Os exemplos lentos são os que têm pontes grandes (`inverter-motor` 7,0 s e `-live` 7,3 s, `synchronous-generators` 4,2 s, `rectifier-12-pulse-scr` 3,3 s, `dab-battery` 3,1 s); o tempo vai quase todo ao roteamento do perfil convencional e do candidato de topologia, não às fases tardias.
+
+**Texto no navegador real** (pares distintos rótulo/rótulo · rótulo/corpo · rótulo/fio), 65 desenhos: o publicado dos 31 exemplos e, dos 17 que a regeneração aceita, também o convencional e o hierárquico:
+
+| exemplo | publicado | convencional | hierárquico |
+|---|---|---|---|
+| `buck-live` | 0·0·0 | 0·0·0 | 0·0·0 |
+| `dab-battery` | 0·1·30 | 0·4·15 | 0·4·15 |
+| `inverter-motor` | 0·0·14 | 0·0·20 | 0·0·20 |
+| `inverter-motor-live` | 0·0·39 | 0·0·42 | 0·0·42 |
+| `rectifier-12-pulse` | 0·0·18 | 0·0·6 | 0·0·6 |
+| `rectifier-12-pulse-scr` | 0·1·16 | 0·0·4 | 0·0·4 |
+| `synchronous-generators` | 0·1·2 | 0·0·1 | 0·0·1 |
+| `widgets-xy` | 0·0·0 | 0·0·4 | 0·0·4 |
+
+Os demais exemplos regeneráveis (`anti-windup`, `buck-submodel`, `nlss-*`, `pendulum-observer`, `pv-generator*`, `rl-pi`) ficam em 0·0·0, exceto `buck-submodel`, `pv-generator` e `rl-pi` que **melhoram** (de 1, 1 e 2 rótulos sobre fio para 0). Nenhum desenho regenerado tem rótulo sobre rótulo.
+
+Leitura honesta: o `buck-live` hierárquico é o único selecionado do catálogo (1/31) e fica sem nenhuma colisão. Os dois perfis coincidem em todos os outros (o hierárquico é recusado). Regressões frente ao publicado, ainda abertas: `widgets-xy` (4 rótulos sobre fio, nos dois perfis), `dab-battery` (3 rótulos a mais sobre corpo) e `inverter-motor` e `-live` (+6 e +3 sobre fio). Nada foi afrouxado para esconder isso.
+
+**Por que o `inverter-motor` hierárquico é recusado (`domain-geometry`).** O ensaio hierárquico (e os de topologia) produzem um cruzamento proibido térmico/potência: o pino térmico `j` de um IGBT fica cercado por fios de potência e a etiqueta obrigatória do nó térmico não tem trilha livre; o roteador de reserva (`pairWires`) cruza o fio de potência e a verificação final recusa o candidato, corretamente. Recolocar a etiqueta em outros lugares não resolveu (nenhum lugar tem trilha livre) e estourava o orçamento de roteamento do exemplo, então não foi mantido. A correção exige reservar a trilha dos pinos não elétricos antes de rotear a potência, ou orientar os IGBTs do inversor de modo que o pino térmico dê para fora da ponte; fica como pendência.

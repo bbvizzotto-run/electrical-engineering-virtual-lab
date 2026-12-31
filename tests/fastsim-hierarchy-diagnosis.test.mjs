@@ -81,3 +81,17 @@ test('meters: the FINAL drawing of every fast catalog example with meters has no
     }
   }
 });
+
+test('per-phase clock of the hierarchy trial: off by default (no phaseMs, same drawing), on when asked (phases of the trial, non-negative)', () => {
+  const {model} = parseExample('buck-live.evlm'), build = (phaseTimes) => {
+    const m = JSON.parse(JSON.stringify(model)); delete m.layout; delete m.wiring; delete m.drawings;
+    return buildDiagram({model: m, subs: m.submodels ?? {}, hierarchy: true, phaseTimes});
+  };
+  const off = build(false), on = build(true);
+  assert.equal(off.stats.hierarchyTrial.phaseMs, undefined, 'no clock unless asked');
+  const ph = on.stats.hierarchyTrial.phaseMs;
+  assert.deepEqual(Object.keys(ph).sort(), ['lateRepair', 'refine', 'route', 'soundness', 'textRepair']);
+  for (const [k, v] of Object.entries(ph)) assert.ok(Number.isFinite(v) && v >= 0, `${k}: ${v}`);
+  assert.deepEqual(on.stats.hierarchyTrial.selected, off.stats.hierarchyTrial.selected);
+  assert.equal(JSON.stringify(on.diagram), JSON.stringify(off.diagram), 'measuring does not change the drawing');
+});
