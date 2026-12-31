@@ -197,3 +197,65 @@ test('frame: a return drawn far below the ladder is not discounted for the extra
   assert.equal(stretched.frame.ideal.length, near.frame.ideal.length, 'the ideal does not grow with the chosen height');
   assert.ok(stretched.frame.length < stretched.frame.measured.length, 'the extra length is charged, not forgiven');
 });
+
+test('non-inverting buck-boost (three switches and a diode): recognized by connectivity; the drawing keeps the circuit, and when the ladder is refused the report says why', () => {
+  const nl = withMeters(FIX.buckBoostNI()), conv = findDcDcConverters(nl, {references: ['0']});
+  assert.equal(conv.length, 1);
+  assert.equal(conv[0].kind, 'buck-boost-noninverting');
+  assert.equal(conv[0].core.inductor, 'Lx');
+  const r = draw(nl), t = r.stats.hierarchyTrial;
+  assert.equal(t.converter.kind, 'buck-boost-noninverting');
+  assert.ok(t.selected, JSON.stringify(t.rejected));
+  // today the ladder of this variant is refused by the soundness guard: the visible name of the gate net (`ga`) is not shown on a direct wire; the generic bands are selected
+  if (!t.converter.ladder) assert.deepEqual(t.converter.ladderRejected, ['soundness']);
+  const g = regenerateLayout(modelOf(nl));
+  assert.ok(g.ok && g.valid);
+  for (const p of Object.values(g.profiles)) assert.equal(p.differences.equal, true, JSON.stringify(p.differences));
+});
+
+test('non-inverting buck-boost: four switches, two switches + two diodes; a reversed diode and two stages with different inductors are NOT it', () => {
+  const find = (nl) => findDcDcConverters(nl, {references: ['0']});
+  for (const [name, nl] of [['four switches', FIX.buckBoostNI4()], ['two switches + two diodes', FIX.buckBoostNI2D()], ['with meters', withMeters(FIX.buckBoostNI4())]]) {
+    const c = find(nl);
+    assert.equal(c.length, 1, name);
+    assert.equal(c[0].kind, 'buck-boost-noninverting', name);
+    assert.equal(c[0].core.inductor, 'Lx', name);
+    assert.equal(c[0].core.groups.length, 2, name);
+    // the connectivity, partition and names are kept by the regeneration, whatever the profile selected
+    const g = regenerateLayout(modelOf(nl));
+    assert.ok(g.ok && g.valid, name);
+    for (const p of Object.values(g.profiles)) assert.equal(p.differences.equal, true, name + ' ' + JSON.stringify(p.differences));
+    const t = draw(nl).stats.hierarchyTrial;
+    assert.equal(t.converter.kind, 'buck-boost-noninverting', name);
+    if (!t.selected) assert.ok(t.rejected.length > 0, name + ': a refusal always says why');
+  }
+  assert.notEqual(find(FIX.buckBoostNIReversed())[0]?.kind, 'buck-boost-noninverting', 'a diode reversed is not a boost half');
+  assert.deepEqual(find(FIX.twoStages()), [], 'two stages with different inductors are not merged into one converter');
+});
+
+// an auxiliary branch (a snubber capacitor) on the switched node is allowed by the classifier, but it must never credit the cell: only the branch that characterized it counts
+const withSnubbers = () => [...FIX.buckBoostNI2D(), {id: 'Cs1', type: 'capacitor', ports: {p: 'sa', n: '0'}, params: {C: 1e-9}}, {id: 'Cs2', type: 'capacitor', ports: {p: 'sb', n: '0'}, params: {C: 1e-9}}];
+for (const [label, netlist] of [['plain', FIX.buckBoostNI2D], ['with auxiliary snubbers on both switched nodes', withSnubbers]]) test(`non-inverting buck-boost: each cell of the core needs ITS OWN shunt column between ITS two parts (one cell cannot stand for the other), ${label}`, () => {
+  const conv = findDcDcConverters(netlist(), {references: ['0']})[0];
+  assert.equal(conv?.kind, 'buck-boost-noninverting', 'the auxiliary branches do not stop the recognition');
+  // an ideal ladder by coordinates: chain parts side by side on the rail, shunt columns under their nets
+  const colOfNet = new Map(); conv.nets.forEach((n, i) => colOfNet.set(n, i * 300));
+  const chainX = (e, port) => (conv.chain.find((x) => x.id === e.id).fromPort === port ? colOfNet.get(e.from) : colOfNet.get(e.to));
+  const make = (shiftOf = null) => (id, port) => {
+    const e = conv.chain.find((x) => x.id === id);
+    if (e) return {x: chainX(e, port), y: 0};
+    for (const [net, list] of Object.entries(conv.shunts)) for (const b of list) for (const [j, p] of b.entries()) if (p.id === id) {
+      const x = shiftOf === id ? 9000 : colOfNet.get(net);
+      return {x, y: port === p.topPort ? 100 + j * 100 : 200 + j * 100};
+    }
+    return {x: 0, y: 0};
+  };
+  const box = () => ({y0: 0, y1: 50});
+  const ok = converterRelations(conv, make(), box, []);
+  assert.ok(!ok.failed.includes('switched-node-between-core'), JSON.stringify(ok.failed));
+  // the freewheel cell (Db) moved away: the relation fails although the other cell is fine; then the active cell (Sc) moved away
+  for (const part of ['Db', 'Sc']) {
+    const bad = converterRelations(conv, make(part), box, []);
+    assert.ok(bad.failed.includes('switched-node-between-core'), `${part} displaced: ` + JSON.stringify(bad.failed));
+  }
+});

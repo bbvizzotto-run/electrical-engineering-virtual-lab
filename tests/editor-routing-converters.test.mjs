@@ -32,6 +32,8 @@ test('series meters, shunt meters, extra load branches and filters stay in the l
   assert.ok(Object.values(r.shunts).flat().some((b) => b.length === 2 && b[0].role === 'resistor' && b[1].role === 'switch'), 'the two-part branch of the extra load');
   // a current meter inside the inductor branch of a buck-boost does not change its function
   assert.equal(kindOf(withMeters(FIX.buckBoost())), 'buck-boost');
+  assert.equal(kindOf(FIX.buckBoostNI()), 'buck-boost-noninverting+sync');
+  assert.equal(kindOf(withMeters(FIX.buckBoostNI())), 'buck-boost-noninverting+sync');
 });
 
 test('look-alikes are not recognized', () => {

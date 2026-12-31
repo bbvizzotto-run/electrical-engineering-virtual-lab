@@ -161,7 +161,7 @@ const CONVERTER_TAPS = Object.freeze({voltmeter: 'p'});
  * (a transformer, a machine, a second source, a branch that forks) means no recognition: the caller keeps its other candidates.
  *
  * Variants: `buck` (switch, then inductor; the freewheel diode or the synchronous switch is a shunt at the switched node), `boost` (inductor, then a diode or synchronous switch
- * in series; the switch is the shunt), `buck-boost` (inverting: switch in series, inductor as the shunt, the diode reversed towards the output). Input and output filters
+ * in series; the switch is the shunt), `buck-boost` (inverting: switch in series, inductor as the shunt, the diode reversed towards the output), `buck-boost-noninverting` (a buck half and a boost half around the same series inductor: switch, inductor, switch or diode, with a freewheel at the first node and an active switch at the second). Input and output filters
  * (series R/L, shunt C/R and their meters) around the core are kept in the ladder.
  * Returns the single recognized converter, or null (zero or more than one candidate is no recognition).
  * Output: {kind, synchronous, source, nets:[net], chain:[{id,type,role,fromPort,toPort,from,to}], shunts:{net:[[{id,type,role,topPort,bottomPort,top,bottom}]]}, taps:[{id,port,net,type}], core:{first,second,node}, reference}
@@ -246,6 +246,10 @@ export function findDcDcConverters(components, {references = [], roles = CONVERT
   const freewheel = (net) => shuntAt(net).some(b => toRef(b, p => (p.role === 'diode' && p.topPort === (roles[p.type].ports[1])) || p.role === 'switch'));   // diode conducting from the reference to the node, or an active switch
   const activeShunt = (net) => shuntAt(net).some(b => toRef(b, p => p.role === 'switch'));
   const inductorShunt = (net) => shuntAt(net).some(b => toRef(b, p => p.role === 'inductor'));
+  // the top element of every shunt branch on `nodes` whose single non-meter part has the function the kind needs: the branch that CHARACTERIZED the cell, which the geometric
+  // relations must credit (an auxiliary branch on the same node, such as a snubber, is allowed by the classifier but does not make the cell)
+  const functionalIds = (nodes, pred) => nodes.flatMap(n => shuntAt(n).filter(br => toRef(br, pred)).map(br => br[0].id));
+  const isFreewheel = p => (p.role === 'diode' && p.topPort === (roles[p.type].ports[1])) || p.role === 'switch', isActive = p => p.role === 'switch', isInductor = p => p.role === 'inductor';
   const found = [];
   for (let k = 0; k + 1 < core.length; k++) {
     const a = core[k], b = core[k + 1];
@@ -257,17 +261,23 @@ export function findDcDcConverters(components, {references = [], roles = CONVERT
     if (a.role === 'switch' && dirOk(a) && b.role === 'inductor' && withShunt(freewheel)) {
       const sync = nodes.some(n => shuntAt(n).some(br => toRef(br, p => p.role === 'switch')));
       const diode = nodes.some(n => shuntAt(n).some(br => toRef(br, p => p.role === 'diode' && p.topPort === roles[p.type].ports[1])));
-      if (sync !== diode) found.push({kind: 'buck', synchronous: sync, first: a, second: b, node: nodes});
+      if (sync !== diode) found.push({kind: 'buck', synchronous: sync, first: a, second: b, node: nodes, functional: functionalIds(nodes, isFreewheel)});
     } else if (a.role === 'inductor' && (b.role === 'diode' || b.role === 'switch') && (b.role === 'switch' || flows(b)) && withShunt(activeShunt)) {   // a synchronous switch may have its drain on either side
       const sync = b.role === 'switch';
-      if (!nodes.some(n => shuntAt(n).some(br => toRef(br, p => p.role === 'diode')))) found.push({kind: 'boost', synchronous: sync, first: a, second: b, node: nodes});
+      if (!nodes.some(n => shuntAt(n).some(br => toRef(br, p => p.role === 'diode')))) found.push({kind: 'boost', synchronous: sync, first: a, second: b, node: nodes, functional: functionalIds(nodes, isActive)});
     } else if (a.role === 'switch' && dirOk(a) && (b.role === 'diode' || b.role === 'switch') && withShunt(inductorShunt)) {
       // the output is negative: the diode conducts from the output to the node
       const reversed = b.role === 'diode' ? !flows(b) : true;
-      if (reversed) found.push({kind: 'buck-boost', synchronous: b.role === 'switch', first: a, second: b, node: nodes});
+      if (reversed) found.push({kind: 'buck-boost', synchronous: b.role === 'switch', first: a, second: b, node: nodes, functional: functionalIds(nodes, isInductor)});
     }
+  }
+  // the non-inverting buck-boost (four switches, or two plus two diodes): a buck half and a boost half that share THE SAME inductor, in that order, form one converter
+  if (found.length === 2 && found[0].kind === 'buck' && found[1].kind === 'boost' && found[0].second.id === found[1].first.id) {
+    const [h, t] = found;
+    found.splice(0, 2, {kind: 'buck-boost-noninverting', synchronous: h.synchronous || t.synchronous, first: h.first, second: t.second, node: [...new Set([...h.node, ...t.node])], inductor: h.second.id,
+      groups: [{first: h.first.id, second: h.second.id, nodes: h.node, functional: h.functional}, {first: t.first.id, second: t.second.id, nodes: t.node, functional: t.functional}]});
   }
   if (found.length !== 1) return [];
   const f = found[0];
-  return [{kind: f.kind, synchronous: f.synchronous, source: source.id, reference: [...refs], nets, chain, shunts: Object.fromEntries(shunts), taps: tapsOn, core: {first: f.first.id, second: f.second.id, nodes: f.node}}];
+  return [{kind: f.kind, synchronous: f.synchronous, source: source.id, reference: [...refs], nets, chain, shunts: Object.fromEntries(shunts), taps: tapsOn, core: {first: f.first.id, second: f.second.id, nodes: f.node, groups: f.groups ?? [{first: f.first.id, second: f.second.id, nodes: f.node, functional: f.functional}], ...(f.inductor ? {inductor: f.inductor} : {})}}];
 }
