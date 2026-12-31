@@ -28,7 +28,7 @@
   "common": {
     "params": {
       "mode": "TON: delays rising output while the command stays true; a falling command resets it. TOF: delays falling output while the command stays false. TP: pulse on a new rising edge, ignores retrigger while active. Cancellation wins at the TON/TOF deadline.",
-      "domain": "Continuous or discrete. With switching events enabled, exact substep cuts are supported for constants, steps, traceable static algebra and cascaded continuous timers. Other commands are observed at accepted instants, with a warning; enable events and reduce dt when required.",
+      "domain": "Continuous or discrete. With switching events enabled, cuts are localized for constants, steps, held algebra, cascaded timers, ideal pulses, and scalar compare/PWM whose operands are held commands or direct ramps, carriers and at most one sine. PWM dead time/overlap is preserved. Unknown future inputs (sensors, scripts, arbitrary dynamic paths) are observed at accepted instants, with a warning; reduce dt when required.",
       "T": "Requested duration, finite and nonnegative, in seconds.",
       "y0": "Initial output 0 or 1; TP requires 0, TON with 1 requires an initially true command; TOF with 1 and a false initial command starts a full off delay.",
       "Ts": "Positive sampling period, or -1 to inherit it.",
@@ -41,7 +41,7 @@
       }
     ],
     "notes": [
-      "Continuous or discrete. With switching events enabled, exact substep cuts are supported for constants, steps, traceable static algebra and cascaded continuous timers. Other commands are observed at accepted instants, with a warning; enable events and reduce dt when required.",
+      "Continuous or discrete. With switching events enabled, cuts are localized for constants, steps, held algebra, cascaded timers, ideal pulses, and scalar compare/PWM whose operands are held commands or direct ramps, carriers and at most one sine. PWM dead time/overlap is preserved. Unknown future inputs (sensors, scripts, arbitrary dynamic paths) are observed at accepted instants, with a warning; reduce dt when required.",
       "The discrete output changes only on the clock ticks. N=round(T/Ts), ties upward, a warning reports rounding. A zero duration follows the command for TON/TOF and produces no TP pulse."
     ]
   },

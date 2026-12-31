@@ -246,3 +246,107 @@ for (const thermalInput of ['ramp','speed']) test('independent TP cuts do not ch
   assert.deepEqual(cuts.signals.SP,baseline.signals.SP);
   assert.deepEqual(cuts.signals.TS,baseline.signals.TS);
 });
+
+// Physical switch observer sees the true subintervals even when the ordinary
+// recorded signal only has samples at the base-grid boundaries.
+const switchedTimer=async(sources,params={},sim={})=>{
+  const dt=sim.dt??1e-4,logs=[];
+  const r=await run([
+    C('G','ground',{p:'0'}),
+    C('V','vdc',{p:'a',n:'0'},{V:1}),
+    C('S','switch',{p:'a',n:'b',g:'y'},{Ron:1e-6,Roff:1e9,analysisSwitch:true}),
+    C('R','resistor',{p:'b',n:'0'},{R:10}),
+    C('VM','voltmeter',{p:'b',n:'0',v:'v'},{analysisMean:true,analysisPeriod:dt}),
+    ...sources,C('TM','timer',{u:'u',y:'y'},{mode:'tp',T:5e-6,...params}),
+  ],{switchingEvents:true,tStop:dt,dt,...sim},x=>logs.push(x));
+  assert.ok(!logs.some(x=>x.includes('subpasso não localizado')),logs.join('\n'));
+  return r;
+};
+test('ramp comparator uses the right limit at a strict crossing',async()=>{
+  const r=await switchedTimer([
+    C('U','ramp',{y:'r'},{slope:1}),
+    C('K','constant',{y:'k'},{value:21e-6}),
+    C('CMP','compare',{a:'r',b:'k',y:'u'},{op:'>'}),
+  ]);
+  assert.ok(Math.abs(r.signals.analysis_VM_mean[0]-0.05)<1e-6);
+  near(time(r,'analysis_S_switch'),[0,21e-6,26e-6]);
+});
+test('PWM with triangular carrier and dead time drives a short TP',async()=>{
+  const r=await switchedTimer([
+    C('K','constant',{y:'m'},{value:0.5}),
+    C('C','carrier',{y:'c'},{f:1e4,min:0,max:1,duty:0.5}),
+    C('PWM','pwm',{m:'m',c:'c',g:'u',gn:'gn'},{deadTime:2e-6}),
+  ]);
+  assert.ok(Math.abs(r.signals.analysis_VM_mean[0]-0.05)<1e-6,JSON.stringify(r.signals.analysis_VM_mean));
+  near(time(r,'analysis_S_switch'),[0,77e-6,82e-6]);
+});
+test('sine versus held threshold localizes a rising edge by bisection',async()=>{
+  const r=await switchedTimer([
+    C('U','sine',{y:'s'},{amp:1,f:1e4,phase:0,offset:0}),
+    C('K','constant',{y:'k'},{value:0.5}),
+    C('CMP','compare',{a:'s',b:'k',y:'u'},{op:'>'}),
+  ]);
+  near(time(r,'analysis_S_switch'),[0,1e-4/12,1e-4/12+5e-6]);
+  assert.ok(Math.abs(r.signals.analysis_VM_mean[0]-0.05)<1e-6);
+});
+test('ideal periodic pulse commands a TP inside a large base step',async()=>{
+  const r=await switchedTimer([
+    C('U','pulse',{y:'u'},{timing:'freq',v1:0,v2:1,td:21e-6,f:1e4,duty:0.05}),
+  ],{T:2e-6});
+  near(time(r,'analysis_S_switch'),[0,21e-6,23e-6]);
+  assert.ok(Math.abs(r.signals.analysis_VM_mean[0]-0.02)<1e-6);
+});
+
+test('multiple PWM periods within one grid step do not lose or double edges',async()=>{
+  const dt=1e-4,T=1e-6;
+  const r=await switchedTimer([
+    C('K','constant',{y:'m'},{value:0.5}),
+    C('C','carrier',{y:'c'},{f:1e5,min:0,max:1,duty:1}),
+    C('PWM','pwm',{m:'m',c:'c',g:'u',gn:'gn'},{deadTime:0}),
+    // The same owned PWM also drives another independently observed switch.
+    C('S2','switch',{p:'a',n:'b2',g:'u'},{Ron:1e-6,Roff:1e9,analysisSwitch:true}),
+    C('R2','resistor',{p:'b2',n:'0'},{R:10}),
+  ],{T},{dt});
+  const want=[0];
+  for(let k=1;k<10;k++)want.push(k*1e-5,k*1e-5+T);
+  near(time(r,'analysis_S_switch'),want);
+  assert.ok(Math.abs(r.signals.analysis_VM_mean[0]-9*T/dt)<1e-6);
+  const pwmTimes=[0];
+  for(let k=0;k<10;k++){pwmTimes.push(k*1e-5+5e-6);if(k<9)pwmTimes.push((k+1)*1e-5);}
+  near(time(r,'analysis_S2_switch'),pwmTimes);
+});
+test('unpredictable feedback comparator retains explicit fallback warning',async()=>{
+  const logs=[];
+  const r=await run([
+    C('U','constant',{y:'u'},{value:1}),
+    C('I','integrator',{u:'u',y:'x'},{x0:0}),
+    C('K','constant',{y:'k'},{value:0.000021}),
+    C('CMP','compare',{a:'x',b:'k',y:'cmd'},{op:'>'}),
+    C('TM','timer',{u:'cmd',y:'y'},{mode:'tp',T:0.000005}),
+  ],{switchingEvents:true,dt:1e-4,tStop:3e-4},x=>logs.push(x));
+  assert.ok(logs.some(x=>x.includes('origem não rastreável')));
+  assert.equal(r.stats.timerCuts,undefined);
+});
+
+test('sine-modulated PWM with a triangular carrier preserves the true rising edge',async()=>{
+  const dt=1e-4, T=5e-6;
+  const r=await switchedTimer([
+    C('U','sine',{y:'m'},{amp:0.25,offset:0.5,f:1000,phase:0}),
+    C('C','carrier',{y:'c'},{f:1/dt,min:0,max:1,duty:0.5}),
+    C('PWM','pwm',{m:'m',c:'c',g:'u',gn:'gn'},{deadTime:0}),
+  ],{T},{dt});
+  // Independent scalar reference on the falling half of the carrier.
+  let lo=dt/2, hi=dt;
+  for(let k=0;k<60;k++){const m=(lo+hi)/2;if(0.5+0.25*Math.sin(2*Math.PI*1000*m)>2*(1-m/dt))hi=m;else lo=m;}
+  near(time(r,'analysis_S_switch'),[0,hi,hi+T]);
+  assert.ok(Math.abs(r.signals.analysis_VM_mean[0]-T/dt)<1e-6);
+});
+
+test('PWM with internal carrier is expanded and traced through the same Timer agenda',async()=>{
+  const r=await switchedTimer([
+    C('K','constant',{y:'m'},{value:0.5}),
+    C('PWM','pwm',{m:'m',g:'u',gn:'gn'},{carrier:'triangle',f:1e4,min:0,max:1,deadTime:2e-6}),
+  ]);
+  near(time(r,'analysis_S_switch'),[0,77e-6,82e-6]);
+  assert.ok(Math.abs(r.signals.analysis_VM_mean[0]-0.05)<1e-6);
+});

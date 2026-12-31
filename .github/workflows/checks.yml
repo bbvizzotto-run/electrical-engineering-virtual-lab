@@ -155,6 +155,9 @@ jobs:
       - uses: ./.github/actions/setup-eevl
         with:
           browser: 'true'
+      - name: Verify Timer icons, domains and translations in FastSim
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-timer-browser.mjs
       - name: Verify identified-bundle wire marks in FastSim
         timeout-minutes: 4
         run: node scripts/check-conductor-marks-browser.mjs

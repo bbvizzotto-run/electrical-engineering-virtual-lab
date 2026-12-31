@@ -1548,10 +1548,6 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     for (const b of demote) { b.params = { ...b.params, method: 'predictive' }; warnings.push(`${b.id}: integrador em laço de realimentação usa Tustin preditivo (entrada atual estimada por 2u[k-1]-u[k-2]); defina method=predictive ou euler para silenciar`); }
   }
   const sorted = order.map((i) => blocks[i]);
-  const timerTrace = sim.switchingEvents ? traceTimerCuts(sorted).timers : new Set();
-  for (const b of sorted) if (b.type === 'timer' && b.params.domain !== 'discrete' && !timerTrace.has(b.id)) {
-    warnings.push(`${b.id}: Timer contínuo avaliado na grade/cortes aceitos; bordas e vencimentos subpasso não localizados (${sim.switchingEvents ? 'origem não rastreável' : 'eventos desligados'})`);
-  }
 
   /* 3) larguras */
   for (const s of scalarSigs) { signals[s].width = 1; signals[s].dtype = 'real'; }
@@ -1601,6 +1597,11 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   for (const s of signals) { if (s.width === undefined) s.width = 1; if (s.dtype === undefined) s.dtype = 'real'; }
   for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; }
+  const timerTrace = sim.switchingEvents ? traceTimerCuts(sorted).timers : new Set();
+  for (const b of sorted) if (b.type === 'timer' && b.params.domain !== 'discrete' && !timerTrace.has(b.id)) {
+    warnings.push(`${b.id}: Timer contínuo avaliado na grade/cortes aceitos; bordas e vencimentos subpasso não localizados (${sim.switchingEvents ? 'origem não rastreável' : 'eventos desligados'})`);
+  }
+
   assignRates(sorted, signals, sim.switchingEvents);
 
   /* 4) redes físicas */

@@ -1996,7 +1996,7 @@ function initPair(p, c) {
     raw: new Int8Array(w).fill(-1), tch: new Float64Array(w).fill(-Infinity)};
 }
 
-function outputPair(s, i, raw, outs, c) {
+export function outputPair(s, i, raw, outs, c) {
   let tch = s.tch[i];
   if (raw !== s.raw[i]) {
     tch = s.raw[i] < 0 ? -Infinity : c.t;

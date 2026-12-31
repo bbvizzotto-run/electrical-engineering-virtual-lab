@@ -28,7 +28,7 @@
   "common": {
     "params": {
       "mode": "TON: retarda a ligação enquanto o comando permanece verdadeiro; queda cancela. TOF: retarda o desligamento enquanto o comando permanece falso. TP: pulso na nova borda de subida; ignora redisparo enquanto ativo. Cancelamento vence no vencimento de TON/TOF.",
-      "domain": "Contínuo ou discreto. Com eventos de comutação ativos, há cortes exatos dentro do passo para constantes, degraus, álgebra estática rastreável e temporizadores contínuos em cascata. Outros comandos são observados nos instantes aceitos, com aviso; habilite eventos e reduza dt quando necessário.",
+      "domain": "Contínuo ou discreto. Com eventos ativos, localizam-se cortes para constantes, degraus, álgebra retida, timers em cascata, pulsos ideais e compare/PWM escalares com entradas retidas ou rampas, portadoras e no máximo uma senoide diretas. Preserva-se o tempo morto/sobreposição do PWM. Entradas de futuro desconhecido (sensores, scripts, caminhos dinâmicos arbitrários) são observadas nos instantes aceitos, com aviso; reduza dt quando necessário.",
       "T": "Duração solicitada, finita e não negativa, em segundos.",
       "y0": "Saída inicial 0 ou 1; TP exige 0, TON com 1 exige comando inicialmente verdadeiro; TOF com 1 e comando inicialmente falso inicia um atraso completo.",
       "Ts": "Período positivo de amostragem ou -1 para herdar.",
@@ -41,7 +41,7 @@
       }
     ],
     "notes": [
-      "Contínuo ou discreto. Com eventos de comutação ativos, há cortes exatos dentro do passo para constantes, degraus, álgebra estática rastreável e temporizadores contínuos em cascata. Outros comandos são observados nos instantes aceitos, com aviso; habilite eventos e reduza dt quando necessário.",
+      "Contínuo ou discreto. Com eventos ativos, localizam-se cortes para constantes, degraus, álgebra retida, timers em cascata, pulsos ideais e compare/PWM escalares com entradas retidas ou rampas, portadoras e no máximo uma senoide diretas. Preserva-se o tempo morto/sobreposição do PWM. Entradas de futuro desconhecido (sensores, scripts, caminhos dinâmicos arbitrários) são observadas nos instantes aceitos, com aviso; reduza dt quando necessário.",
       "No discreto a saída muda apenas nos ticks. N=round(T/Ts), empate para cima, aviso em caso de arredondamento. Duração zero segue o comando em TON/TOF e não produz pulso TP."
     ]
   },

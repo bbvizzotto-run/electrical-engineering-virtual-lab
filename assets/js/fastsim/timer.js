@@ -182,28 +182,38 @@ export function timerPreview(s, t, command, tick) {
 }
 
 /**
- * Caminhos cujas entradas são constantes por trechos e cujos cortes podem ser
- * conhecidos antes de avançar a rede. Subconjunto conservador: degraus,
- * constantes, álgebra pura explicitamente sem memória e cascatas de Timer
- * contínuo. Não assume que uma senoide, PWM, sensor ou script seja constante.
- * blocks já estão em ordem topológica; devolve apenas os ancestrais necessários.
+ * Recognize only paths with predictable edges: held algebra, continuous
+ * timers, ideal pulses, and scalar compare/PWM of held commands or direct
+ * temporal sources. A sensor, script or arbitrary nonlinear combination
+ * is not a prediction of its future input.
  */
 export function traceTimerCuts(blocks) {
+  if (!blocks.some(b => b.type === 'timer' && b.params.domain === 'continuous'))
+    return {stages: [], timers: new Set(), edges: new Map()};
   const staticTypes = new Set(['constant','step','gain','sum','product','compare','logic','not','datatype','mux','demux']);
-  const known = new Set(), trace = [], timers = new Set();
+  const known = new Set(), sources = new Map(), trace = [], timers = new Set(), edges = new Map();
   for (const b of blocks) {
     const timer = b.type === 'timer' && b.params.domain === 'continuous';
-    if (!(timer || staticTypes.has(b.type)) || !b.inSig.every(i => known.has(i))) continue;
+    const held = b.inSig.every(i => known.has(i));
+    const direct = ['ramp','carrier','sine'].includes(b.type) && b.outW[0] === 1;
+    const pulse = b.type === 'pulse' && (b.params.timing === 'freq' || (b.params.tr === 0 && b.params.tf === 0));
+    const pair = b.type === 'pwm', cmp = b.type === 'compare';
+    const src = b.inSig.map(i => sources.get(i));
+    const scalar = b.inW.every(w => w === 1);
+    const timed = (pair || cmp) && scalar && b.inSig.every((i,j) => known.has(i) || src[j]) &&
+      src.filter(s => s?.type === 'sine').length <= 1;
+    if (direct) { sources.set(b.outSig[0], b); trace.push(b); continue; }
+    if (!(pulse || (timer && held) || (staticTypes.has(b.type) && held) || timed)) continue;
+    if (timed && (pair || !held)) edges.set(b.id, src);
     b.outSig.forEach(i => known.add(i)); trace.push(b);
     if (timer) timers.add(b.id);
   }
-  const needed = new Set();
-  const stages = [];
+  const needed = new Set(), stages = [];
   for (let j = trace.length - 1; j >= 0; j--) {
     const b = trace[j];
-    if (!timers.has(b.id) && !b.outSig.some(i => needed.has(i))) continue;
+    if (!timers.has(b.id) && !b.outSig.some(i => needed.has(i))) { edges.delete(b.id); continue; }
     stages.push(b);
     b.inSig.forEach(i => needed.add(i));
   }
-  return {stages: stages.reverse(), timers};
+  return {stages: stages.reverse(), timers, edges};
 }

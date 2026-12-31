@@ -10,7 +10,7 @@
  */
 import { minSamplingPeriod } from './min-ts.js';
 import {traceTimerCuts, timerAdvance} from './timer.js';
-import { BLOCKS, WIDGET_SINKS, sigLength, sineFactor, sampleRate, latchNext, pairEdge } from './blocks.js';
+import { BLOCKS, WIDGET_SINKS, sigLength, sineFactor, sampleRate, latchNext, pairEdge, outputPair } from './blocks.js';
 import { solveAugmented } from '../core/matrix.js';
 import { recordingStride } from '../core/recording.js';
 import { createMultiStage } from './multistage.js';
@@ -21,7 +21,7 @@ import { tapDriver } from './voltage-regulator.js';
 
 /** Evaluate time sources through stateless paths only. Everything else, including
  * sampled controls, stays at the value already computed on the main clock. */
-function sourceSchedule(plan, inst, sigs, c, predictive) {
+function sourceSchedule(plan, inst, sigs, c, predictive, owned) {
   const {elec, mech, therm} = plan, dt = c.dt;
   const slow = predictive ? [...(mech?.inputs ?? []), ...(therm?.inputs ?? [])] : [];
   const inputs = elec?.inputs ?? [];
@@ -30,7 +30,7 @@ function sourceSchedule(plan, inst, sigs, c, predictive) {
   const pass = new Set(['gain', 'sum', 'product', 'saturation', 'mux', 'demux']);
   for (let j = inst.length - 1; j >= 0; j--) {
     const b = inst[j], {inSig, outSig} = b.pb;
-    if (!b.B.pure || !outSig.some(i => needed.has(i)) || outSig.some(i => plan.signals[i].rate)) continue;
+    if (owned?.(b) || !b.B.pure || !outSig.some(i => needed.has(i)) || outSig.some(i => plan.signals[i].rate)) continue;
     if (!b.B.start && !pass.has(b.type)) continue;
     path.push(b);
     for (const i of inSig) needed.add(i);
@@ -197,44 +197,171 @@ function digitalClocks(blocks, dt, force = false) {
   };
 }
 
-// Planifica somente cortes cujas origens foram provadas constantes por
-// trechos. As avaliações usam sinais separados e uma cópia de cada estado;
-// nenhuma chamada provisória modifica os clocks, a rede ou o Timer aceito.
-// Os cortes entram no mesmo laço dos relógios (não numa fila acumulativa).
+// Next representable periodic mark; no enumeration of the intervening cycles.
+function nextTimerMark(t, origin, f, phase, marks) {
+  const x = (t - origin) * f + phase;
+  if (!Number.isFinite(x) || 1 / f <= timeSlack(t, t)) throw new Error('fastsim: resolução insuficiente da fonte temporal do Timer');
+  const n = Math.floor(x);
+  if (!Number.isSafeInteger(n + 2)) throw new Error('fastsim: fase temporal do Timer fora da faixa representável');
+  let next = Infinity;
+  for (let j = 0; j < 3; j++) for (const mark of marks) {
+    const k = n+j;
+    const at = origin + (k + mark - phase) / f;
+    if (at > t + timeSlack(at, t) && at < next) next = at;
+  }
+  return next;
+}
+function timerSourceBoundary(b, t) {
+  const s = b.state;
+  if (b.type === 'step' || b.type === 'ramp') return s.t0;
+  if (b.type === 'carrier') return nextTimerMark(t, 0, s.f, s.ph, s.marks);
+  if (b.type === 'sine') {
+    if (t < s.startTime - timeSlack(t, s.startTime)) return s.startTime;
+    return s.w ? nextTimerMark(t, s.startTime, Math.abs(s.w) / (2 * Math.PI), Math.sign(s.w) * s.ph / (2 * Math.PI), [0.25, 0.75]) : Infinity;
+  }
+  if (b.type === 'pulse') {
+    if (t < s.td - timeSlack(t, s.td)) return s.td;
+    return s.pw > 0 && s.pw < s.per ? nextTimerMark(t, s.td, 1 / s.per, 0, [0, s.pw / s.per]) : Infinity;
+  }
+  return Infinity;
+}
+function idealTimerPulse(s, t, out) {
+  let high = false;
+  if (t >= s.td - timeSlack(t,s.td) && s.pw > 0) {
+    if (s.pw >= s.per) high = true;
+    else {
+      const q = (t - s.td) / s.per, duty = s.pw / s.per;
+      const eps = 8 * Number.EPSILON * Math.max(1, Math.abs(q));
+      if (!Number.isFinite(q) || Math.min(duty, 1-duty) <= 2*eps)
+        throw new Error('fastsim: resolução insuficiente do pulso ideal na agenda do Timer');
+      let phase = q - Math.floor(q);
+      if (1 - phase <= eps) phase = 0;
+      high = phase < duty - eps;
+    }
+  }
+  const v = high ? s.v2 : s.v1;
+  for (let i = 0; i < out.length; i++) out[i] = v[v.length === 1 ? 0 : i];
+}
+
+// Predict only recognized temporal paths. The preview uses separate signal
+// and state buffers. Both the Timer and PWM pair commit on the main agenda;
+// a PWM owned by this planner is not also advanced by the electrical queue.
 function timerCutPlanner(trace, inst, sigs) {
   if (!trace?.timers.size) return null;
   const byId = new Map(inst.map(b => [b.pb.id, b]));
   const shadow = sigs.slice();
   for (const pb of trace.stages) for (const i of pb.outSig) shadow[i] = new Float64Array(sigs[i].length);
-  const stages = trace.stages.map(pb => ({
-    b: byId.get(pb.id), ins: pb.inSig.map(i => shadow[i]), outs: pb.outSig.map(i => shadow[i]),
-    preview: pb.type === 'timer' ? {...byId.get(pb.id).state} : null,
-  }));
+  const stages = trace.stages.map(pb => {
+    const b = byId.get(pb.id), src = trace.edges.get(pb.id);
+    const preview = pb.type === 'timer' ? {...b.state} : pb.type === 'pwm'
+      ? {...b.state, raw: b.state.raw.slice(), tch: b.state.tch.slice()} : null;
+    return {b, ins: pb.inSig.map(i => shadow[i]), outs: pb.outSig.map(i => shadow[i]), preview,
+      src: src?.map(p => p ? byId.get(p.id) : null)};
+  });
+  const temporal = stages.filter(({b}) => ['ramp','carrier','sine','pulse','step'].includes(b.type));
+  const dynamic = stages.some(({src}) => src?.some(Boolean));
   const at = {t: 0, k: 0, dt: 0, dry: true, left: false};
-  // All traced commands are piecewise constant: between the known next
-  // transition and now, unrelated clocks/grid steps cannot change this plan.
-  // Cache one absolute deadline, not an event queue; Infinity is quiescent.
+  const endpoint = {t: 0, k: 0, dt: 0, dry: true, left: true};
+  const tmp = [new Float64Array(1)], overrides = new Map(), roots = new Map();
+  const sourceAt = (b, t, left) => {
+    endpoint.t = t; endpoint.left = left;
+    b.B.output(b.state, [], tmp, endpoint);
+    return tmp[0][0];
+  };
   let pending = null;
+  const choose = (end, next) => Number.isFinite(next) && next < end - timeSlack(next, end) ? next : end;
+  const owners = new Set(stages.filter(({b,src}) => src || b.type === 'pulse').map(({b})=>b));
+  const owned = b => owners.has(b);
   return {
+    owns: owned,
+    apply: owners.size ? (b,c) => {
+      if (!overrides.has(b)) return false;
+      const raw = overrides.get(b);
+      if (b.type === 'pwm') outputPair(b.state, 0, raw, b.outs, c);
+      else if (b.type === 'pulse') idealTimerPulse(b.state, c.t, b.outs[0]);
+      else b.outs[0][0] = raw;
+      return true;
+    } : null,
     next(t, end) {
       if (pending === Infinity) return end;
-      if (pending !== null && t < pending - timeSlack(t, pending))
-        return pending < end - timeSlack(pending, end) ? pending : end;
+      if (pending !== null && t < pending - timeSlack(t, pending)) return choose(end,pending);
       at.t = t;
       let next = Infinity;
       const offer = time => { if (Number.isFinite(time) && time > t + timeSlack(t, time) && time < next) next = time; };
-      for (const {b, ins, outs, preview} of stages) {
+      for (const {b} of temporal) offer(timerSourceBoundary(b,t));
+      // The known sources have no slope change before this horizon. On
+      // ramp/carrier segments the difference is affine; a direct sine
+      // against a held value is monotone between successive extrema.
+      const horizon = dynamic ? Math.min(end, next) : end;
+      if (dynamic) offer(horizon);
+      for (const {b, ins, outs, preview, src} of stages) {
         if (b.type === 'timer') {
           const state = Object.assign(preview, b.state);
           outs[0][0] = timerAdvance(state, t, ins[0][0]);
           offer(state.due);
-        } else {
-          b.B.output(b.state, ins, outs, at);
-          if (b.type === 'step') offer(b.state.t0);
-        }
+        } else if (src) {
+          const a0 = ins[0][0], b0 = ins[1][0], d0 = a0-b0;
+          let limit = horizon;
+          let a1 = src[0] ? sourceAt(src[0], limit, true) : a0;
+          let b1 = src[1] ? sourceAt(src[1], limit, true) : b0;
+          // A sinusoid against a linear ramp/carrier can have a stationary
+          // difference even when the sinusoid itself is monotone. Cut at
+          // that derivative zero before searching the next crossing.
+          const sinIndex = src.findIndex(s => s?.type === 'sine');
+          const sin = src[sinIndex]?.state;
+          if (sin && t >= sin.startTime - timeSlack(t,sin.startTime) && sin.w && sin.amp[0] && limit > t) {
+            const slope = (sinIndex === 0 ? b1-b0 : a1-a0)/(limit-t);
+            const ratio = slope/(sin.amp[0]*sin.w);
+            if (Math.abs(ratio) < 1) {
+              const theta = Math.acos(ratio)/(2*Math.PI);
+              const critical = nextTimerMark(t,sin.startTime,Math.abs(sin.w)/(2*Math.PI),Math.sign(sin.w)*sin.ph/(2*Math.PI),[theta,1-theta]);
+              if (critical < limit - timeSlack(critical,limit)) {
+                limit=critical; offer(limit);
+                a1=src[0] ? sourceAt(src[0],limit,true) : a0;
+                b1=src[1] ? sourceAt(src[1],limit,true) : b0;
+              }
+            }
+          }
+          const d1 = a1-b1;
+          const cmp = b.type === 'pwm' ? (a,v) => a > v : b.state.f;
+          // Use the right-hand logical limit at a localized crossing.
+          // A constant equality retains the selected comparator convention.
+          const scale = src.map(s => s?.type === 'sine' ? Math.abs(s.state.amp[0]) : s?.type === 'carrier' ? Math.max(Math.abs(s.state.lo),Math.abs(s.state.hi)) : 0);
+          const tol = 8 * Number.EPSILON * Math.max(Math.abs(a0),Math.abs(b0),Math.abs(d1),...scale);
+          const hint = roots.get(b);
+          roots.delete(b);
+          // A previously located interior crossing may have a small
+          // residual when evaluated again (especially sine at a tiny
+          // following interval). Trust its right limit only if held
+          // operands did not change at this same instant.
+          const atRoot = hint && sameTime(t,hint.t) && (src[0] || a0 === hint.a) && (src[1] || b0 === hint.b);
+          const zero = atRoot || Math.abs(d0) <= tol;
+          const raw = +(zero && d1 !== 0 ? cmp(d1,0) : cmp(a0,b0));
+          if (!zero && d1 !== 0 && Math.sign(d0) !== Math.sign(d1)) {
+            let cut;
+            if (src.some(s => s?.type === 'sine')) {
+              let lo=t, hi=limit;
+              for (let i=0; i<60 && hi-lo>timeSlack(lo,hi); i++) {
+                const mid=lo+(hi-lo)/2;
+                const d=(src[0] ? sourceAt(src[0],mid,false) : a0)-(src[1] ? sourceAt(src[1],mid,false) : b0);
+                if (Math.sign(d) === Math.sign(d0)) lo=mid; else hi=mid;
+              }
+              cut=hi;
+            } else cut=t+(limit-t)*(d0/(d0-d1));
+            if (cut < limit - timeSlack(cut,limit)) { offer(cut); roots.set(b,{t:cut,a:a0,b:b0}); }
+          }
+          overrides.set(b,raw);
+          if (b.type === 'pwm') {
+            preview.raw.set(b.state.raw); preview.tch.set(b.state.tch);
+            outputPair(preview,0,raw,outs,{t,dry:false});
+            offer(preview.tch[0]+preview.td);
+          } else outs[0][0]=raw;
+        } else if (b.type === 'pulse') {
+          idealTimerPulse(b.state,t,outs[0]); overrides.set(b,1);
+        } else b.B.output(b.state, ins, outs, at);
       }
       pending = next;
-      return Number.isFinite(next) && next < end - timeSlack(next, end) ? next : end;
+      return choose(end,next);
     },
   };
 }
@@ -380,14 +507,14 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
     for (const s of T?.sensors ?? []) trajectories.set(s.sig, trajectory(dtt));
     for (const mo of motors) mo.speed = trajectory(dtm);
   }
-  const sources = sim.switchingEvents ? sourceSchedule(plan, inst, sigs, c, predictive) : null;
+  const sources = sim.switchingEvents ? sourceSchedule(plan, inst, sigs, c, predictive, timerPlanner?.owns) : null;
   const sample = sources?.electrical ? (tau, left) => sources.sample(ue, tau, left) : null;
   const physical = predictive ? physicalInputs(plan, inst, sigs, c, sources, trajectories) : null;
   sources?.setPhysical(physical);
   /* Inputs that are known functions of time (sources, and the stateless paths that feed them) are piecewise linear inside a step, not a staircase:
    * with L/R or RC below dt a staircase makes R·(u − state) wrong by R·Δu/2 or more. With switching events the network measures the slope itself through `sample`;
    * without them the engine evaluates the same stateless path at the start, middle and end of the step. */
-  const slopeSrc = E && !sources && !predictive ? sourceSchedule(plan, inst, sigs, c, predictive) : null;
+  const slopeSrc = E && !sources && !predictive ? sourceSchedule(plan, inst, sigs, c, predictive, timerPlanner?.owns) : null;
   const driveIdx = (sources ?? slopeSrc)?.driveIdx ?? [];
   const slopeIdx = driveIdx;
   if (E && slopeIdx.length) st.e.setSlopeInputs(slopeIdx);
@@ -428,7 +555,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
     }
     return error;
   }
-  const evalSignals = () => { for (let i = 0; i < inst.length; i++) { const b = inst[i]; b.B.output(b.state, b.ins, b.outs, c); } };
+  const evalSignals = () => { for (let i = 0; i < inst.length; i++) { const b = inst[i]; if (!timerPlanner?.apply?.(b,c)) b.B.output(b.state, b.ins, b.outs, c); } };
   const fillElec = (t, advance = false) => {
     const inp = E.inputs, tm = advance ? t + 0.5 * c.dt : t;
     for (let i = 0; i < inp.length; i++) {
@@ -583,6 +710,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
       const d = drv.get(sg);
       if (!d || depth > 32) return null;
       const { b, port } = d, pb = b.pb;
+      if (timerPlanner?.owns(b)) return null;
       switch (b.type) {
         case 'deadtime': case 'step': return { b, port, e, inv };
         case 'pwm': case 'compare': case 'sim_dsp': return b.B.events ? { b, port, e, inv } : null;
@@ -669,7 +797,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
     const need = new Set(), stack = [...evBlocks];
     while (stack.length) {
       const b = stack.pop();
-      for (const sg of b.pb.inSig) { const d = drv.get(sg); if (d && d.b.B.pure && !need.has(d.b)) { need.add(d.b); stack.push(d.b); } }
+      for (const sg of b.pb.inSig) { const d = drv.get(sg); if (d && d.b.B.pure && !timerPlanner?.owns(d.b) && !need.has(d.b)) { need.add(d.b); stack.push(d.b); } }
     }
     fanBlocks = inst.filter((b) => need.has(b));
     for (const b of fanBlocks) if (b.B.start && b.B.start(b.state) > 0) transitions.push(b.B.start(b.state));
@@ -825,6 +953,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
 
   /* inicialização: passada seca para entradas em t=0 e saídas iniciais das redes */
   c.dry = true; c.k = 0; c.t = 0;
+  timerPlanner?.next(0, dt);
   evalSignals();
   c.dry = false;
   if (E) { fillElec(0); }
@@ -936,7 +1065,8 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
     const end = (k + 1) * baseDt;
     c.prevDt = c.dt;
     const deadline = scheduler?.advance(c.t, end) ?? end;
-    next = k === N ? end : (timerPlanner?.next(c.t, deadline) ?? deadline);
+    const timerDeadline = timerPlanner?.next(c.t, deadline) ?? deadline;
+    next = k === N ? end : timerDeadline;
     const closesGrid = next === end;
     const dt = c.dt = grid && closesGrid ? baseDt : Math.min(baseDt, next - c.t);
     if (!closesGrid) { if (next < deadline) timerCuts++; else clockCuts++; }
