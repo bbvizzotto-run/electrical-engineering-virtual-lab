@@ -154,3 +154,31 @@ test('bars wired through the same-named net labels are one net: the signature se
   const g = S(x);
   assert.deepEqual(g.map((e) => [e.id, e.joined]), [[x.b1, [x.b2]], [x.b2, [x.b1]]].sort((p, q) => (p[0] < q[0] ? -1 : 1)));
 });
+
+test('relaxed mode between two bars: hidden pins of BOTH bars may move along them, a single end too, directly or through a junction; equipment terminals never normalized', () => {
+  const x = twoBars();
+  const ws = [];
+  ws.push(x.st.addWire({from: at(x.b1, 'U4b'), to: at(x.b2, 'U4b'), vertices: []}));
+  const before = S(x);
+  // both pins move: B1.U4b->B2.U4b becomes B1.U8b->B2.U8b
+  x.st.removeWire(ws[0]); x.st.addWire({from: at(x.b1, 'U8b'), to: at(x.b2, 'U8b'), vertices: []});
+  const both = S(x);
+  assert.ok(busbarIdentityDiff(before, both).length > 0, 'strict mode sees the pins');
+  assert.deepEqual(busbarIdentityDiff(before, both, {allowPinMove: true}), []);
+  // a single end moves
+  const one = twoBars(), w = one.st.addWire({from: at(one.b1, 'U4b'), to: at(one.b2, 'U4b'), vertices: []}), b0 = S(one);
+  one.st.removeWire(w); one.st.addWire({from: at(one.b1, 'U4b'), to: at(one.b2, 'U8b'), vertices: []});
+  assert.deepEqual(busbarIdentityDiff(b0, S(one), {allowPinMove: true}), []);
+  // through a junction, both ends
+  const jn = twoBars(), j = jn.st.addJunction({position: {x: 60, y: 300}});
+  jn.st.addWire({from: at(jn.b1, 'U4b'), to: {junctionId: j}, vertices: []}); const jw = jn.st.addWire({from: {junctionId: j}, to: at(jn.b2, 'U4b'), vertices: []});
+  const jb = S(jn);
+  jn.st.addWire({from: {junctionId: j}, to: at(jn.b2, 'U8b'), vertices: []}); jn.st.removeWire(jw);   // add first: a junction left with one wire is pruned
+  assert.deepEqual(busbarIdentityDiff(jb, S(jn), {allowPinMove: true}), []);
+  // equipment terminals are never normalized: moving a connection from one terminal of a part to another is a change even when relaxed
+  const eq = scene(), e0 = busbarSignature(eq.doc.state, reg);
+  eq.st.removeWire(eq.w2);
+  const other = eq.st.addComponent({type: 'demux', position: {x: 600, y: 100}, params: {n: 3, as: 'bundle', conductors: 'ABC'}});
+  eq.st.addWire({from: at(eq.b1, 'U12t'), to: at(other, 'u'), vertices: []});
+  assert.ok(busbarIdentityDiff(e0, busbarSignature(eq.doc.state, reg), {allowPinMove: true}).length > 0, 'another part is not the same part');
+});

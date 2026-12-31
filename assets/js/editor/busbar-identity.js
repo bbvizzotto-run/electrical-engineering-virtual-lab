@@ -55,13 +55,18 @@ export function busbarSignature(state, registry) {
 /**
  * Differences between two signatures of the same circuit, empty when the identity is preserved: bars that appeared or vanished, a changed conductor set, bars that
  * were merged or separated, terminals that moved to another bar, and a terminal attached to another hidden pin. With `allowPinMove` (the move along the bar that a
- * repositioning may do) the hidden pin is ignored but not what it reaches: the multiset of (terminals reached) per bar must be the same.
+ * repositioning may do) the hidden pin is ignored, and so is the hidden pin of another known bar at the far end, but not what the pin reaches: the multiset of
+ * (terminals reached) per bar must be the same; the terminals of any other part are compared as they are.
  */
 export function busbarIdentityDiff(before, after, {allowPinMove = false} = {}) {
   const diffs = [], a = new Map(before.map((e) => [e.id, e])), b = new Map(after.map((e) => [e.id, e]));
   for (const id of a.keys()) if (!b.has(id)) diffs.push(`${id}: missing`);
   for (const id of b.keys()) if (!a.has(id)) diffs.push(`${id}: new bar`);
-  const strip = (list) => list.map((s) => s.slice(s.indexOf('>') + 1)).sort(text);
+  // relaxed mode: the local hidden pin is dropped, and so is the hidden pin of ANOTHER KNOWN BAR at the far end (`BB2.U4b` -> `BB2`; the multiplicity stays). A terminal of
+  // any other part is never normalized: it is what the pin reaches.
+  const known = new Set([...a.keys(), ...b.keys()]);
+  const norm = (token) => { const i = token.indexOf('.'); return i > 0 && known.has(token.slice(0, i)) ? token.slice(0, i) : token; };
+  const strip = (list) => list.map((x) => x.slice(x.indexOf('>') + 1).split('+').filter((t) => t !== '').map(norm).sort(text).join('+')).sort(text);
   for (const [id, x] of a) {
     const y = b.get(id);
     if (!y) continue;
