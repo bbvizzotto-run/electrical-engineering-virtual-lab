@@ -342,18 +342,17 @@ medições e dos limites continua na [investigação, §7.2.2](EEVL-LECTURE-RESE
 - [ ] **Sessões longas.** Avaliar o crescimento da memória e das regras CSS, e descartar as que não têm uso, se necessário.
 - [ ] **Versão do MathLive.** Repetir os ensaios de compatibilidade e de segurança a cada atualização do pacote.
 
-### 7.3 HTML como formato nativo; migração de aulas existentes por IAs **[Proposta]**
+### 7.3 HTML como formato nativo; migração de aulas existentes **[Proposta]**
 
-**Decisão do autor (19/12/2026)** **a princípio** o EEVL não terá importadores nem exportadores de `.pptx`
-ou `.odp`, sem que isso seja uma proibição: pode ser reavaliado. **O destino das aulas é o HTML**:
-o autor entende que o HTML é o futuro das aulas, porque comporta **aplicações JavaScript dentro
-da aula**, o que o PowerPoint e o ODP não comportam. Por isso **não se converte de volta** para
-esses formatos (eles perderiam justamente o que torna a aula interativa). Quem quiser **trazer**
-uma apresentação existente usa **uma IA**, que lê o arquivo de origem e **escreve o documento do
-Lecture** pelo formato textual da seção 7 e pelo AI Connection. Motivo: **os professores já têm suas aulas**, geralmente em PowerPoint, PDF ou LibreOffice.
-O caso de uso principal é a **migração**: a IA transforma a aula existente para o formato do
-Lecture, e o professor a **edita depois** no editor visual, com equações em LaTeX, tema próprio e
-simuladores incorporados no lugar de figuras estáticas. Consequências para o desenho:
+**Decisão revista pelo autor (31/12/2026):** a decisão inicial de 19/12/2026 de não planejar
+importadores passa a admitir e priorizar a **importação direta de `.pptx`**, para reduzir a barreira
+à adoção pelos professores que já possuem suas aulas em PowerPoint. **O destino das aulas continua
+sendo o HTML**, que comporta as aplicações JavaScript interativas. Não se planeja exportar de volta
+para PowerPoint/ODP, nem importar `.odp` nesta etapa. A migração por IA permanece complementar,
+inclusive para outros formatos (PDF, ODP) e para enriquecimento pedagógico. A importação PPTX deve
+ser local e determinística, sem IA ou servidor obrigatório; ver 7.3.1. O professor edita a aula nativa
+resultante no Lecture, com equações em LaTeX, tema próprio e simuladores no lugar de figuras estáticas.
+Consequências para o desenho:
 
 - O resultado da conversão deve ser **editável como qualquer aula nativa** (objetos de verdade,
   texto e equações, não imagens achatadas), e a IA deve **sugerir** onde um simulador do EEVL
@@ -369,12 +368,106 @@ simuladores incorporados no lugar de figuras estáticas. Consequências para o d
 - O **HTML interativo** é o destino principal, e a **exportação estática** (PDF e imagens, seção 8) continua
   prevista como alternativa para impressão. O **download em HTML** (completo ou leve) é o formato de distribuição previsto (seção 8); sua viabilidade com os aplicativos reais ainda precisa de teste (E6 é só um experimento mínimo).
 
+#### 7.3.1 Importação de PowerPoint (PPTX): reduzir a barreira de adoção **[Proposta de 31/12/2026]**
+
+**Objetivo:** permitir que o professor abra uma apresentação de sua autoria em `.pptx` no
+Lecture e obtenha uma aula HTML nativa, editável e pronta para receber exercícios,
+simuladores, narração e, quando disponível, exportação SCORM. Não exigir reconstrução
+manual dos slides, envio a um serviço externo, conta de IA ou alteração do arquivo original.
+É uma prioridade de adoção (P1), independente e paralela às entregas L11j/L11k.1; não as bloqueia.
+
+**L1c.0 — prova de conceito e seleção técnica.** Comparar interpretadores existentes antes
+de implementar OOXML do zero. Inventariar equivalentes internos (ZIP, imagens, SVG, HTML,
+LaTeX, fontes e objetos) e preferir extrair o modelo de apresentação, não adotar um player ou
+um editor externo. Candidatos localizados em 31/12/2026 (licença declarada em LICENSE e/ou
+package.json; documentação/API e dependências consultadas, **sem ensaios de execução**):
+
+| Projeto | Licença declarada | API/abordagem a investigar | Dependências de execução declaradas |
+|---|---|---|---|
+| [g21589/PPTX2HTML](https://github.com/g21589/PPTX2HTML) | MIT | `loadPresentation` / modelo; `renderSlides` para referência visual; diagnósticos | Nenhuma na versão 1.0.0 inspecionada |
+| [meshesha/PPTXjs](https://github.com/meshesha/PPTXjs) | MIT | Modelo de documento, parser e renderer HTML/SVG; versão 2.0.0-alpha.0 inspecionada | fflate |
+| [fefeding/pptx-parser](https://github.com/fefeding/pptx-parser) | MIT | `pptxToJson`, modelo semântico e notas; testar parser isolado do restante | JSZip, tinycolor2, docx, pdf-lib, fontkit, marked, parse5 no pacote completo |
+| [aiden0z/pptx-renderer](https://github.com/aiden0z/pptx-renderer) | Apache-2.0 | `parseZip` / `buildPresentation`, HTML/SVG, OMML parcial e comparação visual com PowerPoint | echarts, jszip, mtx-decompressor |
+| [javier-mora/pptx-to-html](https://github.com/javier-mora/pptx-to-html) | MIT | `pptxToHtml`, alternativa simples para slides posicionados | JSZip |
+| [mdurbar/pptx-viewer](https://github.com/mdurbar/pptx-viewer) | MIT | `extractPPTX` / `parsePPTX` independentes do player | fflate |
+
+Começar pelos quatro primeiros; usar os outros como alternativas de menor escopo. Avaliar
+fidelidade real, capacidade de extrair dados estruturados, OMML e notas, manutenção, estabilidade
+da API, tamanho de download, memória/tempo, CSP e isolamento, ausência de rede durante a
+importação, licenças transitivas por arquivo e proveniência. A versão/commit e todos os avisos
+de licença devem ser registrados antes de incorporar código. Preferir módulo vendorizado local,
+carregado sob demanda, com adaptador pequeno e reproduzível; não incluir CDN, jQuery,
+player/animador/editor externos ou dependências de conversões não usadas sem justificativa.
+O resultado do ensaio é a escolha documentada de um candidato (ou a decisão de não adotar
+nenhum); não pressupor que as capacidades anunciadas foram verificadas.
+
+**L1c — primeira versão de importação PPTX.** Usar um adaptador do modelo OOXML para o modelo
+nativo do Lecture (L1/L1b/L2/L4), com validação e serialização HTML já existentes.
+Na ação de importar, selecionar um `.pptx`, pré-visualizar slides e o relatório de conversão,
+confirmar e abrir uma nova aula sem sobrescrever a atual; preservar o original. Importar
+ordem e dimensões/proporção dos slides, textos e formatação suportada, imagens e recortes,
+formas, linhas/setas e conectores suportados, posições, tamanhos, rotação, ordem de camadas,
+cores/fundos, temas e notas do apresentador quando compatíveis; resolver herança de tema,
+layout e mestre para o aspecto inicial, sem exigir editor de mestres. Guardar cada recurso
+compatível como objeto nativo efetivamente editável (não uma imagem do slide inteiro).
+Preservar a aparência inicial tanto quanto possível e permitir retomar o tema do Lecture.
+Converter equações OMML para LaTeX **quando houver conversão validada**, mantendo fallback
+visual e diagnóstico quando não houver.
+
+**Equações do MathType (requisito acrescentado em 31/12/2026).** Distinguir OMML nativo de
+matemática do Office, MathType legado (objetos OLE/CFB com dados MTEF, eventualmente
+prévia WMF/EMF) e equações que chegam apenas como imagens/SVG ou de add-ins modernos.
+Inspecionar relações e conteúdo do pacote para identificar a representação real, sem assumir
+que todo objeto MathType é OMML nem que toda prévia gráfica contém MTEF. Priorizar extração
+determinística MTEF → LaTeX (ou MTEF → MathML → LaTeX, reutilizando a infraestrutura de
+equações do Lecture). Investigar [SheetJS/js-cfb](https://github.com/SheetJS/js-cfb)
+(JavaScript, Apache-2.0, leitura de contêiner OLE/CFB), [zhexiao/mtef-go](https://github.com/zhexiao/mtef-go)
+(Go, Apache-2.0, candidato de referência para decodificação MTEF → LaTeX) e
+[jure/mathtype_to_mathml](https://github.com/jure/mathtype_to_mathml)
+(Ruby/XSLT, MIT declarado no gemspec; dependências/proveniência ainda a auditar).
+Não incorporar runtime Ruby/Go ou software proprietário MathType por padrão; avaliar
+reaproveitamento seletivo/porta JavaScript ou WASM apenas se justificado e auditado.
+Nenhum conversor MTEF foi validado neste levantamento. Criar corpus de PPTX reais com
+MathType e OMML (frações, matrizes, integrais, símbolos gregos, vetores, subscritos e
+sobrescritos, fontes especiais, equações aninhadas), comparar representação visual e
+semântica e testar edição e persistência LaTeX. Não ativar OLE nem macros; limitar
+extração binária. Quando a estrutura não for recuperável ou a conversão for incerta,
+preservar prévia visual sanitizada, posicionamento e diagnóstico, com possibilidade
+de substituição manual por LaTeX; OCR/IA apenas opcional com revisão do professor e
+aviso de possíveis erros matemáticos. O suporte integral a MTEF não bloqueia a primeira
+versão de importação, mas a preservação visual e a indicação explícita de que a
+equação não é editável são critérios desde a primeira entrega.
+
+Não prometer fidelidade total de fontes, agrupamentos,
+SmartArt, gráficos, tabelas, transições e animações; fallback estático por objeto (imagem/SVG
+sanitizado) quando possível, marcado como não editável estruturalmente, com relatório por slide
+e elemento de aproximações, perdas e incompatibilidades. Não converter slides completos em
+imagens como solução padrão. As capacidades complexas podem ser acrescentadas depois.
+
+**Segurança:** PPTX é entrada ZIP/XML não confiável. Limitar tamanho comprimido e descomprimido,
+quantidade de partes, profundidade/nós XML, mídia e dimensões; tratar caminhos inválidos,
+relações externas, XML malformado, arquivos corrompidos e cancelamento. Não executar macros,
+OLE/ActiveX, scripts, ações/hyperlinks perigosos nem buscar URLs externas automaticamente;
+sanitizar HTML/SVG/links e conteúdo de notas pelo caminho existente, respeitar CSP e não
+executar código importado na origem do editor. Informar recursos rejeitados. Preferir
+processamento pesado em Worker quando compatível com o parser escolhido.
+
+**Aceitação:** corpus autorizado de aulas reais de professores de diferentes áreas e formatos (incluindo MathType legado)
+(16:9/4:3, texto português com acentos, equações, imagens, formas e notas); comparar imagens de
+referência de PowerPoint/LibreOffice, dimensões e conteúdo estrutural, medir proporção de objetos
+efetivamente editáveis, tempo/memória e tamanho do carregamento sob demanda. Confirmar edição
+de texto/figuras/formas, salvar e reabrir HTML nativo sem perdas adicionais, apresentar em
+Slides/Leitura, exportar PDF e acrescentar uma questão e um simulador; repetir com SCORM após
+L11k.1 sem alterar a exportação existente. Testar fontes ausentes, objetos não suportados,
+arquivo inválido e malicioso, CSP, offline e cancelamento. Registrar diferenças e testes não
+executados. Manter a migração assistida por IA como opção para enriquecer o conteúdo.
+
 ### 7.4 O Lecture é um editor de aulas em HTML: trazer uma aula HTML já pronta **[Proposta, requisito do autor]**
 
 **Requisito do autor (19/12/2026):** o Lecture é, antes de tudo, **um editor de aulas em HTML**. Uma pessoa pode
 ter feito a aula em HTML **antes** (à mão ou com ajuda de IA), fora do Lecture, e depois **trazê-la para o editor e
-continuar editando**. Isso muda o desenho em relação à seção 7.3 (que previa trazer aulas de PowerPoint por IA):
-**o HTML passa a ser também a entrada**, não só a saída.
+continuar editando**. **O HTML é também a entrada**, não só a saída, independentemente do caminho de migração
+por IA ou pelo importador PPTX da seção 7.3.1.
 
 **O problema central [Verificado como raciocínio, não como teste]:** um HTML qualquer **não** pode ser editado
 visualmente com garantia. O editor só edita o que **entende**; o resto precisa ser **preservado** e **isolado**.
@@ -391,10 +484,10 @@ Três níveis de aula em HTML, do mais ao menos editável **[Proposta]**:
 Lecture**: a IA (ou a pessoa) já escreve o HTML **na convenção do Lecture** (nível 2), a partir da documentação e
 do validador publicados. O **nível 3 (HTML livre)** deixa de ser um objetivo de edição: fica, no máximo, como
 **bloco opaco** (preservado e visível, não editável visualmente) ou como entrada que uma IA **reescreve** para o
-nível 2. O caminho principal para aulas feitas antes é, portanto, **pedir à IA que gere HTML para o Lecture**,
-não um importador universal.
+nível 2. Para HTML livre, o caminho é pedir à IA que gere HTML para o Lecture, não um importador universal.
+O importador PPTX (7.3.1) é uma entrada estruturada específica, não uma exceção à convenção.
 
-**Formato de registro (19/12/2026):** depois que a IA converte uma aula (de PowerPoint, por exemplo) para o HTML do
+**Formato de registro (19/12/2026):** depois que a IA ou o importador PPTX converte uma aula para o HTML do
 Lecture, **esse HTML é o arquivo da aula**: o editor o abre e o salva **no mesmo formato**, sem passar por outro.
 Não há conversão de ida e volta nem formato intermediário. Para isso valer ao longo do tempo, o formato precisa de
 **versão** e de **migrações** (aulas antigas continuam abrindo quando a convenção evoluir; L1).
@@ -416,8 +509,8 @@ Consequências para o desenho:
   como bloco opaco, sujeitas à regra de licenças do repositório.
 - **Equações:** `<math>`/KaTeX/MathJax de uma aula importada são lidos, quando possível, para **LaTeX** (7.2); o que
   não for reconhecido permanece como bloco opaco.
-- **IA:** a IA é a ferramenta natural para levar o nível 3 ao nível 2 (e para o PowerPoint, 7.3). O que torna isso
-  confiável é o **validador determinístico** (7.3), não o conversor.
+- **IA:** a IA é a ferramenta natural para levar o nível 3 ao nível 2 e enriquecer aulas importadas. O caminho
+  PPTX estruturado (7.3.1) e a IA passam pelo mesmo **validador determinístico** (7.3).
 - O **editor visual** e a **entrada por HTML** compartilham o mesmo modelo de documento; o importador é uma etapa
   do roteiro (L1b), depois do modelo (L1) e do editor básico (L2).
 
@@ -1337,7 +1430,7 @@ contrato de montagem, para a aula não ficar com visuais inconsistentes. Restri�
 - **[Pendente]** Licença e condições de uso de cada modelo de voz usado para gerar o áudio (não auditadas). O EEVL
   **não deve embutir** modelo nem código de síntese sem a auditoria exigida pelas diretrizes do repositório.
 
-**9.1.5 Fora do MVP [Proposta].** Tabelas; slides mestres e modelos; Canvas infinito; vídeo incorporado de grande porte. **Importar ou exportar `.pptx`/`.odp` não está planejado** (o destino é o HTML, 7.3): a conversão fica com as IAs (7.3).
+**9.1.5 Fora do MVP [Proposta].** Tabelas; slides mestres e modelos; Canvas infinito; vídeo incorporado de grande porte. A **importação `.pptx`** é uma frente prioritária independente (L1c.0/L1c, 7.3.1), sem bloquear o MVP básico. Exportação PPTX/ODP e importação ODP não estão planejadas; o formato nativo é HTML.
 
 **9.1.7 Editor visual de texto de leitura e anotações do apresentador [Proposta, aprovada pelo autor em 29/12/2026].**
 
@@ -1419,6 +1512,8 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | L0 | **Protótipos descartáveis** de reuso do Canvas, foco, sessões, escala, impressão, CSP, Workers e abertura local | este plano | Documentar em `docs/` os módulos reutilizáveis, limites e resultados das seções 6.4 e 8 | Acoplamento ao editor de circuitos | Testes reproduzíveis no navegador, com e sem rede |
 | L1 | **Fundação do documento** e sua representação (modelo, esquema, versão, validação, serialização canônica, migrações; sem UI), com **esquema e exemplos publicados** para que IAs gerem e validem documentos (7.3) | L0 | Documento independente de motor; ida e volta sem perdas; esquema documentado o bastante para uma IA gerar um documento válido; recusa de entradas inválidas; **nenhuma menção ao Reveal** | Formato prematuro | Casos analíticos, ida e volta, entradas inválidas, estabilidade da ordem canônica. Validar a convenção HTML pública e a edição externa sem JSON paralelo |
 | L1b | **Importar aula em HTML** (convenção do nível 2, leitura do nível 1 sem perdas, blocos opacos do nível 3, validação, relatório do que foi preservado/perdido, pré-visualização isolada) | L1, L2 | Aula do Lecture reabre sem perdas; HTML na convenção abre e é editável; HTML livre abre com blocos opacos e nada é descartado em silêncio; código importado não roda na origem do editor | Fidelidade; segurança do código de terceiros; escopo | Ida e volta nível 1; corpus de aulas de exemplo (nível 2 e 3); teste de navegador sob a CSP; teste de isolamento |
+| L1c.0 | **Prova de conceito de importação PPTX (P1, adoção)**: comparar projetos permissivos e mapear modelo, fidelidade, segurança, tamanho e dependências (7.3.1) | L1, L1b, L4 | Escolha técnica documentada com corpus e licença/proveniência auditada, ou decisão de não incorporar | Fidelidade, dependências, ZIP/XML não confiável | Ensaios de parser, comparação estrutural/visual, OMML/notas, CSP, offline, tempo e memória |
+| L1c | **Importar PPTX para aula HTML nativa (P1)**, sem IA ou servidor obrigatório | L1c.0, L1, L1b, L2, L4 | Objetos suportados editáveis, relatório de perdas, salvar/reabrir, apresentar e enriquecer aula; sem sobrescrever original | Perda de formatação, recursos complexos, entradas maliciosas | Corpus real autorizado, testes de conversão/sanitização, edição e round-trip, PDF e SCORM quando disponível |
 | L2 | **Editor visual mínimo** (reuso do Canvas conforme L0, palco com objetos de texto e imagem; seleção, mover/redimensionar, inspetor, desfazer/refazer, lista de slides com miniaturas e organizador em grade) | L1 | Criar, editar e salvar uma aula de 3 slides; teclado e foco visível; pt-BR/en/es | Duplicar o editor existente | Testes de comandos e de geometria; verificação em navegador. Salvar e reabrir o mesmo HTML após edição visual |
 | L2b | **Temas**: modelo de tema em camadas (plataforma, pessoa, professor/curso, aula, slide), tema padrão do professor, aplicação aos objetos do editor e à apresentação, contrato de tema para os componentes incorporados (claro/escuro e paleta) | L1, L2 | Trocar o tema muda toda a aula sem editar o conteúdo; tema padrão do professor aplicado a aulas novas; fontes locais; contraste verificado; sem atributos `style` inline | Escopo de estilos amplo demais | Testes de resolução de camadas; teste de navegador sob a CSP; verificação de contraste |
 | L3 | **Motor próprio de apresentação** em HTML, CSS e JavaScript, com navegação, tela cheia, foco e escala | L0, L1, L2 | Abrir a aula de L2 sem o editor e atender à seção 6.4 com sessões simuladas | Foco, toque e acessibilidade | Testar HTML local, teclado, toque, escala e CSP sem Reveal.js |
@@ -1454,6 +1549,7 @@ prazo neste documento.
 | **M4. Aula integrada** | L7, L8, L9 | EEVL Scripts parcial; sessões compartilhadas entre slides; modo apresentador e anotações com quadros vivos |
 | **M5. Distribuição e avaliação** | L10, L10a, L11 | Download em HTML (completo e leve), offline, PDF nos modos Slides e Leitura, exercícios com verificação automática; núcleo de pontuação e SCORM formativo prioritários, resultados portáteis, rubricas e projetos multietapas, correção assistida por IA e Moodle XML complementar; validação no servidor como investigação posterior |
 | **M6. IA e ampliações** | L12, futuro | Autoria assistida por IA; Canvas infinito, mestres, tabelas |
+| **Transversal P1. Adoção por professores** | L1c.0, L1c | Converter PPTX em aula HTML nativa, com objetos editáveis e relatório, em paralelo à avaliação/distribuição |
 
 Princípios de execução: cada etapa é uma PR pequena, com testes e critérios próprios; uma etapa
 só começa quando suas dependências estão aceitas; decisões pendentes (seção 12.1) são tomadas
@@ -1504,7 +1600,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 10. Confirmar que **LaTeX é o formato guardado** para equações, com um conjunto de macros do EEVL a definir.
 11. **Temas:** confirmar o modelo em camadas (9.1.4), se o tema do professor é distribuído com a aula, e o conjunto inicial de temas.
 12. **Recorte:** escopo inicial (retângulo, elipse, polígono) e se vale também para quadros de simulador (9.1.3).
-13. **DeckCraft e LibreOffice Impress: decidido** em 19/12/2026 — **aproveitar ideias**, não código (seções 5.3 e 5.4 da investigação técnica). Importar e exportar `.pptx`/`.odp` **não está planejado** (a princípio): a conversão fica com as IAs (7.3).
+13. **DeckCraft e LibreOffice Impress: decidido** em 19/12/2026 — **aproveitar ideias**, não código (seções 5.3 e 5.4 da investigação técnica). **Decisão revista em 31/12/2026:** planejar importação direta PPTX para reduzir a barreira de adoção, comparar bibliotecas permissivas antes de incorporar (L1c.0/L1c, 7.3.1). Exportar PPTX/ODP e importar ODP continuam fora do plano; IA complementar.
 14. **Download em HTML: decidido (direção)** em 19/12/2026 — o formato padrão da aula é HTML; o professor baixa o HTML completo (com simulador embutido) ou, para não gerar arquivo grande, uma versão leve com dependências no site (8). Pendente: validar com os aplicativos reais (L0/L10) e escolher o padrão de download.
 15. **Moodle:** confirmar se o uso em Moodle (HTML enviado e aberto pelo próprio Moodle) é requisito do MVP do download (o relato do autor com o SysOApp indica que scripts embutidos funcionam) e testar Workers e armazenamento no Moodle dele (8).
 16. **Narração em áudio (9.1.6):** confirmar se entra no MVP ou depois do modo apresentador; se o áudio é por slide ou contínuo; limite de duração/tamanho no download completo; se a legenda/transcrição por IA é desejada; e se a primeira versão aceita só **áudio pronto por slide** (gerado por IA ou gravado fora) em vez de gravar no editor. A primeira parte adotou um MP3 pronto por slide, dentro da aula, com limite de 20 MB por slide.
