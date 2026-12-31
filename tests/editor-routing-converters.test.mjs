@@ -95,3 +95,20 @@ test('relations fail on a drawing that is not a buck: flow reversed, shunt above
   const r = converterRelations(conv, (id, port) => pins.get(`${id}.${port}`), () => ({x0: 0, y0: 0, x1: 10, y1: 10}), []);
   assert.ok(r.failed.includes('flow-left-to-right') && r.failed.includes('shunts-vertical-below'));
 });
+
+test('negative: a return that is not the source\'s, a probe on the return or inside a branch, and a reference of another domain give no ladder', () => {
+  const buck = FIX.buck();
+  // the load returns to another reference net: the picture has two returns
+  const twoReturns = buck.map((c) => (c.id === 'Rl' || c.type === 'resistor' ? {...c, ports: {...c.ports, ...(Object.entries(c.ports).find(([, n]) => n === '0') ? {[Object.entries(c.ports).find(([, n]) => n === '0')[0]]: 'gnd2'} : {})}} : c));
+  assert.equal(findDcDcConverters(twoReturns, {references: ['0', 'gnd2']}).length, 0, 'branches that end on another reference are not clean');
+  // a voltmeter whose probe pin sits on the return: no column to put it in
+  assert.equal(findDcDcConverters([...buck, comp('Vr', 'voltmeter', {p: '0'}, {grounded: 1})], {references: ['0']}).length, 0);
+  // a probe on a net inside a branch (a net with two parts) is not a tap of the chain either
+  const inner = findDcDcConverters(withMeters(FIX.buck()), {references: ['0']})[0];
+  assert.ok(inner && inner.taps.every((t) => inner.nets.includes(t.net)), 'taps are on nets of the chain only');
+});
+
+test('only the electrical reference is a return: with no electrical reference there is no recognition', () => {
+  assert.equal(findDcDcConverters(FIX.buck(), {references: []}).length, 0);
+  assert.equal(findDcDcConverters(FIX.buck(), {references: ['gnd_m']}).length, 0, 'a mechanical or thermal reference name is not the return of the source');
+});
