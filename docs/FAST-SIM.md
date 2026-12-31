@@ -557,7 +557,7 @@ Ensaios reproduzíveis de [PWM com Xcos](../scripts/validation/fastsim-xcos/READ
 
 A opção `simulation.physicalCoupling` é independente de `integration`, que continua restrita aos blocos integradores. O formato JSON e a linha `simulation` do EVLM aceitam os mesmos nomes.
 
-- **Explícito** (`explicit`, padrão inclusive ao abrir um arquivo antigo) mantém a ordem original de cálculo.
+- **Explícito** (`explicit`, padrão inclusive ao abrir um arquivo antigo) mantém a ordem original de cálculo. Fontes térmicas por sinal usam média ponderada pela duração de cada subintervalo aceito. Para o torque por sinal, uma janela mecânica que contém cortes da agenda também usa a média ponderada de toda a janela; sem cortes, conserva a amostra original. Preservam-se o impulso de torque e a energia térmica de comandos retidos, mas as redes lentas ainda avançam nos seus próprios relógios: isso não garante a trajetória exata dentro da janela lenta.
 - **Trapezoidal preditivo** (`predictive`, experimental) escolhe o tratamento conforme a entrada de cada rede física. O leitor aceita também o nome anterior do rascunho, `motorCoupling`.
 
 | Entrada ou troca | Tratamento preditivo |

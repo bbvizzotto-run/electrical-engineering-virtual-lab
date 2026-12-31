@@ -208,16 +208,24 @@ function timerCutPlanner(trace, inst, sigs) {
   for (const pb of trace.stages) for (const i of pb.outSig) shadow[i] = new Float64Array(sigs[i].length);
   const stages = trace.stages.map(pb => ({
     b: byId.get(pb.id), ins: pb.inSig.map(i => shadow[i]), outs: pb.outSig.map(i => shadow[i]),
+    preview: pb.type === 'timer' ? {...byId.get(pb.id).state} : null,
   }));
   const at = {t: 0, k: 0, dt: 0, dry: true, left: false};
+  // All traced commands are piecewise constant: between the known next
+  // transition and now, unrelated clocks/grid steps cannot change this plan.
+  // Cache one absolute deadline, not an event queue; Infinity is quiescent.
+  let pending = null;
   return {
     next(t, end) {
+      if (pending === Infinity) return end;
+      if (pending !== null && t < pending - timeSlack(t, pending))
+        return pending < end - timeSlack(pending, end) ? pending : end;
       at.t = t;
-      let next = end;
-      const offer = time => { if (Number.isFinite(time) && time > t + timeSlack(t, time) && time < next - timeSlack(next, time)) next = time; };
-      for (const {b, ins, outs} of stages) {
+      let next = Infinity;
+      const offer = time => { if (Number.isFinite(time) && time > t + timeSlack(t, time) && time < next) next = time; };
+      for (const {b, ins, outs, preview} of stages) {
         if (b.type === 'timer') {
-          const state = {...b.state};
+          const state = Object.assign(preview, b.state);
           outs[0][0] = timerAdvance(state, t, ins[0][0]);
           offer(state.due);
         } else {
@@ -225,7 +233,8 @@ function timerCutPlanner(trace, inst, sigs) {
           if (b.type === 'step') offer(b.state.t0);
         }
       }
-      return next;
+      pending = next;
+      return Number.isFinite(next) && next < end - timeSlack(next, end) ? next : end;
     },
   };
 }
@@ -484,20 +493,30 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
     }
   };
   const wmOf = (k, advance = false) => M ? (predictive && advance ? motors[k].speed.at(c.t + c.dt / 2) : ym[M.motors[k].wOut]) : 0;
+  // Preserve the original explicit endpoint sampling in windows without cuts.
+  // When an independent event subdivides a mechanical window, integrate its
+  // signal inputs over the whole window so an impulse cannot disappear.
+  const mechAcc = M && scheduler && !predictive ? new Float64Array(M.inputs.length) : null;
+  let mechWeight = 0, mechHadCut = false;
+  const accumulateMech = (weight) => {
+    for (let i = 0; i < M.inputs.length; i++) if (M.inputs[i].kind === 'sig') mechAcc[i] += sigs[M.inputs[i].sig][0] * weight;
+    mechWeight += weight;
+    if (weight !== 1) mechHadCut = true;
+  };
   const fillMech = (advance = false) => {
     for (let i = 0; i < M.inputs.length; i++) {
       const s = M.inputs[i];
-      um[i] = s.kind === 'dc' ? s.value : s.kind === 'sig' ? (advance && predictive ? physical.take(s, mechDec) : sigs[s.sig][0]) : s.kind === 'motorTe' ? (teCount ? motors[s.m].teSum / teCount : 0) : 0;
+      um[i] = s.kind === 'dc' ? s.value : s.kind === 'sig' ? (advance && predictive ? physical.take(s, mechDec) : advance && mechHadCut && mechWeight ? mechAcc[i] / mechWeight : sigs[s.sig][0]) : s.kind === 'motorTe' ? (teCount ? motors[s.m].teSum / teCount : 0) : 0;
     }
   };
   for (const mo of motors) mo.teSum = 0;
-  // explicit coupling: signal inputs of the thermal network (heat_source) enter as their mean over the thermal step (one sample per grid step,
-  // accumulated in thAcc), as the losses do; the predictive coupling already integrates their trajectory (physical.take)
+  // Explicit heat inputs use a duration-weighted mean over the thermal step;
+  // without cuts each base step has unit weight as before.
   const thAcc = T ? new Float64Array(T.inputs.length) : null;
   let thCount = 0;
-  const accumulateTherm = () => {
-    for (let i = 0; i < T.inputs.length; i++) if (T.inputs[i].kind === 'sig') thAcc[i] += sigs[T.inputs[i].sig][0];
-    thCount++;
+  const accumulateTherm = (weight) => {
+    for (let i = 0; i < T.inputs.length; i++) if (T.inputs[i].kind === 'sig') thAcc[i] += sigs[T.inputs[i].sig][0] * weight;
+    thCount += weight;
   };
   const fillTherm = (advance = false) => {
     for (let i = 0; i < T.inputs.length; i++) {
@@ -1000,11 +1019,16 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
         q.gPrev = gt;
       }
     }
+    if (mechAcc) accumulateMech(dt / baseDt);
+    // On a cut, there is no mechanical update yet. On a grid boundary,
+    // accumulate below after the mechanical sensor update as before.
+    if (T && !predictive && !closesGrid) accumulateTherm(dt / baseDt);
     grid = closesGrid;
     if (!grid) continue;
     k++;
     if (M && k % mechDec === 0) {
       fillMech(true);
+      if (mechAcc) { mechAcc.fill(0); mechWeight = 0; mechHadCut = false; }
       st.m.step(xm, um, null, ym);
       readSensors(M.sensors, ym);
       if (predictive) for (const s of M.sensors) trajectories.get(s.sig).update(sigs[s.sig][0], k * baseDt);
@@ -1012,7 +1036,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
       for (let m = 0; m < motors.length; m++) { motors[m].teSum = 0; sigs[motors[m].m.wmSig][0] = ym[M.motors[m].wOut]; }
       teCount = 0;
     } else if (!M && k % mechDec === 0) { teCount = 0; }
-    if (T && !predictive) accumulateTherm();
+    if (T && !predictive) accumulateTherm(dt / baseDt);
     if (k % thDec === 0) {
       for (let g = 0; g < igbts.length; g++) { igbts[g].P = igbts[g].e / dtt; igbts[g].e = 0; sigs[igbts[g].q.plossSig][0] = igbts[g].P; }
       if (T) {

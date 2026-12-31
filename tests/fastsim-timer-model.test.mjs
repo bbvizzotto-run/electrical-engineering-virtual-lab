@@ -117,3 +117,112 @@ test('continuous substeps preserve the aligned discrete Timer clock',async()=>{
   near(time(r),[0,1e-4,2e-4,3e-4,4e-4]);
   assert.deepEqual(values(r),[0,0,0,1,1]);
 });
+
+for (const physicalCoupling of ['explicit','predictive']) for (const decimation of [1, 2]) {
+  test('short TP preserves heat and torque impulse in '+physicalCoupling+' coupling, slow clock '+decimation,async()=>{
+    const start=21e-6,T=5e-6,dt=1e-4;
+    const r=await run([
+      C('U','step',{y:'u'},{t0:start,before:0,after:1}),
+      C('TM','timer',{u:'u',y:'y'},{mode:'tp',T}),
+      C('HS','heat_source',{p:'a',n:'0',u:'y'},{gain:2}),
+      C('CT','thermal_capacitor',{p:'a'},{C:4,T0:0}),
+      C('TS','temp_sensor',{p:'a',T:'temp'}),
+      C('TQ','torque_source',{p:'0',n:'w',u:'y'},{gain:3}),
+      C('J','inertia',{p:'w'},{J:2}),
+      C('SP','speed_sensor',{p:'w',w:'speed'}),
+    ],{switchingEvents:true,physicalCoupling,tStop:2*dt,dt,mechDecimation:decimation,thermalDecimation:decimation});
+    assert.equal(r.stats.timerCuts,2);
+    assert.ok(Math.abs(r.signals.TS.at(-1)-2*T/4)<1e-12, 'heat '+r.signals.TS.at(-1));
+    assert.ok(Math.abs(r.signals.SP.at(-1)-3*T/2)<1e-12, 'speed '+r.signals.SP.at(-1));
+  });
+}
+
+for (const mode of ['tof','tp']) test('discrete '+mode+' at several ticks per base step and coincident second clock',async()=>{
+  const dt=0.125, Ts=dt/4, T=2*Ts;
+  const r=await run([
+    C('U','step',{y:'u'},{t0:Ts,before:mode==='tof'?1:0,after:mode==='tof'?0:1}),
+    C('TM','timer',{u:'u',y:'y'},{mode,domain:'discrete',T,Ts}),
+    C('A','sampler',{u:'y',y:'a'},{Ts:3*Ts}),
+    C('PA','probe',{u:'a'},{name:'a'}),
+  ],{switchingEvents:true,dt,tStop:2*dt});
+  near(time(r),Array.from({length:9},(_,k)=>k*Ts));
+  assert.deepEqual(values(r),mode==='tof'?[1,1,1,0,0,0,0,0,0]:[0,1,1,0,0,0,0,0,0]);
+  near(time(r,'a'),[0,3*Ts,6*Ts]);
+  assert.deepEqual(Array.from(r.signals.a),mode==='tof'?[1,0,0]:[0,0,0]);
+});
+
+test('continuous TON cancels at a coincident source edge, expiry and foreign tick',async()=>{
+  const dt=0.125,Ts=dt/4;
+  const r=await run([
+    C('U','step',{y:'u'},{t0:Ts,before:0,after:1}),
+    C('Z','step',{y:'z'},{t0:2*Ts,before:1,after:0}),
+    C('AND','logic',{u1:'u',u2:'z',y:'a'},{op:'and'}),
+    C('TM','timer',{u:'a',y:'q'},{mode:'ton',T:Ts}),
+    C('S','sampler',{u:'q',y:'y'},{Ts:2*Ts}),
+  ],{switchingEvents:true,dt,tStop:2*dt});
+  near(time(r),[0,2*Ts,4*Ts,6*Ts,8*Ts]);
+  assert.deepEqual(values(r),[0,0,0,0,0]);
+});
+
+test('explicit physical coupling without actual cuts preserves legacy mechanical and thermal samples',async()=>{
+  const comps=[
+    C('U','ramp',{y:'u'},{slope:1}),
+    C('K','constant',{y:'q'},{value:0}),
+    C('TM','timer',{u:'q',y:'y'},{mode:'ton',T:1}),
+    C('HS','heat_source',{p:'a',n:'0',u:'u'},{gain:2}),
+    C('CT','thermal_capacitor',{p:'a'},{C:4,T0:0}),
+    C('TS','temp_sensor',{p:'a',T:'temp'}),
+    C('TQ','torque_source',{p:'0',n:'w',u:'u'},{gain:3}),
+    C('J','inertia',{p:'w'},{J:2}),
+    C('SP','speed_sensor',{p:'w',w:'speed'}),
+  ];
+  const sim={dt:0.125,tStop:1,mechDecimation:2,thermalDecimation:4};
+  const old=await run(comps,sim), events=await run(comps,{...sim,switchingEvents:true});
+  assert.equal(events.stats.timerCuts,0);
+  assert.deepEqual(events.signals.TS,old.signals.TS);
+  assert.deepEqual(events.signals.SP,old.signals.SP);
+});
+
+test('continuous TP drives a closed-loop RK4 integrator without stage mutation',async()=>{
+  const start=21e-6,T=5e-6,dt=1e-4;
+  const r=await run([
+    C('U','step',{y:'u'},{t0:start,before:0,after:1}),
+    C('TM','timer',{u:'u',y:'pulse'},{mode:'tp',T}),
+    C('G','gain',{u:'y',y:'neg'},{K:-1}),
+    C('A','sum',{u1:'pulse',u2:'neg',y:'e'},{signs:'++'}),
+    C('I','integrator',{u:'e',y:'y'},{x0:0}),
+  ],{switchingEvents:true,integration:'rk4',tStop:2*dt,dt});
+  assert.equal(r.stats.timerCuts,2);
+  const exact=-Math.expm1(-T)*Math.exp(-(2*dt-start-T));
+  assert.ok(Math.abs(values(r).at(-1)-exact)<1e-12);
+});
+
+test('continuous scope streams Timer ticks correctly through buffer wrap and abort',async()=>{
+  const dt=0.125,Ts=dt/4,chunks=[],ctrl={aborted:false};
+  const components=[
+    C('U','step',{y:'u'},{t0:Ts,before:0,after:1}),
+    C('TM','timer',{u:'u',y:'y'},{mode:'tp',domain:'discrete',T:2*Ts,Ts}),
+    probe,
+  ];
+  await assert.rejects(runModel({format:'eevl-fastsim-model',version:1,name:'timer-live',netlist:{components},simulation:{dt,tStop:1,decimation:1,switchingEvents:true}}, {},{
+    loader,continuous:true,chunkMs:0,chunkSignals:['y'],signal:ctrl,
+    onChunk:c=>{chunks.push(c);if(chunks.length>12)ctrl.aborted=true;},
+  }),/interrompida/);
+  const t=chunks.flatMap(c=>Array.from(c.times.y??[])), y=chunks.flatMap(c=>Array.from(c.signals.y??[]));
+  assert.ok(t.length>2048,t.length);
+  assert.equal(t.length,y.length);
+  t.forEach((v,i)=>{assert.equal(v,i*Ts);assert.equal(y[i],i===1||i===2?1:0);});
+});
+
+test('cached continuous deadline survives idle grid and foreign clock steps before a cascade',async()=>{
+  const dt=0.125,Ts=dt/4, start=17*Ts, T=3*Ts/2;
+  const r=await run([
+    C('U','step',{y:'u'},{t0:start,before:0,after:1}),
+    C('A','timer',{u:'u',y:'a'},{mode:'ton',T}),
+    C('B','timer',{u:'a',y:'b'},{mode:'ton',T}),
+    C('S','sampler',{u:'b',y:'y'},{Ts}),
+  ],{switchingEvents:true,dt,tStop:8*dt});
+  near(time(r),Array.from({length:33},(_,i)=>i*Ts));
+  assert.deepEqual(values(r),Array.from({length:33},(_,i)=>i>=20?1:0));
+  assert.equal(r.stats.timerCuts,1); // first deadline is between ticks; second coincides
+});
