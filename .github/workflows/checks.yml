@@ -537,6 +537,9 @@ jobs:
       - name: Verify blocks of code in the Lecture (colours while typing, Tab and Enter indent, the same text when saved)
         timeout-minutes: 5
         run: node scripts/check-lecture-code-browser.mjs
+      - name: Verify the colours of text in the Lecture (bars, saved file, and the text of a filled shape)
+        timeout-minutes: 5
+        run: node scripts/check-lecture-color-browser.mjs
       - name: Verify the presenter mode of the Lecture (projection, next slide, moves, a transparency per slide)
         timeout-minutes: 5
         run: node scripts/check-lecture-presenter-browser.mjs
