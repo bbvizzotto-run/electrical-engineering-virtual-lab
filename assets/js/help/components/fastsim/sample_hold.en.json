@@ -48,7 +48,8 @@
       }
     ],
     "notes": [
-      "The data captured is u of the same tick (or step) in which the edge is seen. The block does not change zoh or sampler and is not a transparent latch."
+      "The data captured is u of the same tick (or step) in which the edge is seen. The block does not change zoh or sampler and is not a transparent latch.",
+      "In a feedback loop (y back to u through stateless blocks) the compiler switches the block to registered mode, with a warning: only trigger has direct feedthrough and the captured data is u of the previous step. trigger must be real, int or bool (complex is refused). In the discrete domain Ts must be finite and > 0 after inheritance; Ts = 0 or negative is an error, not the dt grid."
     ]
   },
   "examples": [

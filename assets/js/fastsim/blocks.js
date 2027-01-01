@@ -591,6 +591,7 @@ BLOCKS.latch = {
     const domain = String(p.domain ?? 'continuous').toLowerCase();
     if (!LATCH_MODES[mode]) throw new Error(`fastsim: ${c.id}.mode deve ser latch, srff, dff ou jkff (recebido '${p.mode}')`);
     if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}.domain deve ser continuous ou discrete`);
+    if (domain === 'discrete') requireDiscreteTs(p, c.id);
     if (priority !== 'reset' && priority !== 'set') throw new Error(`fastsim: ${c.id}.priority deve ser reset ou set`);
     if (q0 !== '0' && q0 !== '1') throw new Error(`fastsim: ${c.id}.q0 deve ser 0 ou 1`);
     const ins = latchIns(p), widths = c.inW ?? [];
@@ -671,17 +672,30 @@ BLOCKS.timer = {
  * de Ts (número, expressão ou -1 para herdar), comparando amostras sucessivas de `trigger`. Guarda uma cópia de `u` e o nível anterior: O(largura).
  * `output` não altera estado (avaliação provisória/seca); o estado só avança em `update`.
  */
+/** Ts do domínio discreto depois da herança: finito e > 0 (Ts = 0 ou negativo não vira a grade dt). */
+export function requireDiscreteTs(p, id) {
+  const Ts = Number(p.Ts);
+  if (!Number.isFinite(Ts) || !(Ts > 0)) throw new Error(`fastsim: ${id}: no domínio discreto Ts deve ser finito e > 0, ou -1 para herdar de uma entrada discreta (recebido ${p.Ts})`);
+  return Ts;
+}
 BLOCKS.sample_hold = {
-  feedthrough: () => true,
+  feedthrough: () => true, defaultWidth: 1,
+  // Em laço de realimentação (y -> u) o compilador marca `registered`: só trigger tem passagem direta e u é o valor do passo anterior (registrador).
+  feedIns: (p) => (p.registered ? [1] : undefined),
   sampleTime: (p) => (String(p.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
   widths: (p, inW, c) => {
     if (inW[1] !== undefined && inW[1] !== 1) throw new Error(`fastsim: ${c.id}: o comando trigger do Sample and Hold deve ser escalar`);
     return inW[0] === undefined ? null : [inW[0]];
   },
-  types: (p, inT) => [inT[0]], complex: true,
+  types: (p, inT, c) => {
+    if (inT[1] === 'complex') throw new Error(`fastsim: ${c.id}: o comando trigger do Sample and Hold deve ser real, int ou bool (recebeu complexo); use abs_angle ou complex2real`);
+    return [inT[0]];
+  },
+  complex: true,
   init: (p, c) => {
     const domain = String(p.domain ?? 'continuous').toLowerCase();
     if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}: domain deve ser continuous ou discrete`);
+    if (domain === 'discrete') requireDiscreteTs(p, c.id);
     const w = c.inW[0], type = c.inT?.[0], cx = isCx(type), edge = edgeKind(p.edge, c.id);
     const v = toVec(p.x0 ?? 0);
     if (v.length !== 1 && v.length !== w) throw new Error(`fastsim: ${c.id}: x0 deve ser escalar ou ter ${w} elemento(s) (recebido ${v.length})`);
@@ -693,20 +707,22 @@ BLOCKS.sample_hold = {
       else if (type === 'int' && !Number.isInteger(x)) throw new Error(`fastsim: ${c.id}: x0=${x} deve ser inteiro (a entrada u é int)`);
       hold[cx ? 2 * i : i] = x;
     }
-    return {edge, discrete: domain === 'discrete', hold, prev: NO_LEVEL, nxPrev: NO_LEVEL, cap: false,
+    return {edge, discrete: domain === 'discrete', hold, prev: NO_LEVEL, registered: !!p.registered, last: new Float64Array(hold.length),
       ...(domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {})};
   },
+  // `output` só lê o estado (sem efeitos); a captura é decidida e confirmada em `update`, com as entradas finais do passo.
   output: (s, ins, outs, c) => {
-    if (c.stage || (s.discrete && !hit(s, c.k))) { s.cap = false; outs[0].set(s.hold); return; }
-    const cur = levelOf(ins[1][0]);
-    s.nxPrev = cur;
-    s.cap = isEdge(s.prev, cur, s.edge);
-    outs[0].set(s.cap ? ins[0] : s.hold);
+    const live = !c.stage && (!s.discrete || hit(s, c.k));
+    outs[0].set(live && isEdge(s.prev, levelOf(ins[1][0]), s.edge) ? (s.registered ? s.last : ins[0]) : s.hold);
   },
   update: (s, ins, c) => {
-    if (c?.dry || c?.stage || (s.discrete && !hit(s, c.k))) return;
-    if (s.cap) s.hold.set(ins[0]);
-    s.prev = s.nxPrev;
+    if (c?.dry || c?.stage) return;
+    if (!s.discrete || hit(s, c.k)) {
+      const cur = levelOf(ins[1][0]);
+      if (isEdge(s.prev, cur, s.edge)) s.hold.set(s.registered ? s.last : ins[0]);
+      s.prev = cur;
+    }
+    if (s.registered) s.last.set(ins[0]);
   },
 };
 /** backlash (folga): largura `width` da banda morta; a saída só se move quando a entrada vence a folga: y = u − w/2 se u > y + w/2; y = u + w/2 se u < y − w/2; senão mantém. */
