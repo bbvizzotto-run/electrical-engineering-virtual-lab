@@ -303,6 +303,49 @@ test('ramp comparator uses the right limit at a strict crossing',async()=>{
   assert.ok(Math.abs(r.signals.analysis_VM_mean[0]-0.05)<1e-6);
   near(time(r,'analysis_S_switch'),[0,21e-6,26e-6]);
 });
+test('a representable crossing near zero is not swallowed by the later ramp scale',async()=>{
+  const start=1e-20,T=5e-6;
+  const r=await switchedTimer([
+    C('U','ramp',{y:'r'},{slope:1e9}),
+    C('K','constant',{y:'k'},{value:1e-11}),
+    C('CMP','compare',{a:'r',b:'k',y:'u'},{op:'>'}),
+  ],{T});
+  const times=time(r,'analysis_S_switch');
+  assert.equal(times.length,3,JSON.stringify(times));
+  assert.ok(Math.abs(times[1]/start-1)<1e-12,JSON.stringify(times));
+  assert.ok(Math.abs((times[2]-times[1])/T-1)<1e-12,JSON.stringify(times));
+  assert.ok(Math.abs(r.signals.analysis_VM_mean[0]-T/1e-4)<1e-6);
+});
+test('tiny signal scale preserves a real rising edge and never invents a startup pulse',async()=>{
+  for(const threshold of [1e-31,-1e-31]){
+    const r=await switchedTimer([
+      C('U','ramp',{y:'r'},{slope:1e-11}),
+      C('K','constant',{y:'k'},{value:threshold}),
+      C('CMP','compare',{a:'r',b:'k',y:'u'},{op:'>'}),
+    ]);
+    const times=time(r,'analysis_S_switch');
+    if(threshold>0){
+      assert.equal(times.length,3,JSON.stringify(times));
+      assert.ok(Math.abs(times[1]/1e-20-1)<1e-12,JSON.stringify(times));
+      assert.ok(Math.abs(r.signals.analysis_VM_mean[0]-0.05)<1e-6);
+    } else {
+      assert.deepEqual(times,[0]);
+      assert.ok(Math.abs(r.signals.analysis_VM_mean[0])<1e-6);
+    }
+  }
+});
+test('sine crossing close to zero resolves to time precision rather than a fixed bisection count',async()=>{
+  const w=2*Math.PI*1e4, threshold=1e-15, start=Math.asin(threshold)/w;
+  const r=await switchedTimer([
+    C('U','sine',{y:'r'},{amp:1,f:1e4,phase:0,offset:0}),
+    C('K','constant',{y:'k'},{value:threshold}),
+    C('CMP','compare',{a:'r',b:'k',y:'u'},{op:'>'}),
+  ]);
+  const times=time(r,'analysis_S_switch');
+  assert.equal(times.length,3,JSON.stringify(times));
+  assert.ok(Math.abs(times[1]/start-1)<1e-12,JSON.stringify(times));
+  assert.ok(Math.abs(r.signals.analysis_VM_mean[0]-0.05)<1e-6);
+});
 test('PWM with triangular carrier and dead time drives a short TP',async()=>{
   const r=await switchedTimer([
     C('K','constant',{y:'m'},{value:0.5}),

@@ -326,8 +326,6 @@ function timerCutPlanner(trace, inst, sigs) {
           const cmp = b.type === 'pwm' ? (a,v) => a > v : b.state.f;
           // Use the right-hand logical limit at a localized crossing.
           // A constant equality retains the selected comparator convention.
-          const scale = src.map(s => s?.type === 'sine' ? Math.abs(s.state.amp[0]) : s?.type === 'carrier' ? Math.max(Math.abs(s.state.lo),Math.abs(s.state.hi)) : 0);
-          const tol = 8 * Number.EPSILON * Math.max(Math.abs(a0),Math.abs(b0),Math.abs(d1),...scale);
           const hint = roots.get(b);
           roots.delete(b);
           // A previously located interior crossing may have a small
@@ -335,20 +333,28 @@ function timerCutPlanner(trace, inst, sigs) {
           // following interval). Trust its right limit only if held
           // operands did not change at this same instant.
           const atRoot = hint && sameTime(t,hint.t) && (src[0] || a0 === hint.a) && (src[1] || b0 === hint.b);
-          const zero = atRoot || Math.abs(d0) <= tol;
-          const raw = +(zero && d1 !== 0 ? cmp(d1,0) : cmp(a0,b0));
+          // A small nonzero difference can still have a representable
+          // future crossing, even when the horizon value is much larger.
+          const zero = atRoot || d0 === 0;
+          let raw = +(zero && d1 !== 0 ? cmp(d1,0) : cmp(a0,b0));
           if (!zero && d1 !== 0 && Math.sign(d0) !== Math.sign(d1)) {
             let cut;
             if (src.some(s => s?.type === 'sine')) {
               let lo=t, hi=limit;
-              for (let i=0; i<60 && hi-lo>timeSlack(lo,hi); i++) {
+              // Near t=0 the time tolerance shrinks with the bracket;
+              // a fixed 60 iterations need not resolve a tiny root.
+              while (hi-lo>timeSlack(lo,hi)) {
                 const mid=lo+(hi-lo)/2;
+                if (mid === lo || mid === hi) break;
                 const d=(src[0] ? sourceAt(src[0],mid,false) : a0)-(src[1] ? sourceAt(src[1],mid,false) : b0);
                 if (Math.sign(d) === Math.sign(d0)) lo=mid; else hi=mid;
               }
               cut=hi;
             } else cut=t+(limit-t)*(d0/(d0-d1));
-            if (cut < limit - timeSlack(cut,limit)) { offer(cut); roots.set(b,{t:cut,a:a0,b:b0}); }
+            // Only coalesce with the current accepted instant AFTER finding
+            // the root, using the agenda's time resolution, not amplitude.
+            if (sameTime(t,cut)) raw = +cmp(d1,0);
+            else if (cut < limit - timeSlack(cut,limit)) { offer(cut); roots.set(b,{t:cut,a:a0,b:b0}); }
           }
           overrides.set(b,raw);
           if (b.type === 'pwm') {
