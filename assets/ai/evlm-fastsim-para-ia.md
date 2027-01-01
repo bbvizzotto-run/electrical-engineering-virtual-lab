@@ -204,6 +204,7 @@ circbuf(u:in, y:out | Ts="1e-4" s, size="8", x0="0", offset="0" s)
 delay(u:in, y:out | Ts="1e-4" s, x0="0", offset="0" s)
 delayn(u:in, y:out | Ts="1e-4" s, N="2", x0="0", offset="0" s)
 quantizer(u:in, y:out | Ts="0" s, bits="8", levels="256", inMin="-1", inMax="1", outMin="-1", outMax="1", q="0")
+sample_hold(u:in, trigger:in, y:out | edge="rising" {rising|falling}, domain="continuous" {continuous|discrete}, x0="0", Ts="1e-4" s, offset="0" s)
 sampler(u:in, y:out | Ts="1e-4" s, offset="0" s)
 zoh(u:in, y:out | Ts="1e-4" s, offset="0" s)
 ```

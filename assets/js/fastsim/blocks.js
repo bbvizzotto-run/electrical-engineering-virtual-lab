@@ -33,6 +33,7 @@ import { adcChannels, dacChannels, adcRead, dacWrite, delaySteps, perChannel } f
 import { createPwmChannel } from './dsp-pwm.js';
 import { isInheritTs } from './inherit-ts.js';
 import {timerConfig, timerState, timerAdvance, timerPreview} from './timer.js';
+import {NO_LEVEL, levelOf, edgeKind, isEdge} from './edge-detect.js';
 import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './transforms.js';
 import { zipConfig } from './zip.js';
 import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, effectiveFrequency, deltaCurrents, requestedPowers, effectivePriority, internalAngle } from './cpl-ac.js';
@@ -114,11 +115,13 @@ export function dspOffset(p) {
  * O `nlss` só herda no domínio discreto.
  */
 export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'pid', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
-  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'timer']));
+  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'timer', 'sample_hold']));
+/** Tipos cujo Ts só existe no domínio discreto (`domain`): no contínuo o Ts é ignorado. */
+export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
 export function inheritsTs(type, p) {
   if (!INHERITS_TS.has(type) || !isInheritTs(p?.Ts)) return false;
-  return !['nlss', 'timer'].includes(type) || String(p.domain ?? 'continuous').toLowerCase() === 'discrete';
+  return !DOMAIN_TS.has(type) || String(p.domain ?? 'continuous').toLowerCase() === 'discrete';
 }
 const bcast = (a, b, id) => {
   if (a === b) return a;
@@ -603,6 +606,68 @@ BLOCKS.timer = {
     // a agenda ainda não avançou. Sem agenda variável, k é a grade inteira.
     const tick = s.config.domain === 'discrete' ? (s.clock ? (c.dry ? s.clock.index : s.clock.index - 1) : (c.k - s.k0) / s.step) : undefined;
     y[0] = c.dry ? timerPreview(s, c.t, ins[0][0], tick) : timerAdvance(s, c.t, ins[0][0], undefined, tick);
+  },
+};
+/**
+ * sample_hold (Triggered Sample and Hold, plano C2): captura `u` na borda (`edge`) do comando escalar `trigger` e mantém o valor até a próxima borda.
+ * Nível constante não recaptura; o nível inicial de `trigger` é apenas observado (sem borda em t = 0) e `x0` é mantido até a primeira captura.
+ * O dado capturado é o `u` do mesmo passo em que a borda é vista (mesma avaliação, antes de atualizar estados com realimentação): sem laço algébrico
+ * de `y` para `u`, pois a saída retida é um valor já lido. Contínuo: a borda é vista na grade do motor (passos aceitos); discreto: só nos ticks
+ * de Ts (número, expressão ou -1 para herdar), comparando amostras sucessivas de `trigger`. Guarda uma cópia de `u` e o nível anterior: O(largura).
+ * `output` não altera estado (avaliação provisória/seca); o estado só avança em `update`.
+ */
+/** Ts do domínio discreto depois da herança: finito e > 0 (Ts = 0 ou negativo não vira a grade dt). */
+export function requireDiscreteTs(p, id) {
+  const Ts = Number(p.Ts);
+  if (!Number.isFinite(Ts) || !(Ts > 0)) throw new Error(`fastsim: ${id}: no domínio discreto Ts deve ser finito e > 0, ou -1 para herdar de uma entrada discreta (recebido ${p.Ts})`);
+  return Ts;
+}
+BLOCKS.sample_hold = {
+  feedthrough: () => true, defaultWidth: 1,
+  // Se u depende da saída de um registrador (`regIn`, calculado em model.js), u lê o passo anterior e só trigger tem passagem direta.
+  dataInputs: () => 1,
+  feedIns: (p) => (p.regIn?.[0] ? [1] : undefined),
+  sampleTime: (p) => (String(p.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
+  widths: (p, inW, c) => {
+    if (inW[1] !== undefined && inW[1] !== 1) throw new Error(`fastsim: ${c.id}: o comando trigger do Sample and Hold deve ser escalar`);
+    return inW[0] === undefined ? null : [inW[0]];
+  },
+  types: (p, inT, c) => {
+    if (inT[1] === 'complex') throw new Error(`fastsim: ${c.id}: o comando trigger do Sample and Hold deve ser real, int ou bool (recebeu complexo); use abs_angle ou complex2real`);
+    return [inT[0]];
+  },
+  complex: true,
+  init: (p, c) => {
+    const domain = String(p.domain ?? 'continuous').toLowerCase();
+    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}: domain deve ser continuous ou discrete`);
+    if (domain === 'discrete') requireDiscreteTs(p, c.id);
+    const w = c.inW[0], type = c.inT?.[0], cx = isCx(type), edge = edgeKind(p.edge, c.id);
+    const v = toVec(p.x0 ?? 0);
+    if (v.length !== 1 && v.length !== w) throw new Error(`fastsim: ${c.id}: x0 deve ser escalar ou ter ${w} elemento(s) (recebido ${v.length})`);
+    const hold = new Float64Array(sigLength(w, type));
+    for (let i = 0; i < w; i++) {
+      let x = v[v.length === 1 ? 0 : i];
+      if (!Number.isFinite(x)) throw new Error(`fastsim: ${c.id}: x0 deve ser finito`);
+      if (type === 'bool') x = x !== 0 ? 1 : 0;
+      else if (type === 'int' && !Number.isInteger(x)) throw new Error(`fastsim: ${c.id}: x0=${x} deve ser inteiro (a entrada u é int)`);
+      hold[cx ? 2 * i : i] = x;
+    }
+    return {edge, discrete: domain === 'discrete', hold, prev: NO_LEVEL, reg: !!p.regIn?.[0], last: new Float64Array(hold.length),
+      ...(domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {})};
+  },
+  // `output` só lê o estado (sem efeitos); a captura é decidida e confirmada em `update`, com as entradas finais do passo.
+  output: (s, ins, outs, c) => {
+    const live = !c.stage && (!s.discrete || hit(s, c.k));
+    outs[0].set(live && isEdge(s.prev, levelOf(ins[1][0]), s.edge) ? (s.reg ? s.last : ins[0]) : s.hold);
+  },
+  update: (s, ins, c) => {
+    if (c?.dry || c?.stage) return;
+    if (!s.discrete || hit(s, c.k)) {
+      const cur = levelOf(ins[1][0]);
+      if (isEdge(s.prev, cur, s.edge)) s.hold.set(s.reg ? s.last : ins[0]);
+      s.prev = cur;
+    }
+    if (s.reg) s.last.set(ins[0]);
   },
 };
 /** backlash (folga): largura `width` da banda morta; a saída só se move quando a entrada vence a folga: y = u − w/2 se u > y + w/2; y = u + w/2 se u < y − w/2; senão mantém. */

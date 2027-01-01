@@ -14997,6 +14997,89 @@
     }
    }
   },
+  "sample_hold": {
+   "category": "discrete",
+   "palette": true,
+   "prefix": "SH",
+   "name": {
+    "pt-BR": "Amostrar e reter por disparo",
+    "en": "Triggered sample and hold",
+    "es": "Muestreo y retención por disparo"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    },
+    {
+     "id": "trigger",
+     "kind": "in"
+    },
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "edge": {
+     "kind": "choice",
+     "default": "rising",
+     "choices": [
+      "rising",
+      "falling"
+     ],
+     "label": {
+      "pt-BR": "Borda de captura",
+      "en": "Capture edge",
+      "es": "Flanco de captura"
+     }
+    },
+    "domain": {
+     "kind": "choice",
+     "default": "continuous",
+     "choices": [
+      "continuous",
+      "discrete"
+     ],
+     "label": {
+      "pt-BR": "Domínio",
+      "en": "Domain",
+      "es": "Dominio"
+     }
+    },
+    "x0": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Valor inicial (x0)",
+      "en": "Initial value (x0)",
+      "es": "Valor inicial (x0)"
+     }
+    },
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     }
+    },
+    "offset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     },
+     "hidden": true
+    }
+   }
+  },
   "sampler": {
    "category": "discrete",
    "palette": true,

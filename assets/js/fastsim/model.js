@@ -1092,7 +1092,7 @@ export function validateModel(model, library, options) {
  * Expressões não literais de parâmetros numéricos: [{key:'<id>.<param>', id, param, expr}] e dos `states`.
  * O runner as avalia no workspace do init e devolve `resolved`.
  */
-const inactiveTimerParam = (c, k) => c.type === 'timer' && (c.params.domain ?? 'continuous') === 'continuous' && (k === 'Ts' || k === 'offset');
+const inactiveTimerParam = (c, k) => (c.type === 'timer' || c.type === 'sample_hold') && (c.params.domain ?? 'continuous') === 'continuous' && (k === 'Ts' || k === 'offset');
 export function pendingExpressions(flat) {
   const out = [];
   for (const c of flat.components) {
@@ -1525,6 +1525,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   for (const b of blocks) if (b.A.includes(EFFECTIVE_TS)) b.A = b.A.map((v) => (v === EFFECTIVE_TS ? Number(b.params.Ts) || 0 : v));
 
+  markRegisteredInputs(blocks);
   /* 2) ordenação topológica */
   const driverBlock = new Map();
   blocks.forEach((b, i) => b.outSig.forEach((s) => driverBlock.set(s, i)));
@@ -1596,6 +1597,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   for (const s of signals) { if (s.width === undefined) s.width = 1; if (s.dtype === undefined) s.dtype = 'real'; }
   for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; }
+  for (const b of sorted) if (b.type === 'sample_hold' && b.params.domain !== 'discrete') {
+    warnings.push(`${b.id}: Sample and Hold contínuo captura na grade/cortes aceitos; a borda de trigger subpasso não é localizada (use o domínio discreto para um instante de amostragem definido)`);
+  }
   const timerTrace = sim.switchingEvents ? traceTimerCuts(sorted).timers : new Set();
   for (const b of sorted) if (b.type === 'timer' && b.params.domain !== 'discrete' && !timerTrace.has(b.id)) {
     warnings.push(`${b.id}: Timer contínuo avaliado na grade/cortes aceitos; bordas e vencimentos subpasso não localizados (${sim.switchingEvents ? 'origem não rastreável' : 'eventos desligados'})`);
@@ -2088,6 +2092,32 @@ function assignRates(sorted, signals, independent) {
     for (const sg of b.outSig) signals[sg].rate = r;
   }
   if (!independent) for (const b of sorted) checkRatio(b);   // depois de todas as taxas: entradas vindas de laços (delay) também já têm taxa
+}
+/**
+ * Registradores (Sample and Hold, flip-flops): uma entrada de dados que depende, por caminho de passagem direta, da saída de um registrador (realimentação, cadeia,
+ * anel, troca mútua) lê o valor pré-borda (passo anterior) e sai da passagem direta: sem laço algébrico, sem corrida e sem depender da ordem de declaração.
+ * Uma entrada que não depende de registradores (fonte externa, lógica combinacional) é lida no instante da borda. Grava `regIn` (um booleano por entrada de dados).
+ */
+const isRegisterBlock = (b) => !!BLOCKS[b.type]?.dataInputs?.(b.params);   // `dataInputs(p)`: número de entradas de dados do registrador (0 ou ausente: não é registrador)
+function markRegisteredInputs(blocks) {
+  const driver = new Map();
+  for (const b of blocks) for (const sg of b.outSig) driver.set(sg, b);
+  const dependsOnRegister = (sg, seen) => {
+    const d = driver.get(sg);
+    if (!d) return false;
+    if (isRegisterBlock(d)) return true;
+    if (seen.has(d)) return false;
+    seen.add(d);
+    const B = BLOCKS[d.type];
+    if (!B.feedthrough(d.params)) return false;
+    const only = B.feedIns?.(d.params);
+    return (only ? only.map((k) => d.inSig[k]).filter((x) => x !== undefined) : d.inSig).some((x) => dependsOnRegister(x, seen));
+  };
+  for (const b of blocks) {
+    if (!isRegisterBlock(b)) continue;
+    const n = BLOCKS[b.type].dataInputs(b.params);
+    b.params = { ...b.params, regIn: Array.from({ length: n }, (_, k) => b.inSig[k] !== undefined && dependsOnRegister(b.inSig[k], new Set())) };
+  }
 }
 /**
  * Ts herdado (docs/FAST-SIM.md, "Ts herdado"): cada bloco com Ts = -1 (inheritsTs) recebe o {Ts, offset} do sinal que entra nele, pelas regras de
