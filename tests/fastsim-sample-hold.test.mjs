@@ -161,3 +161,20 @@ test('ring of three S/H rotates the values; external data at the edge tick is re
   const ext = await run([clk(), C('U', 'step', {y: 'u'}, {t0: 1e-4, before: 0, after: 7}), sh()], {});
   assert.equal(vals(ext)[1], 7);
 });
+
+// ---- review of #1068 (P3): an input that mixes a register output and an external source is read whole from the previous step ----
+test('mixed input (register output + external step exactly at the edge): read whole from the previous step; a purely external input is read at the tick', async () => {
+  const build = () => [ramp, clk(), C('SH1', 'sample_hold', {u: 'u', trigger: 'clk', y: 'y'}, {}), C('ST', 'step', {y: 'st'}, {t0: 1e-4, before: 0, after: 1}),
+    C('SM', 'sum', {u1: 'y', u2: 'st', y: 'm'}, {signs: '++'}), C('SH2', 'sample_hold', {u: 'm', trigger: 'clk', y: 'y2'}, {}),
+    C('SH3', 'sample_hold', {u: 'st', trigger: 'clk', y: 'y3'}, {}), ...['m', 'y2', 'y3'].map((n) => C('P' + n, 'probe', {u: n}, {name: n}))];
+  const r = await run(build());
+  // first edge at step 1 (t = 1e-4): m = y1 + st is the pre-edge value (0 + 0); SH3 reads the external step at the tick (1)
+  assert.equal(vals(r, 'y2')[1], 0);
+  assert.equal(vals(r, 'y3')[1], 1);
+  // second edge (step 5): y1 = 0.1 (captured at step 1) and st = 1 from the previous step
+  assert.ok(Math.abs(vals(r, 'y2')[5] - 1.1) < 1e-12, `${vals(r, 'y2')[5]}`);
+  // with a finer step the same instants give the same values (convention independent of dt)
+  const f = await run(build(), {dt: dt / 2});
+  assert.equal(vals(f, 'y2')[2], 0); assert.equal(vals(f, 'y3')[2], 1);
+  assert.ok(Math.abs(vals(f, 'y2')[10] - 1.1) < 1e-12, `${vals(f, 'y2')[10]}`);
+});

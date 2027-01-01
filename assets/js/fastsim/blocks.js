@@ -40,7 +40,7 @@ import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, e
 import { tf2ss, c2d } from '../core/control.js';
 import { widgetChannels } from '../editor/widgets/contract.js?v=1.1.183';
 import { FASTSIM_SINK_TYPES, FASTSIM_SOURCE_TYPES, initialCommandValue, widgetConfigProblem } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
-import { interp1, prepareGrid2, interp2Grid } from '../core/numeric.js';
+import { interp1, prepareGrid2, interp2Grid, MAX_GRID2_CELLS } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
 import { c2dModel } from '../core/discretization.js';
 import { measurementWindow, harmonicSpectrum, windowMeasures, thdTotalPercent, tddPercent } from '../core/spectrum.js';
@@ -611,7 +611,8 @@ BLOCKS.latch = {
   output: (s, ins, outs, c) => {
     const q = outs[0], qn = outs[1], w = q.length;
     if (s.clocked) {
-      const live = !c.stage && (!s.discrete || hit(s, c.k));
+      if (c.stage) return;   // integration stages: q/qn stay at the value already published in this step (the edge, if any, is seen once, not at each stage)
+      const live = !s.discrete || hit(s, c.k);
       for (let i = 0; i < w; i++) {
         const v = live ? latchClockedNext(s, ins, i) : s.st[i];
         q[i] = v; qn[i] = 1 - v;
@@ -2520,6 +2521,7 @@ BLOCKS.lut = {
     const st = { id: c.id, method, ext, dim, discrete: domain === 'discrete', ...(domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {}) };
     if (dim === 2) {
       if (method === 'previous') throw new Error(`fastsim: ${c.id}: method 'previous' só existe na tabela 1-D (use linear ou nearest com dimension = 2)`);
+      if (x.length * y.length > MAX_GRID2_CELLS) throw new Error(`fastsim: ${c.id}: tabela 2-D grande demais (${x.length} × ${y.length} células; limite ${MAX_GRID2_CELLS})`);   // before building the rows
       try { st.grid = prepareGrid2(x, y, tableRows(p.ztab ?? '[0 0; 0 0]', x.length, y.length, c.id)); } catch (e) { throw new Error(e.message.startsWith('fastsim:') ? e.message : `fastsim: ${c.id}: tabela 2-D inválida: ${e.message}`); }
       st.sc = [c.inW[0] === 1, c.inW[1] === 1];
     } else {

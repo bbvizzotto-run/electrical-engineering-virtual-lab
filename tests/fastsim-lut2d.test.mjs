@@ -125,3 +125,22 @@ test('prepareGrid2 refuses a table above the size limit before allocating', asyn
   const n = 5000, ax = Array.from({length: n}, (_, i) => i);
   assert.throws(() => prepareGrid2(ax, ax, new Array(n)), /limited to/);
 });
+
+// ---- review of #1070 (P2/P3): a continuous LUT with a stored, inactive Ts stays in the multi-stage loop; the size limit comes before the rows are built ----
+test('continuous 1-D and 2-D LUT (identity) in x\' = -x: same result with Ts absent or stored but inactive; Heun/RK4 keep their order', async () => {
+  const lut1 = (extra) => C('T', 'lut', {u: 'x', y: 'm'}, {xtab: '[-10 10]', ytab: '[-10 10]', ...extra});
+  const lut2 = (extra) => C('T', 'lut', {u: 'x', v: 'x', y: 'm'}, {dimension: 2, xtab: '[-10 10]', ytab: '[-10 10]', ztab: '[-10 -10; 10 10]', ...extra});   // z = x (first axis): identity in u
+  const build = (lut) => [C('I', 'integrator', {u: 'n', y: 'x'}, {x0: 1}), lut, C('G', 'gain', {u: 'm', y: 'n'}, {K: -1})];
+  const fin = async (lut, integration, dtl = 0.01) => (await run(build(lut), ['x'], {dt: dtl, tStop: 1, integration})).signals.x.at(-1);
+  const exact = Math.exp(-1);
+  for (const [name, make] of [['1-D', lut1], ['2-D', lut2]]) for (const integration of ['heun', 'rk4']) {
+    const a = await fin(make({}), integration), b = await fin(make({Ts: 5e-3}), integration);
+    assert.equal(b, a, `${name} ${integration}: stored Ts must not matter`);
+    assert.ok(Math.abs(a - exact) < (integration === 'rk4' ? 1e-9 : 1e-4), `${name} ${integration} ${a}`);
+  }
+  // a discrete LUT is sampled: it stays out of the loop and the result changes
+  assert.notEqual(await fin(lut1({domain: 'discrete', Ts: 0.01}), 'rk4'), await fin(lut1({}), 'rk4'));
+});
+test('2-D table above the size limit is refused before the rows are built', async () => {
+  await assert.rejects(() => run([C('CX', 'constant', {y: 'x'}, {value: 0}), C('CY', 'constant', {y: 'w'}, {value: 0}), lut2({xtab: 'linspace(0, 1, 5000)', ytab: 'linspace(0, 1, 5000)', ztab: '[0 0; 0 0]'})]), /grande demais/);
+});
