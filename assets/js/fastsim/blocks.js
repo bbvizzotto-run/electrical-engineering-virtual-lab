@@ -566,8 +566,9 @@ export const latchNext = (q, s, r, setWins) => (s && r ? (setWins ? 1 : 0) : s ?
  * Saídas q e qn = !q. Nos modos com clock (`edge` rising|falling) q muda só na borda de `clk` (nível inicial apenas observado, sem borda espúria); `srff` segue
  * `priority` quando S = R = 1, `jkff` faz 00 mantém, 01 zera, 10 seta, 11 inverte. Domínio: contínuo (padrão; o SR por nível comuta nos instantes exatos com
  * eventos) ou discreto (Ts número/expressão ou -1 = herdar): só nos ticks o bloco lê clk (compara amostras sucessivas) e avalia as entradas.
- * Modos com clock: as entradas de dados (s, r, d, j, k) são as do instante anterior ao passo (semântica de registrador: flip-flops no mesmo clock e
- * D = qn não geram corrida nem laço algébrico; só clk tem passagem direta); q é publicado no mesmo passo/tick em que a borda é vista.
+ * Modos com clock: uma entrada de dados (s, r, d, j, k) que depende da saída de um registrador (flip-flop ou Sample and Hold, por caminho de passagem direta:
+ * D = qn, cadeia, anel) lê o valor do passo anterior (pré-borda, semântica de registrador, sem corrida nem laço algébrico); qualquer outra (fonte externa,
+ * lógica combinacional) é lida no instante da borda. q é publicado no mesmo passo/tick em que a borda é vista.
  * `output` não altera estado; o estado só avança em `update` (nem em passo seco nem em estágio de integração).
  */
 export const LATCH_MODES = Object.freeze({latch: ['s', 'r'], srff: ['s', 'r', 'clk'], dff: ['d', 'clk'], jkff: ['j', 'k', 'clk']});
@@ -578,7 +579,9 @@ const hi = (v) => (v >= 0.5 ? 1 : 0);   // mesmo limiar do SR por nível: entrad
 const latchIns = (p) => LATCH_MODES[latchMode(p)] ?? LATCH_MODES.latch;
 BLOCKS.latch = {
   feedthrough: () => true,
-  feedIns: (p) => (latchMode(p) === 'latch' ? undefined : [latchIns(p).length - 1]),
+  // modos com clock: dados que dependem da saída de um registrador (`regIn`, model.js) saem da passagem direta e leem o passo anterior
+  dataInputs: (p) => (latchMode(p) === 'latch' ? 0 : latchIns(p).length - 1),
+  feedIns: (p) => (latchMode(p) === 'latch' ? undefined : [latchIns(p).length - 1, ...latchIns(p).slice(0, -1).map((_, n) => n).filter((n) => !p.regIn?.[n])]),
   sampleTime: (p) => (String(p?.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
   widths: (p, inW, c) => {
     if (!LATCH_MODES[latchMode(p)]) throw new Error(`fastsim: ${c.id}.mode deve ser latch, srff, dff ou jkff (recebido '${p.mode}')`);
@@ -594,32 +597,24 @@ BLOCKS.latch = {
     if (domain === 'discrete') requireDiscreteTs(p, c.id);
     if (priority !== 'reset' && priority !== 'set') throw new Error(`fastsim: ${c.id}.priority deve ser reset ou set`);
     if (q0 !== '0' && q0 !== '1') throw new Error(`fastsim: ${c.id}.q0 deve ser 0 ou 1`);
-    const ins = latchIns(p), widths = c.inW ?? [];
+    const ins = latchIns(p);
     const s = { mode, clocked: mode !== 'latch', discrete: domain === 'discrete', setWins: priority === 'set', st: new Uint8Array(w).fill(+q0), nx: new Uint8Array(w), nin: ins.length,
       ...(domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {}) };
     if (s.clocked) {
       s.edge = edgeKind(p.edge, c.id);
-      s.prev = new Int8Array(w).fill(NO_LEVEL); s.nprev = new Int8Array(w);
-      s.data = new Uint8Array((ins.length - 1) * w);   // dados do instante anterior (começam em 0); a primeira borda só vem depois da primeira amostra de clk
-      s.scalar = widths.map((x) => x === 1);
+      s.prev = new Int8Array(w).fill(NO_LEVEL);
+      s.reg = ins.slice(0, -1).map((_, n) => !!p.regIn?.[n]);
+      s.data = ins.slice(0, -1).map(() => new Uint8Array(w));   // passo anterior das entradas de dados lidas como registrador
     }
     return s;
   },
   output: (s, ins, outs, c) => {
     const q = outs[0], qn = outs[1], w = q.length;
     if (s.clocked) {
-      const clk = ins[s.nin - 1], live = !c.stage && (!s.discrete || hit(s, c.k));
+      const live = !c.stage && (!s.discrete || hit(s, c.k));
       for (let i = 0; i < w; i++) {
-        let v = s.st[i];
-        if (live) {
-          const cur = hi(clk[clk.length === 1 ? 0 : i]);
-          s.nprev[i] = cur;
-          if (isEdge(s.prev[i], cur, s.edge)) {
-            const d = (n) => s.data[n * w + i];
-            v = s.mode === 'dff' ? d(0) : s.mode === 'srff' ? latchNext(v, d(0), d(1), s.setWins) : jkNext(v, d(0), d(1));
-          }
-        }
-        s.nx[i] = v; q[i] = v; qn[i] = 1 - v;
+        const v = live ? latchClockedNext(s, ins, i) : s.st[i];
+        q[i] = v; qn[i] = 1 - v;
       }
       return;
     }
@@ -633,10 +628,21 @@ BLOCKS.latch = {
     if (!s.clocked) { if (!(s.discrete && !hit(s, c.k))) s.st.set(s.nx); return; }
     if (c?.dry || c?.stage) return;
     const w = s.st.length;
-    if (!s.discrete || hit(s, c.k)) { s.st.set(s.nx); s.prev.set(s.nprev); }
-    for (let n = 0; n < s.nin - 1; n++) { const a = ins[n]; for (let i = 0; i < w; i++) s.data[n * w + i] = hi(a[a.length === 1 ? 0 : i]); }
+    if (!s.discrete || hit(s, c.k)) {
+      const clk = ins[s.nin - 1];
+      for (let i = 0; i < w; i++) { s.nx[i] = latchClockedNext(s, ins, i); s.prev[i] = hi(clk[clk.length === 1 ? 0 : i]); }
+      s.st.set(s.nx);
+    }
+    for (let n = 0; n < s.nin - 1; n++) if (s.reg[n]) { const a = ins[n]; for (let i = 0; i < w; i++) s.data[n][i] = hi(a[a.length === 1 ? 0 : i]); }
   },
 };
+/** q seguinte do elemento i de um latch com clock (sem alterar estado): borda de clk contra o nível anterior; dados: vivos (instante da borda) ou do passo anterior (registrador). */
+function latchClockedNext(s, ins, i) {
+  const clk = ins[s.nin - 1], q = s.st[i];
+  if (!isEdge(s.prev[i], hi(clk[clk.length === 1 ? 0 : i]), s.edge)) return q;
+  const d = (n) => (s.reg[n] ? s.data[n][i] : hi(ins[n][ins[n].length === 1 ? 0 : i]));
+  return s.mode === 'dff' ? d(0) : s.mode === 'srff' ? latchNext(q, d(0), d(1), s.setWins) : jkNext(q, d(0), d(1));
+}
 /** Timer C1: discrete clock or accepted continuous control step. Substep
  * edge localisation is a separate engine integration; do not promise it here. */
 export function timerBlockConfig(p, id) {
@@ -680,8 +686,9 @@ export function requireDiscreteTs(p, id) {
 }
 BLOCKS.sample_hold = {
   feedthrough: () => true, defaultWidth: 1,
-  // Em laço de realimentação (y -> u) o compilador marca `registered`: só trigger tem passagem direta e u é o valor do passo anterior (registrador).
-  feedIns: (p) => (p.registered ? [1] : undefined),
+  // Se u depende da saída de um registrador (`regIn`, calculado em model.js), u lê o passo anterior e só trigger tem passagem direta.
+  dataInputs: () => 1,
+  feedIns: (p) => (p.regIn?.[0] ? [1] : undefined),
   sampleTime: (p) => (String(p.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
   widths: (p, inW, c) => {
     if (inW[1] !== undefined && inW[1] !== 1) throw new Error(`fastsim: ${c.id}: o comando trigger do Sample and Hold deve ser escalar`);
@@ -707,22 +714,22 @@ BLOCKS.sample_hold = {
       else if (type === 'int' && !Number.isInteger(x)) throw new Error(`fastsim: ${c.id}: x0=${x} deve ser inteiro (a entrada u é int)`);
       hold[cx ? 2 * i : i] = x;
     }
-    return {edge, discrete: domain === 'discrete', hold, prev: NO_LEVEL, registered: !!p.registered, last: new Float64Array(hold.length),
+    return {edge, discrete: domain === 'discrete', hold, prev: NO_LEVEL, reg: !!p.regIn?.[0], last: new Float64Array(hold.length),
       ...(domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {})};
   },
   // `output` só lê o estado (sem efeitos); a captura é decidida e confirmada em `update`, com as entradas finais do passo.
   output: (s, ins, outs, c) => {
     const live = !c.stage && (!s.discrete || hit(s, c.k));
-    outs[0].set(live && isEdge(s.prev, levelOf(ins[1][0]), s.edge) ? (s.registered ? s.last : ins[0]) : s.hold);
+    outs[0].set(live && isEdge(s.prev, levelOf(ins[1][0]), s.edge) ? (s.reg ? s.last : ins[0]) : s.hold);
   },
   update: (s, ins, c) => {
     if (c?.dry || c?.stage) return;
     if (!s.discrete || hit(s, c.k)) {
       const cur = levelOf(ins[1][0]);
-      if (isEdge(s.prev, cur, s.edge)) s.hold.set(s.registered ? s.last : ins[0]);
+      if (isEdge(s.prev, cur, s.edge)) s.hold.set(s.reg ? s.last : ins[0]);
       s.prev = cur;
     }
-    if (s.registered) s.last.set(ins[0]);
+    if (s.reg) s.last.set(ins[0]);
   },
 };
 /** backlash (folga): largura `width` da banda morta; a saída só se move quando a entrada vence a folga: y = u − w/2 se u > y + w/2; y = u + w/2 se u < y − w/2; senão mantém. */

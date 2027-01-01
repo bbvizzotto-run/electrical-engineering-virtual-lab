@@ -49,7 +49,7 @@
     ],
     "notes": [
       "The data captured is u of the same tick (or step) in which the edge is seen. The block does not change zoh or sampler and is not a transparent latch.",
-      "In a feedback loop (y back to u through stateless blocks) the compiler switches the block to registered mode, with a warning: only trigger has direct feedthrough and the captured data is u of the previous step. trigger must be real, int or bool (complex is refused). In the discrete domain Ts must be finite and > 0 after inheritance; Ts = 0 or negative is an error, not the dt grid."
+      "Data input: if u comes from the captured value of another Sample and Hold (feedback, chain, ring, mutual swap), even through stateless blocks, the block reads the value of the previous step (pre-edge, like a register): no algebraic loop, no race and no dependence on declaration order. Any other u (external source, combinational logic) is read at the instant of the edge. trigger must be real, int or bool (complex is refused). In the discrete domain Ts must be finite and > 0 after inheritance; Ts = 0 or negative is an error, not the dt grid."
     ]
   },
   "examples": [

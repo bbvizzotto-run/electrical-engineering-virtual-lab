@@ -109,3 +109,36 @@ test('text round trip keeps mode, edge, domain and inherited Ts', async () => {
 test('discrete latch: Ts must be finite and > 0 (0 and negative are errors, not the dt grid)', async () => {
   for (const Ts of [0, -2]) await assert.rejects(() => run([clock(), cst('d', 1), C('L', 'latch', {d: 'd', clk: 'clk', q: 'q', qn: 'qn'}, {mode: 'dff', domain: 'discrete', Ts})], ['q']), /Ts/);
 });
+
+// ---- review of #1069: data of the tick for external sources, pre-edge read only for register-dependent data ----
+const noProbe = (components, simulation = {}) => runModel({format: 'eevl-fastsim-model', version: 1, name: 'ff', netlist: {components}, simulation: {tStop: 1.2e-3, dt, decimation: 1, ...simulation}}, {}, {loader});
+test('external d that steps at the same instant as the edge is captured at the tick (discrete Ts = dt and continuous)', async () => {
+  for (const extra of [{}, {domain: 'discrete', Ts: dt}]) {
+    const r = await run([clock(), C('D', 'step', {y: 'd'}, {t0: 1e-4, before: 0, after: 1}), C('L', 'latch', {d: 'd', clk: 'clk', q: 'q', qn: 'qn'}, {mode: 'dff', ...extra})], ['q']);
+    assert.equal(vals(r, 'q')[1], 1, JSON.stringify(extra));
+  }
+  // same ticks with a finer dt: the result at the common instants does not change
+  const fine = await run([clock(), C('D', 'step', {y: 'd'}, {t0: 1e-4, before: 0, after: 1}), C('L', 'latch', {d: 'd', clk: 'clk', q: 'q', qn: 'qn'}, {mode: 'dff', domain: 'discrete', Ts: dt})], ['q'], {dt: dt / 5});
+  assert.equal(vals(fine, 'q')[1], 1);
+});
+test('shift register: each stage takes the pre-edge value of the previous one, in both declaration orders', async () => {
+  const chain = () => [clock(), cst('d', 1), C('F1', 'latch', {d: 'd', clk: 'clk', q: 'q1', qn: 'n1'}, {mode: 'dff'}), C('F2', 'latch', {d: 'q1', clk: 'clk', q: 'q2', qn: 'n2'}, {mode: 'dff'}), C('F3', 'latch', {d: 'q2', clk: 'clk', q: 'q3', qn: 'n3'}, {mode: 'dff'}),
+    ...probes('q1', 'q2', 'q3').map((p) => p)];
+  const a = await noProbe(chain()), b = await noProbe(chain().reverse());
+  // edges at steps 1, 5, 9: 1 enters at the first edge, reaches q2 at the second and q3 at the third
+  assert.deepEqual(vals(a, 'q1').filter((_, k) => [0, 1, 5, 9].includes(k)), [0, 1, 1, 1]);
+  assert.deepEqual(vals(a, 'q2').filter((_, k) => [0, 1, 5, 9].includes(k)), [0, 0, 1, 1]);
+  assert.deepEqual(vals(a, 'q3').filter((_, k) => [0, 1, 5, 9].includes(k)), [0, 0, 0, 1]);
+  for (const n of ['q1', 'q2', 'q3']) assert.deepEqual(vals(a, n), vals(b, n));
+});
+test('JK and SR with external inputs changing at the edge tick take the tick values; JK feedback toggles', async () => {
+  const r = await run([clock(), C('J', 'step', {y: 'j'}, {t0: 1e-4, before: 0, after: 1}), cst('k', 0), C('L', 'latch', {j: 'j', k: 'k', clk: 'clk', q: 'q', qn: 'qn'}, {mode: 'jkff'})], ['q']);
+  assert.equal(vals(r, 'q')[1], 1);
+  const t = await run([clock(), cst('one', 1), C('L', 'latch', {j: 'one', k: 'one', clk: 'clk', q: 'q', qn: 'qn'}, {mode: 'jkff'})], ['q']);
+  assert.deepEqual([1, 5, 9].map((k) => vals(t, 'q')[k]), [1, 0, 1]);
+});
+test('RK4 and Heun integration with a flip-flop in the loop give the same flip-flop result as Euler', async () => {
+  const model = () => [clock(), C('D', 'latch', {d: 'qn', clk: 'clk', q: 'q', qn: 'qn'}, {mode: 'dff'}), C('I', 'integrator', {u: 'q', y: 'x'}, {ki: 1}), ...probes('q', 'x')];
+  const ref = vals(await noProbe(model(), {integration: 'euler'}), 'q');
+  for (const integration of ['heun', 'rk4']) assert.deepEqual(vals(await noProbe(model(), {integration}), 'q'), ref, integration);
+});
