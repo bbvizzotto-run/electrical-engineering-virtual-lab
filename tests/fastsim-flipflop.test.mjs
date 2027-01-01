@@ -142,3 +142,21 @@ test('RK4 and Heun integration with a flip-flop in the loop give the same flip-f
   const ref = vals(await noProbe(model(), {integration: 'euler'}), 'q');
   for (const integration of ['heun', 'rk4']) assert.deepEqual(vals(await noProbe(model(), {integration}), 'q'), ref, integration);
 });
+
+// ---- review of #1069 (P2): integration stages keep q at the value published in the step, in the loop integrator -> logic -> flip-flop -> integrator ----
+test('x in the loop integrator -> nor -> D of the flip-flop -> integrator is the same for every integration method (q held during the stages)', async () => {
+  const model = () => [clock(), C('I', 'integrator', {u: 'q', y: 'x'}, {ki: 1}), C('N', 'logic', {u1: 'x', u2: 'x', y: 'd'}, {op: 'nor'}), C('F', 'latch', {d: 'd', clk: 'clk', q: 'q', qn: 'qn'}, {mode: 'dff'})];
+  const ref = await run(model(), ['q', 'x'], {integration: 'euler', tStop: 2e-3});
+  const xr = vals(ref, 'x'), qr = vals(ref, 'q');
+  assert.ok(qr.includes(1) && xr.at(-1) > 0, 'the flip-flop must switch and x must grow');
+  for (const integration of ['heun', 'rk4', 'rosenbrock']) {
+    const r = await run(model(), ['q', 'x'], {integration, tStop: 2e-3});
+    assert.deepEqual(vals(r, 'q'), qr, integration);
+    vals(r, 'x').forEach((v, k) => assert.ok(Math.abs(v - xr[k]) < 1e-12, `${integration} x[${k}] ${v} vs ${xr[k]}`));
+  }
+});
+test('a continuous flip-flop with a stored (inactive) Ts stays in the integration loop; a discrete one does not', async () => {
+  const model = (extra) => [clock(), C('I', 'integrator', {u: 'q', y: 'x'}, {ki: 1}), C('N', 'logic', {u1: 'x', u2: 'x', y: 'd'}, {op: 'nor'}), C('F', 'latch', {d: 'd', clk: 'clk', q: 'q', qn: 'qn'}, {mode: 'dff', ...extra})];
+  const a = await run(model({}), ['q', 'x'], {integration: 'rk4', tStop: 2e-3}), b = await run(model({Ts: 5e-4}), ['q', 'x'], {integration: 'rk4', tStop: 2e-3});
+  assert.deepEqual(vals(b, 'x'), vals(a, 'x'));
+});

@@ -611,7 +611,8 @@ BLOCKS.latch = {
   output: (s, ins, outs, c) => {
     const q = outs[0], qn = outs[1], w = q.length;
     if (s.clocked) {
-      const live = !c.stage && (!s.discrete || hit(s, c.k));
+      if (c.stage) return;   // integration stages: q/qn stay at the value already published in this step (the edge, if any, is seen once, not at each stage)
+      const live = !s.discrete || hit(s, c.k);
       for (let i = 0; i < w; i++) {
         const v = live ? latchClockedNext(s, ins, i) : s.st[i];
         q[i] = v; qn[i] = 1 - v;
