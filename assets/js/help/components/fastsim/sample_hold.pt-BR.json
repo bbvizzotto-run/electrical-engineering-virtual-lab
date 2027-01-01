@@ -48,7 +48,8 @@
       }
     ],
     "notes": [
-      "O dado capturado é o u do mesmo tick (ou passo) em que a borda é vista. O bloco não altera zoh nem sampler e não é um latch transparente."
+      "O dado capturado é o u do mesmo tick (ou passo) em que a borda é vista. O bloco não altera zoh nem sampler e não é um latch transparente.",
+      "Em laço de realimentação (y de volta a u por blocos sem estado) o compilador passa o bloco ao modo registrador, com aviso: só trigger tem passagem direta e o dado capturado é o u do passo anterior. trigger deve ser real, int ou bool (complexo é recusado). No domínio discreto Ts deve ser finito e > 0 depois da herança; Ts = 0 ou negativo é erro, não vira a grade dt."
     ]
   },
   "examples": [

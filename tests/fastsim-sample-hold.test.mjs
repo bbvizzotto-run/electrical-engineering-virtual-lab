@@ -100,3 +100,45 @@ test('text and diagram round trip keep edge, domain, x0 and inherited Ts', async
   assert.equal(c.params.edge, 'falling'); assert.equal(c.params.domain, 'discrete');
   assert.equal(Number(c.params.x0), 2); assert.equal(Number(c.params.Ts), -1);
 });
+
+// ---- review of #1068: feedback, Ts validation, complex ports, offset, clocks not commensurate with dt ----
+const vv = (r, n = 'y') => Array.from(r.signals[n].length === 1 ? r.signals[n][0] : r.signals[n]);
+test('feedback y -> u compiles (registered mode, warning) and counts one per edge; reverse declaration order gives the same result', async () => {
+  const logs = [];
+  const loop = () => [clk(), C('ONE', 'constant', {y: 'one'}, {value: 1}), C('ADD', 'sum', {u1: 'y', u2: 'one', y: 'u'}, {signs: '++'}), sh({x0: 0})];
+  const a = await run(loop(), {}, (x) => logs.push(x));
+  // edges at steps 1, 5, 9: y = 0, 1, 2, 3 after each
+  assert.deepEqual(vals(a).map((x) => Math.round(x)), [0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3]);
+  assert.ok(logs.some((x) => x.includes('laço de realimentação')));
+  const b = await run(loop().reverse(), {});
+  assert.deepEqual(vals(b), vals(a));
+});
+test('two S/H on a common clock: same result in either declaration order (data of the same step, by topological order)', async () => {
+  const parts = () => [clk(), C('K1', 'constant', {y: 'u'}, {value: 5}), C('S1', 'sample_hold', {u: 'u', trigger: 'clk', y: 'y'}, {x0: 0}), C('S2', 'sample_hold', {u: 'y', trigger: 'clk', y: 'y2'}, {x0: 0}), C('P2', 'probe', {u: 'y2'}, {name: 'y2'})];
+  const a = await run(parts(), {}), b = await run(parts().reverse(), {});
+  assert.deepEqual(vals(a, 'y2'), vals(b, 'y2'));
+  assert.deepEqual(vals(a, 'y2').slice(0, 3), [0, 5, 5]);
+});
+test('discrete Ts must be finite and positive after inheritance; continuous ignores Ts', async () => {
+  for (const Ts of [0, -2, 'nan']) await assert.rejects(() => run([ramp, clk(), sh({domain: 'discrete', Ts})]), /Ts/);
+  await assert.rejects(() => run([ramp, clk(), sh({domain: 'discrete', Ts: 2e-4, offset: 3e-4})]), /offset/);
+  const c = await run([ramp, clk(), sh({domain: 'continuous', Ts: 0, offset: 'x'})]);
+  assert.ok(!c.rates.y);
+});
+test('complex trigger is refused; complex data keeps real and imaginary parts, x0 on the real part', async () => {
+  const cplx = [C('RE', 'ramp', {y: 're'}, {slope: 1000, t0: 0}), C('IM', 'constant', {y: 'im'}, {value: 2}), C('Z', 'real2complex', {re: 're', im: 'im', z: 'u'}, {})];
+  await assert.rejects(() => run([...cplx, C('Z2', 'real2complex', {re: 're', im: 'im', z: 'clk'}, {}), sh()]), /trigger/);
+  const r = await runModel({format: 'eevl-fastsim-model', version: 1, name: 'c', netlist: {components: [...cplx, clk(), sh({x0: 1}), C('P', 'probe', {u: 'y'}, {name: 'y'})]}, simulation: {tStop: 1e-3, dt, decimation: 1}}, {}, {loader});
+  const re = Array.from(r.signals['y.re']), im = Array.from(r.signals['y.im']);
+  assert.equal(re[0], 1); assert.equal(im[0], 0);                 // x0 = 1 + 0j before the first capture
+  assert.ok(Math.abs(re[1] - 0.1) < 1e-12); assert.equal(im[1], 2);   // captured at the first edge (step 1)
+  assert.ok(Math.abs(re[5] - 0.5) < 1e-12);
+});
+test('discrete with non-zero offset and a clock not commensurate with dt runs on its own schedule', async () => {
+  const Ts = 1.5e-4, offset = 5e-5;
+  const r = await run([ramp, clk(), sh({domain: 'discrete', Ts, offset, x0: 9})], {switchingEvents: true});
+  assert.equal(r.rates.y.Ts, Ts); assert.equal(r.rates.y.offset, offset);
+  const t = Array.from(r.times?.y ?? r.t);
+  assert.ok(Math.abs(t[0] - offset) < 1e-12);
+  assert.equal(vals(r)[0], 9);
+});

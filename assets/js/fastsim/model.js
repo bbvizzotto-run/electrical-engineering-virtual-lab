@@ -1544,6 +1544,14 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     const rest = blocks.filter((_, i) => !order.includes(i));
     // a Tustin integrator has a feedthrough of dt/2: inside a feedback loop it uses the predictive rule (current input estimated as 2u_{k-1} - u_{k-2}), one note per block
     const demote = rest.filter((b) => b.type === 'integrator' && BLOCKS.integrator.method(b.params) === 'tustin');
+    // S/H inside a loop (y -> u): registered mode, u is the value of the previous step and only `trigger` has direct feedthrough
+    let registeredOne = false;
+    if (!demote.length) {
+      const inRest = new Set(rest), reach = (from) => { const seen = new Set(), st = [...(succ[blocks.indexOf(from)] ?? [])]; while (st.length) { const n = st.pop(); if (!seen.has(n)) { seen.add(n); st.push(...succ[n]); } } return seen; };
+      const loop = rest.filter((b) => b.type === 'sample_hold' && !b.params.registered && inRest.has(b) && reach(b).has(blocks.indexOf(b)));
+      for (const b of loop.slice(0, 1)) { b.params = { ...b.params, registered: true }; warnings.push(`${b.id}: Sample and Hold em laço de realimentação usa o valor de u do passo anterior (semântica de registrador)`); registeredOne = true; }
+    }
+    if (registeredOne) continue;
     if (!demote.length) throw new Error(`fastsim: laço algébrico entre blocos: ${rest.map((b) => b.id).join(', ')} (quebre o laço com integrator, tf, delay ou zoh)`);
     for (const b of demote) { b.params = { ...b.params, method: 'predictive' }; warnings.push(`${b.id}: integrador em laço de realimentação usa Tustin preditivo (entrada atual estimada por 2u[k-1]-u[k-2]); defina method=predictive ou euler para silenciar`); }
   }

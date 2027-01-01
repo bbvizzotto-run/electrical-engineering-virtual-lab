@@ -105,3 +105,7 @@ test('text round trip keeps mode, edge, domain and inherited Ts', async () => {
   const c = toNetlist(mergeTextIntoModel(null, parsed).model, createFastSimRegistry()).components.find((x) => x.id === 'L');
   assert.equal(c.params.mode, 'dff'); assert.equal(c.params.edge, 'falling'); assert.equal(c.params.domain, 'discrete'); assert.equal(Number(c.params.Ts), -1);
 });
+
+test('discrete latch: Ts must be finite and > 0 (0 and negative are errors, not the dt grid)', async () => {
+  for (const Ts of [0, -2]) await assert.rejects(() => run([clock(), cst('d', 1), C('L', 'latch', {d: 'd', clk: 'clk', q: 'q', qn: 'qn'}, {mode: 'dff', domain: 'discrete', Ts})], ['q']), /Ts/);
+});
