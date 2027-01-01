@@ -9,35 +9,39 @@
 import {MAX_GRID2_CELLS} from '../core/numeric.js';
 
 export const MAX_LUT_CSV_CHARS = 2e6;
+export const PREVIEW_MAX_POINTS = 48;   // per axis: the preview budget is independent of the solver limit (MAX_GRID2_CELLS)
+/** Import error with a stable `code` and `params` so the page can translate it; `message` stays English (tests, logs). */
+export class LutCsvError extends Error {
+  constructor(code, params, message) { super(message); this.name = 'LutCsvError'; this.code = code; this.params = params; }
+}
+const fail = (code, params, message) => { throw new LutCsvError(code, params, message); };
 const NUM = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
 
 /** @returns {{x:number[], y:number[], z:number[][], nx:number, ny:number, xtab:string, ytab:string, ztab:string}} Throws Error with a message in English (keys of the page translate the prefix). */
 export function parseLutCsv(text) {
   const src = String(text ?? '').replace(/^﻿/, '');
-  if (src.length > MAX_LUT_CSV_CHARS) throw new Error('file too large (limit about 2 MB)');
-  const lines = src.split(/\r\n?|\n/).map((l) => l.trim()).filter((l) => l !== '');
-  if (lines.length < 3) throw new Error('needs a header row and at least 2 data rows');
+  if (src.length > MAX_LUT_CSV_CHARS) fail('tooLarge', {}, 'file too large (limit about 2 MB)');
+  const lines = src.split(/\r\n?|\n/).filter((l) => l.trim() !== '');   // only really empty lines are dropped: a leading delimiter is an empty corner cell
+  if (lines.length < 3) fail('tooFewRows', {}, 'needs a header row and at least 2 data rows');
   const semi = /[;\t]/.test(src), sep = semi ? /[;\t]/ : ',';
   const grid = lines.map((l) => l.split(sep).map((c) => c.trim()));
   const width = grid[0].length;
-  if (width < 3) throw new Error('needs a corner cell and at least 2 X values (check the delimiter: ";", tab or ",")');
-  grid.forEach((r, i) => { if (r.length !== width) throw new Error(`row ${i + 1} has ${r.length} cells and the first has ${width}`); });
-  const num = (c, where) => {
+  if (width < 3) fail('tooFewX', {}, 'needs a corner cell and at least 2 X values (check the delimiter: ";", tab or ",")');
+  grid.forEach((r, i) => { if (r.length !== width) fail('rowWidth', {row: i + 1, n: r.length, width}, `row ${i + 1} has ${r.length} cells and the first has ${width}`); });
+  const num = (c, where, whereText) => {
     const s = semi ? c.replace(',', '.') : c;
-    if (!NUM.test(s)) throw new Error(`${where} is not a finite number: "${c.slice(0, 20)}"`);
-    const v = Number(s);
-    if (!Number.isFinite(v)) throw new Error(`${where} is not a finite number: "${c.slice(0, 20)}"`);
-    return v;
+    if (!NUM.test(s) || !Number.isFinite(Number(s))) fail('notNumber', {where, cell: c.slice(0, 20)}, `${whereText} is not a finite number: "${c.slice(0, 20)}"`);
+    return Number(s);
   };
   const nx = width - 1, ny = grid.length - 1;
-  if (nx * ny > MAX_GRID2_CELLS) throw new Error(`table too large (${nx * ny} cells, limit ${MAX_GRID2_CELLS})`);
-  const x = grid[0].slice(1).map((c, i) => num(c, `X[${i + 1}] (row 1)`));
+  if (nx * ny > MAX_GRID2_CELLS) fail('cells', {n: nx * ny, max: MAX_GRID2_CELLS}, `table too large (${nx * ny} cells, limit ${MAX_GRID2_CELLS})`);
+  const x = grid[0].slice(1).map((c, i) => num(c, `X[${i + 1}]`, `X[${i + 1}] (row 1)`));
   const y = [], z = [];
   for (let j = 1; j <= ny; j++) {
-    y.push(num(grid[j][0], `Y[${j}] (row ${j + 1}, column 1)`));
-    z.push(grid[j].slice(1).map((c, i) => num(c, `Z row ${j + 1}, column ${i + 2}`)));
+    y.push(num(grid[j][0], `Y[${j}]`, `Y[${j}] (row ${j + 1}, column 1)`));
+    z.push(grid[j].slice(1).map((c, i) => num(c, `Z(${j + 1},${i + 2})`, `Z row ${j + 1}, column ${i + 2}`)));
   }
-  for (const [v, name] of [[x, 'X'], [y, 'Y']]) for (let i = 1; i < v.length; i++) if (!(v[i] > v[i - 1])) throw new Error(`${name} axis must be strictly increasing (fails at ${name}[${i + 1}])`);
+  for (const [v, name] of [[x, 'X'], [y, 'Y']]) for (let i = 1; i < v.length; i++) if (!(v[i] > v[i - 1])) fail('axis', {axis: name, at: i + 1}, `${name} axis must be strictly increasing (fails at ${name}[${i + 1}])`);
   return {x, y, z, nx, ny, xtab: vectorText(x), ytab: vectorText(y), ztab: matrixText(z)};
 }
 const vectorText = (v) => `[${v.join(' ')}]`;
@@ -52,16 +56,32 @@ export function literalMatrix(text) {
   return rows.map((r) => r.map(Number));
 }
 
-/** Axes, table and surface of the block as numbers, or null when any of xtab/ytab/ztab is not a literal of the right shape. */
+/**
+ * Axes and table of the block as numbers. null: some of xtab/ytab/ztab is not a literal (an expression: nothing to preview). {error:{code, params}}: literal but not acceptable
+ * by the engine (shape, finiteness, axes strictly increasing, size). Otherwise {x, y, z}.
+ */
 export function literalLutTable({xtab, ytab, ztab}) {
   const xm = literalMatrix(xtab), ym = literalMatrix(ytab), zm = literalMatrix(ztab);
   if (!xm || !ym || !zm) return null;
-  const x = xm.flat(), y = ym.flat();
-  if (x.length < 2 || y.length < 2) return null;
-  if (zm.length === y.length && zm.every((r) => r.length === x.length)) return {x, y, z: zm};
-  const flat = zm.flat();
-  if (zm.length === 1 && flat.length === x.length * y.length) return {x, y, z: y.map((_, j) => flat.slice(j * x.length, (j + 1) * x.length))};
-  return null;
+  const x = xm.flat(), y = ym.flat(), bad = (code, params = {}) => ({error: {code, params}});
+  if (x.length < 2 || y.length < 2) return bad('tooFewX');
+  if (x.length * y.length > MAX_GRID2_CELLS) return bad('cells', {n: x.length * y.length, max: MAX_GRID2_CELLS});
+  let z;
+  if (zm.length === y.length && zm.every((r) => r.length === x.length)) z = zm;
+  else { const flat = zm.flat(); if (zm.length === 1 && flat.length === x.length * y.length) z = y.map((_, j) => flat.slice(j * x.length, (j + 1) * x.length)); else return bad('shape', {nx: x.length, ny: y.length}); }
+  for (const [v, name] of [[x, 'X'], [y, 'Y']]) for (let i = 0; i < v.length; i++) {
+    if (!Number.isFinite(v[i])) return bad('notNumber', {where: `${name}[${i + 1}]`, cell: String(v[i])});
+    if (i && !(v[i] > v[i - 1])) return bad('axis', {axis: name, at: i + 1});
+  }
+  for (let j = 0; j < z.length; j++) for (let i = 0; i < z[j].length; i++) if (!Number.isFinite(z[j][i])) return bad('notNumber', {where: `Z(${j + 1},${i + 1})`, cell: String(z[j][i])});
+  return {x, y, z};
+}
+
+/** Table decimated for the preview: at most `max` points per axis, evenly spaced and always keeping the first and the last. `decimated` says whether anything was dropped. */
+export function previewTable({x, y, z}, max = 48) {
+  const pick = (n) => { if (n <= max) return Array.from({length: n}, (_, i) => i); return Array.from({length: max}, (_, k) => Math.round(k * (n - 1) / (max - 1))); };
+  const ix = pick(x.length), iy = pick(y.length);
+  return {x: ix.map((i) => x[i]), y: iy.map((j) => y[j]), z: iy.map((j) => ix.map((i) => z[j][i])), decimated: ix.length < x.length || iy.length < y.length};
 }
 
 /** CSV text (delimiter `,`, decimal point) of a table; the corner cell holds the label. Round trip of parseLutCsv. */

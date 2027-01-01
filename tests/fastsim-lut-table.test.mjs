@@ -1,7 +1,7 @@
 // CSV import/export and preview spec of the 2-D table of the `lut` block (docs/FAST-SIM.md, plan C4b).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseLutCsv, lutCsvText, literalLutTable, literalMatrix, lutSurfaceAxes} from '../assets/js/fastsim/lut-table.js';
+import {parseLutCsv, lutCsvText, literalLutTable, literalMatrix, lutSurfaceAxes, previewTable, LutCsvError} from '../assets/js/fastsim/lut-table.js';
 import {buildScene} from '../assets/js/ui/figures/figure-3d-core.js';
 import {prepareGrid2, interp2Grid} from '../assets/js/core/numeric.js';
 
@@ -44,7 +44,7 @@ test('literal table of the block: matrix, flat vector ny·nx, expressions -> nul
   assert.equal(literalMatrix('[a 2]'), null);
   assert.deepEqual(literalLutTable({xtab: '[0 1 2]', ytab: '[0 1]', ztab: '[1 2 3; 4 5 6]'}).z, [[1, 2, 3], [4, 5, 6]]);
   assert.deepEqual(literalLutTable({xtab: '[0 1 2]', ytab: '[0 1]', ztab: '[1 2 3 4 5 6]'}).z, [[1, 2, 3], [4, 5, 6]]);
-  assert.equal(literalLutTable({xtab: '[0 1 2]', ytab: '[0 1]', ztab: '[1 2; 3 4]'}), null);
+  assert.equal(literalLutTable({xtab: '[0 1 2]', ytab: '[0 1]', ztab: '[1 2; 3 4]'}).error.code, 'shape');
   assert.equal(literalLutTable({xtab: 'X', ytab: '[0 1]', ztab: '[1 2; 3 4]'}), null);
 });
 test('surface spec renders in the 3-D core: ny·nx vertices, (ny-1)(nx-1) faces, z values kept', () => {
@@ -56,4 +56,44 @@ test('surface spec renders in the 3-D core: ny·nx vertices, (ny-1)(nx-1) faces,
   const scene = buildScene(ax, {width: 400, height: 300});
   assert.equal(scene.info.faces, 2);
   assert.match(scene.markup, /<path/);
+});
+
+// ---- review of #1072 ----
+test('TSV with an empty corner cell is valid (the leading tab is a cell); an empty last cell is refused', () => {
+  const t = parseLutCsv('\t0\t1\n0\t1\t2\n1\t3\t4\n');
+  assert.deepEqual([t.x, t.y, t.z], [[0, 1], [0, 1], [[1, 2], [3, 4]]]);
+  assert.equal(parseLutCsv(';0;1\n0;1;2\n1;3;4').nx, 2);                    // empty corner with ";"
+  assert.equal(parseLutCsv(',0,1\n0,1,2\n1,3,4').nx, 2);                    // and with ","
+  assert.throws(() => parseLutCsv('c\t0\t1\n0\t1\t2\n1\t3\t\n'), /not a finite number|cells/);   // empty final cell
+  assert.throws(() => parseLutCsv('c\t0\t1\n0\t1\t2\n1\t3\n'), /row 3 has 2 cells/);
+  assert.equal(parseLutCsv('c\t0\t1\n\n0\t1\t2\n   \n1\t3\t4\n').ny, 2);       // really empty lines are ignored
+});
+test('errors carry a stable code and parameters for translation', () => {
+  const codes = (text) => { try { parseLutCsv(text); } catch (e) { assert.ok(e instanceof LutCsvError); return [e.code, e.params]; } };
+  assert.deepEqual(codes('c,0,1\n0,1,2\n'), ['tooFewRows', {}]);
+  assert.deepEqual(codes('c,0,0\n0,1,2\n1,3,4\n'), ['axis', {axis: 'X', at: 2}]);
+  assert.equal(codes('c,0,1\n0,1,x\n1,3,4\n')[0], 'notNumber');
+  assert.deepEqual(codes('c,0,1\n0,1,2\n1,3\n'), ['rowWidth', {row: 3, n: 2, width: 3}]);
+});
+test('literal table: invalid literals are reported (not confused with expressions), so export/preview cannot produce a file the import refuses', () => {
+  const lit = (xtab, ytab = '[0 1]', ztab = '[1 2; 3 4]') => literalLutTable({xtab, ytab, ztab});
+  assert.equal(lit('[0 1e999]').error.code, 'notNumber');
+  assert.equal(lit('[1 0]').error.code, 'axis');
+  assert.equal(lit('[0 0]').error.code, 'axis');
+  assert.equal(lit('[0]').error.code, 'tooFewX');
+  assert.equal(lit('[0 1]', '[0 1]', '[1 1e999; 3 4]').error.code, 'notNumber');
+  assert.equal(lit('linspace(0,1,3)'), null);
+  assert.deepEqual(lit('[0 1]').x, [0, 1]);
+});
+test('preview table: at most max points per axis with the corners kept; small tables untouched; the full table is never altered', () => {
+  const n = 500, x = Array.from({length: n}, (_, i) => i), y = x.slice(), z = y.map((_, j) => x.map((_, i) => i + 1000 * j));
+  const p = previewTable({x, y, z}, 48);
+  assert.equal(p.x.length, 48); assert.equal(p.y.length, 48); assert.equal(p.decimated, true);
+  assert.deepEqual([p.x[0], p.x.at(-1), p.y[0], p.y.at(-1)], [0, 499, 0, 499]);
+  assert.equal(p.z[47][47], 499 + 1000 * 499); assert.equal(p.z[0][1], p.x[1]);
+  assert.ok(p.x.every((v, i) => !i || v > p.x[i - 1]));
+  const small = previewTable({x: [0, 1, 2], y: [0, 1], z: [[1, 2, 3], [4, 5, 6]]});
+  assert.equal(small.decimated, false); assert.deepEqual(small.z, [[1, 2, 3], [4, 5, 6]]);
+  assert.equal(z.length, n);
+  const scene = lutSurfaceAxes(p.x, p.y, p.z); assert.ok(scene.traces[0].z.length <= 48 * 48);
 });
