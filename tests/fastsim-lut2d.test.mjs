@@ -103,3 +103,25 @@ test('discrete Ts must be finite and > 0 in 1-D and 2-D', async () => {
     await assert.rejects(() => run([...sources, C('L1', 'lut', {u: 'x', y: 'z'}, {xtab: '[0 1]', ytab: '[0 10]', domain: 'discrete', Ts})]), /Ts/);
   }
 });
+
+// ---- review of #1070: a discrete LUT is pure but sampled; the event schedule must not re-evaluate it between ticks ----
+test('discrete LUT driving a switch: with switchingEvents the gate only changes at the LUT ticks', async () => {
+  const lutId = {dimension: 1, xtab: '[-1 1e3]', ytab: '[-1 1e3]', domain: 'discrete', Ts: 4 * dt};   // identity, sampled every 400 us
+  const circuit = (events) => runModel({format: 'eevl-fastsim-model', version: 1, name: 'lut-sw', netlist: {components: [
+    C('G', 'ground', {p: '0'}), C('V', 'vdc', {p: 'in', n: '0'}, {V: '10'}),
+    C('S', 'switch', {p: 'in', n: 'a', g: 'gate'}, {Ron: 1e-3, Roff: 1e9}), C('AM', 'ammeter', {p: 'a', n: 'a2', i: 'il'}), C('RR', 'resistor', {p: 'a2', n: 'b'}, {R: '1'}), C('LL', 'inductor', {p: 'b', n: '0'}, {L: '1e-3'}),
+    C('U', 'ramp', {y: 'u'}, {slope: 1}), C('L1', 'lut', {u: 'u', y: 'z'}, lutId), C('H', 'constant', {y: 'h'}, {value: '50e-6'}),
+    C('CMP', 'compare', {a: 'z', b: 'h', y: 'gate'}, {op: '>'}), ...probes('gate', 'z', 'il')]},
+    simulation: {tStop: 6e-4, dt, decimation: 1, switchingEvents: events}}, {}, {loader});
+  const ref = await circuit(false), ev = await circuit(true);
+  const at = (r, n, k) => vals(r, n)[k];
+  // z is 0 at t = 0, jumps to 400 us at the tick t = 400 us: the switch must stay open before that
+  assert.ok(Math.abs(at(ev, 'il', 4)) < 1e-6, `i(400us) = ${at(ev, 'il', 4)}`);
+  assert.ok(Math.abs(at(ref, 'il', 4)) < 1e-6);
+  near(at(ev, 'z', 0), 0, 1e-12); near(at(ev, 'z', 1), 4e-4, 1e-12);
+});
+test('prepareGrid2 refuses a table above the size limit before allocating', async () => {
+  const {prepareGrid2} = await import('../assets/js/core/numeric.js');
+  const n = 5000, ax = Array.from({length: n}, (_, i) => i);
+  assert.throws(() => prepareGrid2(ax, ax, new Array(n)), /limited to/);
+});

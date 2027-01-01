@@ -2528,7 +2528,7 @@ BLOCKS.lut = {
       try { interp1(x, y, x[0]); } catch (e) { throw new Error(`fastsim: ${c.id}: tabela inválida: ${e.message}`); }
       Object.assign(st, { x, y, sc: c.inW[0] === 1 });
     }
-    if (st.discrete) { st.hold = new Float64Array(sigLength(1, 'real')); st.hold = new Float64Array(c.outW[0]); st.nx = new Float64Array(c.outW[0]); }
+    if (st.discrete) { st.hold = new Float64Array(c.outW[0]); st.nx = new Float64Array(c.outW[0]); }
     return st;
   },
   output: (s, ins, outs, c) => {

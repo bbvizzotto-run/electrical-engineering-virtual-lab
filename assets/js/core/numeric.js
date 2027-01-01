@@ -356,6 +356,7 @@ export function bilinear(z00, z01, z10, z11, tx, ty) {
   const a=z00*(1-tx)+z01*tx, b=z10*(1-tx)+z11*tx;
   return a*(1-ty)+b*ty;
 }
+export const MAX_GRID2_CELLS = 4e6;
 /**
  * Table for repeated 2-D queries (lookup tables): validates once and keeps the data in flat typed arrays, so a query allocates nothing.
  * Axes strictly increasing (>= 2 points), `z` = rows (ny) of nx finite numbers, Z[row][col] = f(x[col], y[row]) as in interp2.
@@ -369,6 +370,7 @@ export function prepareGrid2(x, y, z) {
     if (i && !(v[i] > v[i-1])) throw new RangeError(`${name} must be strictly increasing (fails at ${name}[${i}]).`);
   }
   if (!Array.isArray(z) || z.length !== y.length) throw new RangeError('z must have one row per y coordinate.');
+  if (x.length * y.length > MAX_GRID2_CELLS) throw new RangeError(`A 2-D table is limited to ${MAX_GRID2_CELLS} cells (got ${x.length * y.length}).`);
   const nx = x.length, ny = y.length, flat = new Float64Array(nx*ny);
   z.forEach((row, j) => {
     vetor(row, 'z row');
