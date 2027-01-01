@@ -3,7 +3,8 @@
 // o Ts herdado e, abaixo, fₛ e ωₛ, com o bloco de onde o período veio. O valor mostrado é a estimativa do editor (inherit-ts-estimate.js): com
 // expressões que dependem de scripts aparece "definido ao simular". Desmarcada, volta ao Ts escrito antes (ou ao padrão do bloco).
 import {isInheritTs, INHERIT_TS} from '../../assets/js/fastsim/inherit-ts.js';
-import {rateReadout} from '../../assets/js/fastsim/sample-rate.js';
+import {rateReadout, evalConstant} from '../../assets/js/fastsim/sample-rate.js';
+import {timerConfig} from '../../assets/js/fastsim/timer.js';
 
 const NO_INHERIT = new Set(['sampler', 'from_file']);
 /** Último Ts escrito à mão em cada bloco desta sessão, para desmarcar a caixa sem perder o valor. */
@@ -25,13 +26,41 @@ export function inheritedText(r, t) {
   return {value: `${fmt(r.Ts)} s`, hint: `${rate ? `fₛ = ${rate.fs}   ·   ωₛ = ${rate.ws}   ·   ` : ''}${t('inherit.from', {id: r.from})}`, error: false};
 }
 
+/** Mesmo arredondamento do motor. Uma expressão não resolvida nunca vira 0. */
+export function timerReadoutText(rawT, rawTs, inherited, t) {
+  const T = evalConstant(rawT);
+  const Ts = isInheritTs(rawTs) ? inherited?.Ts : evalConstant(rawTs);
+  if (T === null || !Number.isFinite(Ts) || inherited?.error && isInheritTs(rawTs)) return t('timer.atRun');
+  try {
+    const q = timerConfig({domain: 'discrete', T, Ts});
+    return `N = ${q.N} · Tₑ = ${q.effectiveT} s${q.rounded ? ' · ' + t(q.N === 0 ? 'timer.roundedZero' : 'timer.rounded') : ''}`;
+  } catch { return t('timer.invalid'); }
+}
+function attachTimerReadout(comp, {h, t, get, subscribe, fieldLine}, estimate) {
+  if (comp.type !== 'timer') return;
+  const line = fieldLine('T');
+  if (!line) return;
+  const note = h('p', {class: 'eev-field-hint eev-field-computed', 'aria-live': 'polite'});
+  line.after(note);
+  const update = () => {
+    note.hidden = get('domain') !== 'discrete';
+    if (note.hidden) return;
+    let inherited;
+    if (isInheritTs(get('Ts'))) try { inherited = estimate(comp); } catch { /* resolved when running */ }
+    note.textContent = timerReadoutText(get('T'), get('Ts'), inherited, t);
+  };
+  subscribe(update); update();
+}
+
 /**
  * Põe a caixa ao lado do campo Ts (gancho `extraPanel` do inspetor; não devolve painel próprio).
  * @param {{id:string, type:string, params:object}} comp
  * @param {{h:Function, t:Function, get:Function, set:Function, apply:Function, fieldLine:Function}} api
  * @param {{estimate:(comp:object)=>object|undefined, defaultTs:(type:string)=>string}} opts
  */
-export function attachInheritTs(comp, {h, t, set, apply, fieldLine}, {estimate, defaultTs}) {
+export function attachInheritTs(comp, api, {estimate, defaultTs}) {
+  const {h, t, set, apply, fieldLine} = api;
+  attachTimerReadout(comp, api, estimate);
   if (NO_INHERIT.has(comp.type)) return null;
   const line = fieldLine('Ts');
   const input = line?.querySelector('[data-param="Ts"]');

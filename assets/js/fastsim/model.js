@@ -19,8 +19,9 @@ import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctio
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { widgetSignalNames } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
-import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs } from './blocks.js';
+import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs, timerBlockConfig } from './blocks.js';
 import { isInheritTs, resolveInheritedTs, inheritErrorText } from './inherit-ts.js';
+import {traceTimerCuts} from './timer.js';
 import { createNetwork } from './network.js';
 import { INTERNAL_CURRENT, PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
 import { expandPowerMeters } from './meter-expand.js';
@@ -150,6 +151,8 @@ const defaultParams = (type) => Object.fromEntries(Object.entries(DESC[type]?.pa
 /* ----------------------------- netlist ----------------------------- */
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const normComp = (c) => {
+  // Preserve inactive editor settings (including Timer Ts/offset) on round trips.
+  // pendingExpressions and resolvedParams ignore them when compiling a continuous Timer.
   const alias = FASTSIM_ALIASES[c.type];
   const n = alias || isUnifiedBox(c.type) || c.type === 'quantizer' || MEASURE_TYPES.includes(c.type) ? normalizeComponent(c) : { ...c };
   return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {}, ...(c.disabled === true ? { disabled: true } : {}), ...(c.bypass === true ? { bypass: true } : {}), ...(c.group ? { group: c.group } : {}) };
@@ -1089,10 +1092,11 @@ export function validateModel(model, library, options) {
  * Expressões não literais de parâmetros numéricos: [{key:'<id>.<param>', id, param, expr}] e dos `states`.
  * O runner as avalia no workspace do init e devolve `resolved`.
  */
+const inactiveTimerParam = (c, k) => c.type === 'timer' && (c.params.domain ?? 'continuous') === 'continuous' && (k === 'Ts' || k === 'offset');
 export function pendingExpressions(flat) {
   const out = [];
   for (const c of flat.components) {
-    for (const [k, v] of Object.entries(c.params)) if (typeof v === 'string' && v.trim() && !STRING_PARAMS.has(k) && !isLiteral(v)) out.push({ id: c.id, param: k, expr: v, scope: c.scope ?? '' });
+    for (const [k, v] of Object.entries(c.params)) if (!inactiveTimerParam(c, k) && typeof v === 'string' && v.trim() && !STRING_PARAMS.has(k) && !isLiteral(v)) out.push({ id: c.id, param: k, expr: v, scope: c.scope ?? '' });
   }
   return out;
 }
@@ -1107,6 +1111,7 @@ const GROUND_TYPE = { ground: 'e', mech_ground: 'm', thermal_ground: 'th' };
 export function resolvedParams(c, resolved = {}) {
   const params = {}, dflt = defaultParams(c.type);
   for (const k of new Set([...Object.keys(dflt), ...Object.keys(c.params)])) {
+    if (inactiveTimerParam(c, k)) continue;
     let val = c.expanded ? undefined : resolved.params?.[c.id]?.[k];   // expandFaults already merged them
     if (val === undefined) {
       val = c.params[k] ?? dflt[k];
@@ -1514,6 +1519,10 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
 
   /* 1b) período herdado (Ts = -1): resolvido antes da ordenação, pois a passagem direta de alguns blocos depende de Ts (zpk/rpk, nlss) */
   inheritSampleTimes(blocks, signals);
+  for (const b of blocks) if (b.type === 'timer') {
+    const config = timerBlockConfig(b.params, b.id);
+    if (config.warning) warnings.push(config.warning);
+  }
   for (const b of blocks) if (b.A.includes(EFFECTIVE_TS)) b.A = b.A.map((v) => (v === EFFECTIVE_TS ? Number(b.params.Ts) || 0 : v));
 
   /* 2) ordenação topológica */
@@ -1587,6 +1596,11 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   for (const s of signals) { if (s.width === undefined) s.width = 1; if (s.dtype === undefined) s.dtype = 'real'; }
   for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; }
+  const timerTrace = sim.switchingEvents ? traceTimerCuts(sorted).timers : new Set();
+  for (const b of sorted) if (b.type === 'timer' && b.params.domain !== 'discrete' && !timerTrace.has(b.id)) {
+    warnings.push(`${b.id}: Timer contínuo avaliado na grade/cortes aceitos; bordas e vencimentos subpasso não localizados (${sim.switchingEvents ? 'origem não rastreável' : 'eventos desligados'})`);
+  }
+
   assignRates(sorted, signals, sim.switchingEvents);
 
   /* 4) redes físicas */

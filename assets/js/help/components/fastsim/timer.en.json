@@ -1,0 +1,61 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "timer",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Logic timer",
+  "summary": "TON: delays rising output while the command stays true; a falling command resets it. TOF: delays falling output while the command stays false. TP: pulse on a new rising edge, ignores retrigger while active. Cancellation wins at the TON/TOF deadline.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "u",
+      "unit": "1",
+      "text": "Scalar logic command (nonzero is true; NaN is false).",
+      "example": "u=cmd"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "y",
+      "unit": "1",
+      "text": "Boolean output.",
+      "example": "y=q"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "mode": "TON: delays rising output while the command stays true; a falling command resets it. TOF: delays falling output while the command stays false. TP: pulse on a new rising edge, ignores retrigger while active. Cancellation wins at the TON/TOF deadline.",
+      "domain": "Continuous or discrete. With switching events enabled, cuts are localized for constants, steps, held algebra, cascaded timers, ideal pulses, and scalar compare/PWM whose operands are held commands or direct ramps, carriers and at most one sine. PWM dead time/overlap is preserved. Unknown future inputs (sensors, scripts, arbitrary dynamic paths) are observed at accepted instants, with a warning; reduce dt when required.",
+      "T": "Requested duration, finite and nonnegative, in seconds.",
+      "y0": "Initial output 0 or 1; TP requires 0, TON with 1 requires an initially true command; TOF with 1 and a false initial command starts a full off delay.",
+      "Ts": "Positive sampling period, or -1 to inherit it.",
+      "offset": "First sample time in seconds; inherited together with Ts."
+    },
+    "equations": [
+      {
+        "tex": "N=\\mathrm{round}(T/T_s),\\quad T_e=NT_s",
+        "text": "The discrete output changes only on the clock ticks. N=round(T/Ts), ties upward, a warning reports rounding. A zero duration follows the command for TON/TOF and produces no TP pulse."
+      }
+    ],
+    "notes": [
+      "Continuous or discrete. With switching events enabled, cuts are localized for constants, steps, held algebra, cascaded timers, ideal pulses, and scalar compare/PWM whose operands are held commands or direct ramps, carriers and at most one sine. PWM dead time/overlap is preserved. Unknown future inputs (sensors, scripts, arbitrary dynamic paths) are observed at accepted instants, with a warning; reduce dt when required.",
+      "The discrete output changes only on the clock ticks. N=round(T/Ts), ties upward, a warning reports rounding. A zero duration follows the command for TON/TOF and produces no TP pulse."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Example: discrete TON",
+      "text": "The discrete output changes only on the clock ticks. N=round(T/Ts), ties upward, a warning reports rounding. A zero duration follows the command for TON/TOF and produces no TP pulse.",
+      "code": "TM1 = timer(u=cmd, y=q, mode='ton', domain='discrete', T=50e-6, Ts=13e-6)"
+    }
+  ],
+  "seeAlso": [
+    "logic",
+    "latch",
+    "sampler"
+  ],
+  "todo": []
+}

@@ -1,0 +1,61 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "timer",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Temporizador lógico",
+  "summary": "TON: retrasa la conexión mientras el comando permanece verdadero; una caída cancela. TOF: retrasa la desconexión mientras el comando permanece falso. TP: pulso en un nuevo flanco ascendente; ignora redisparos mientras activo. La cancelación prevalece al vencimiento de TON/TOF.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "u",
+      "unit": "1",
+      "text": "Comando lógico escalar (distinto de cero es verdadero; NaN es falso).",
+      "example": "u=cmd"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "y",
+      "unit": "1",
+      "text": "Salida booleana.",
+      "example": "y=q"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "mode": "TON: retrasa la conexión mientras el comando permanece verdadero; una caída cancela. TOF: retrasa la desconexión mientras el comando permanece falso. TP: pulso en un nuevo flanco ascendente; ignora redisparos mientras activo. La cancelación prevalece al vencimiento de TON/TOF.",
+      "domain": "Continuo o discreto. Con eventos activos, se localizan cortes para constantes, escalones, álgebra retenida, temporizadores en cascada, pulsos ideales y compare/PWM escalares con entradas retenidas o rampas, portadoras y como máximo una sinusoide directas. Se conserva el tiempo muerto/solapamiento del PWM. Entradas de futuro desconocido (sensores, scripts, caminos dinámicos arbitrarios) se observan en instantes aceptados, con aviso; reduzca dt cuando sea necesario.",
+      "T": "Duración solicitada, finita y no negativa, en segundos.",
+      "y0": "Salida inicial 0 o 1; TP exige 0, TON con 1 exige comando inicialmente verdadero; TOF con 1 y comando inicialmente falso inicia un retardo completo.",
+      "Ts": "Período de muestreo positivo o -1 para heredar.",
+      "offset": "Instante de primera muestra en segundos; se hereda con Ts."
+    },
+    "equations": [
+      {
+        "tex": "N=\\mathrm{round}(T/T_s),\\quad T_e=NT_s",
+        "text": "En discreto la salida cambia solo en los ticks. N=round(T/Ts), empate hacia arriba, aviso de redondeo. Duración cero sigue el comando en TON/TOF y no produce pulso TP."
+      }
+    ],
+    "notes": [
+      "Continuo o discreto. Con eventos activos, se localizan cortes para constantes, escalones, álgebra retenida, temporizadores en cascada, pulsos ideales y compare/PWM escalares con entradas retenidas o rampas, portadoras y como máximo una sinusoide directas. Se conserva el tiempo muerto/solapamiento del PWM. Entradas de futuro desconocido (sensores, scripts, caminos dinámicos arbitrarios) se observan en instantes aceptados, con aviso; reduzca dt cuando sea necesario.",
+      "En discreto la salida cambia solo en los ticks. N=round(T/Ts), empate hacia arriba, aviso de redondeo. Duración cero sigue el comando en TON/TOF y no produce pulso TP."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Ejemplo: TON discreto",
+      "text": "En discreto la salida cambia solo en los ticks. N=round(T/Ts), empate hacia arriba, aviso de redondeo. Duración cero sigue el comando en TON/TOF y no produce pulso TP.",
+      "code": "TM1 = timer(u=cmd, y=q, mode='ton', domain='discrete', T=50e-6, Ts=13e-6)"
+    }
+  ],
+  "seeAlso": [
+    "logic",
+    "latch",
+    "sampler"
+  ],
+  "todo": []
+}

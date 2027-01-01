@@ -17788,6 +17788,100 @@
     }
    }
   },
+  "timer": {
+   "category": "logic",
+   "palette": true,
+   "prefix": "TM",
+   "name": {
+    "pt-BR": "Temporizador lógico",
+    "en": "Logic timer",
+    "es": "Temporizador lógico"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    },
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "mode": {
+     "kind": "choice",
+     "default": "ton",
+     "choices": [
+      "ton",
+      "tof",
+      "tp"
+     ],
+     "label": {
+      "pt-BR": "Modo do temporizador",
+      "en": "Timer mode",
+      "es": "Modo del temporizador"
+     }
+    },
+    "domain": {
+     "kind": "choice",
+     "default": "continuous",
+     "choices": [
+      "continuous",
+      "discrete"
+     ],
+     "label": {
+      "pt-BR": "Domínio",
+      "en": "Domain",
+      "es": "Dominio"
+     }
+    },
+    "T": {
+     "kind": "number",
+     "default": "50e-6",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Duração (T)",
+      "en": "Duration (T)",
+      "es": "Duración (T)"
+     }
+    },
+    "y0": {
+     "kind": "choice",
+     "default": "0",
+     "choices": [
+      "0",
+      "1"
+     ],
+     "label": {
+      "pt-BR": "Estado inicial",
+      "en": "Initial state",
+      "es": "Estado inicial"
+     }
+    },
+    "Ts": {
+     "kind": "number",
+     "default": "10e-6",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     }
+    },
+    "offset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     },
+     "hidden": true
+    }
+   }
+  },
   "to_file": {
    "category": "io",
    "palette": true,
