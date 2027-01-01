@@ -625,6 +625,12 @@ const BLOCK = {
   },
   tdelay: ({text}) => text('e⁻ˢᵗ', 'mid', 'mid', 14, {tex: 'e^{-s\\tau_d}'}),
   delayn: ({text}) => text('z⁻ᴺ', 'mid', 'mid', 14, {tex: 'z^{-N}'}),
+  sample_hold: ({path, text, p, W}) => {
+    text('S/H', 'mid', 14, 12);
+    // switch (arm closed on the edge) feeding the hold capacitor, and the selected edge of the trigger near its pin
+    path(`M${W / 2 - 22} 26h14l14-8M${W / 2 + 6} 26h16M${W / 2 + 22} 26v8M${W / 2 + 14} 34h16`);
+    path(p.edge === 'falling' ? 'M8 36h8v10h8' : 'M8 46h8v-10h8');
+  },
   timer: ({path, text, p, W}) => {
     text(String(p.mode ?? 'ton').toUpperCase(), 'mid', 12, 10);
     const x = W / 2 - 24;

@@ -1,0 +1,102 @@
+// Triggered Sample and Hold do FastSim (docs/FAST-SIM.md, `sample_hold`).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {runModel} from '../assets/js/fastsim/runner.js';
+import {C, makeLoader} from './helpers/harness.mjs';
+import {levelOf, isEdge, edgeKind, NO_LEVEL} from '../assets/js/fastsim/edge-detect.js';
+
+const dir = mkdtempSync(join(tmpdir(), 'eevl-sh-')), loader = makeLoader(dir);
+test.after(() => rmSync(dir, {recursive: true, force: true}));
+const dt = 1e-4;
+const ramp = C('R', 'ramp', {y: 'u'}, {slope: 1000, t0: 0});                     // u(t) = 1000 t
+const clk = (extra = {}) => C('K', 'pulse', {y: 'clk'}, {timing: 'times', v1: 0, v2: 1, per: 4e-4, pw: 2e-4, td: 1e-4, ...extra});
+const sh = (p = {}) => C('SH', 'sample_hold', {u: 'u', trigger: 'clk', y: 'y'}, p);
+const probes = [C('P', 'probe', {u: 'y'}, {name: 'y'}), C('Pu', 'probe', {u: 'u'}, {name: 'u'})];
+const run = (components, simulation = {}, onLog) => runModel({format: 'eevl-fastsim-model', version: 1, name: 'sh', netlist: {components: [...components, ...probes]}, simulation: {tStop: 1e-3, dt, decimation: 1, ...simulation}}, {}, {loader, onLog});
+const vals = (r, n = 'y') => Array.from(r.signals[n].length === 1 ? r.signals[n][0] : r.signals[n]);
+
+test('edge helpers: NaN false, first sample never an edge', () => {
+  assert.equal(levelOf(NaN), 0); assert.equal(levelOf(0), 0); assert.equal(levelOf(-3), 1);
+  assert.equal(isEdge(NO_LEVEL, 1, 'rising'), false);
+  assert.equal(isEdge(0, 1, 'rising'), true); assert.equal(isEdge(1, 0, 'rising'), false);
+  assert.equal(isEdge(1, 0, 'falling'), true);
+  assert.throws(() => edgeKind('both', 'X'), /rising ou falling/);
+});
+
+test('continuous: captures on rising edge, holds, x0 before the first capture', async () => {
+  const logs = [];
+  const r = await run([ramp, clk(), sh({x0: 7})], {}, (x) => logs.push(x));
+  const u = vals(r, 'u'), y = vals(r);
+  assert.equal(y[0], 7);                                   // before first capture
+  // the trigger rises at t = 1e-4 (k=1), 5e-4 (k=5), 9e-4 (k=9): held value = u at that step
+  assert.ok(Math.abs(y[1] - u[1]) < 1e-12 && Math.abs(y[4] - u[1]) < 1e-12);
+  assert.ok(Math.abs(y[5] - u[5]) < 1e-12 && Math.abs(y[8] - u[5]) < 1e-12);
+  assert.ok(Math.abs(y[9] - u[9]) < 1e-12);
+  assert.ok(logs.some((x) => x.includes('Sample and Hold contínuo')));
+});
+test('falling edge captures on the falling edge only', async () => {
+  const r = await run([ramp, clk(), sh({edge: 'falling', x0: -1})]);
+  const u = vals(r, 'u'), y = vals(r);
+  assert.equal(y[1], -1); assert.equal(y[2], -1);
+  assert.ok(Math.abs(y[3] - u[3]) < 1e-12);               // falls at t = 3e-4
+  assert.ok(Math.abs(y[6] - u[3]) < 1e-12);
+  assert.ok(Math.abs(y[7] - u[7]) < 1e-12);
+});
+test('trigger high from t=0 does not invent an edge; constant level never recaptures', async () => {
+  const r = await run([ramp, C('K', 'constant', {y: 'clk'}, {value: 1}), sh({x0: 3})]);
+  assert.deepEqual(new Set(vals(r)), new Set([3]));
+});
+test('discrete: trigger and data seen only at ticks of Ts; offset and held value between ticks', async () => {
+  const Ts = 2e-4;
+  const r = await run([ramp, clk(), sh({domain: 'discrete', Ts, x0: 5})]);
+  assert.equal(r.rates.y.Ts, Ts);
+  // ticks at 0, 2e-4, ...: trigger seen 0,1,0,1,0,1 -> edges at 2e-4 (u=0.2), 6e-4 (0.6), 1e-3 (1.0); x0 before
+  const out = vals(r);
+  assert.equal(out.length, 6);
+  [5, 0.2, 0.2, 0.6, 0.6, 1].forEach((x, i) => assert.ok(Math.abs(out[i] - x) < 1e-12, `${i}: ${out[i]} vs ${x}`));
+});
+test('discrete: a trigger pulse entirely between ticks is not seen', async () => {
+  const r = await run([ramp, C('K', 'pulse', {y: 'clk'}, {timing: 'times', v1: 0, v2: 1, per: 1, pw: 5e-5, td: 1e-4}), sh({domain: 'discrete', Ts: 2e-4, x0: 9})]);
+  assert.deepEqual(new Set(vals(r)), new Set([9]));
+});
+test('invalid configuration: vector trigger, wrong x0, bad edge, inherited from continuous', async () => {
+  await assert.rejects(() => run([ramp, C('V', 'constant', {y: 'clk'}, {value: '[1 0]'}), sh()]), /escalar/);
+  await assert.rejects(() => run([ramp, clk(), sh({x0: '[1 2]'})]), /x0/);
+  await assert.rejects(() => run([ramp, clk(), sh({edge: 'both'})]), /edge/);
+  await assert.rejects(() => run([ramp, clk(), sh({domain: 'discrete', Ts: -1})]), /herdar/);
+});
+test('vector data: held per element', async () => {
+  const r = await run([C('V', 'constant', {y: 'u'}, {value: '[1 2]'}), clk(), sh({x0: '[0 0]'})]);
+  const y = r.signals.y;
+  assert.equal(y.length, 2);
+  assert.equal(y[0][1], 1); assert.equal(y[1][1], 2);
+  assert.equal(y[0][0], 0);
+});
+test('bool data and int x0 validation', async () => {
+  await assert.rejects(() => run([C('D', 'datatype', {u: 'u', y: 'i'}, {to: 'int'}), ramp, clk(), C('SH', 'sample_hold', {u: 'i', trigger: 'clk', y: 'y'}, {x0: 0.5})]), /inteiro/);
+});
+
+test('discrete Ts inherited from a sampled input equals the explicit Ts; continuous ignores Ts', async () => {
+  const sampled = C('A', 'sampler', {u: 'clk0', y: 'clk'}, {Ts: 2e-4}), sampledU = C('B', 'sampler', {u: 'u0', y: 'u'}, {Ts: 2e-4});
+  const base = [C('R0', 'ramp', {y: 'u0'}, {slope: 1000, t0: 0}), sampledU, C('K0', 'pulse', {y: 'clk0'}, {timing: 'times', v1: 0, v2: 1, per: 4e-4, pw: 2e-4, td: 1e-4})];
+  const a = await run([...base, sampled, sh({domain: 'discrete', Ts: 2e-4})]);
+  const b = await run([...base, sampled, sh({domain: 'discrete', Ts: -1})]);
+  assert.deepEqual(vals(a), vals(b));
+  assert.equal(b.rates.y.Ts, 2e-4);
+  const c = await run([...base, sampled, sh({domain: 'continuous', Ts: 'semSentido', offset: 'x'})]);
+  assert.ok(!c.rates.y);
+});
+test('text and diagram round trip keep edge, domain, x0 and inherited Ts', async () => {
+  const {printModelText, parseModelText, mergeTextIntoModel} = await import('../assets/js/fastsim/text-model.js');
+  const {toNetlist} = await import('../assets/js/fastsim/model.js');
+  const {createFastSimRegistry} = await import('../assets/js/fastsim/submodel.js');
+  const m = {format: 'eevl-fastsim-model', version: 1, name: 'sh', netlist: {components: [ramp, clk(), C('A', 'sampler', {u: 'clk', y: 'c2'}, {Ts: 1e-4}), C('SH', 'sample_hold', {u: 'u', trigger: 'c2', y: 'y'}, {edge: 'falling', domain: 'discrete', x0: 2, Ts: -1}), ...probes]}};
+  const parsed = parseModelText(printModelText(m));
+  assert.ok(parsed.ok, JSON.stringify(parsed.errors));
+  const c = toNetlist(mergeTextIntoModel(null, parsed).model, createFastSimRegistry()).components.find((x) => x.id === 'SH');
+  assert.equal(c.params.edge, 'falling'); assert.equal(c.params.domain, 'discrete');
+  assert.equal(Number(c.params.x0), 2); assert.equal(Number(c.params.Ts), -1);
+});

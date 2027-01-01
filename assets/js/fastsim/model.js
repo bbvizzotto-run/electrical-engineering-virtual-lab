@@ -1092,7 +1092,7 @@ export function validateModel(model, library, options) {
  * Expressões não literais de parâmetros numéricos: [{key:'<id>.<param>', id, param, expr}] e dos `states`.
  * O runner as avalia no workspace do init e devolve `resolved`.
  */
-const inactiveTimerParam = (c, k) => c.type === 'timer' && (c.params.domain ?? 'continuous') === 'continuous' && (k === 'Ts' || k === 'offset');
+const inactiveTimerParam = (c, k) => (c.type === 'timer' || c.type === 'sample_hold') && (c.params.domain ?? 'continuous') === 'continuous' && (k === 'Ts' || k === 'offset');
 export function pendingExpressions(flat) {
   const out = [];
   for (const c of flat.components) {
@@ -1596,6 +1596,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   for (const s of signals) { if (s.width === undefined) s.width = 1; if (s.dtype === undefined) s.dtype = 'real'; }
   for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; }
+  for (const b of sorted) if (b.type === 'sample_hold' && b.params.domain !== 'discrete') {
+    warnings.push(`${b.id}: Sample and Hold contínuo captura na grade/cortes aceitos; a borda de trigger subpasso não é localizada (use o domínio discreto para um instante de amostragem definido)`);
+  }
   const timerTrace = sim.switchingEvents ? traceTimerCuts(sorted).timers : new Set();
   for (const b of sorted) if (b.type === 'timer' && b.params.domain !== 'discrete' && !timerTrace.has(b.id)) {
     warnings.push(`${b.id}: Timer contínuo avaliado na grade/cortes aceitos; bordas e vencimentos subpasso não localizados (${sim.switchingEvents ? 'origem não rastreável' : 'eventos desligados'})`);
