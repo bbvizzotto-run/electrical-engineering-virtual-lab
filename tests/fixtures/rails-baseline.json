@@ -1,0 +1,1059 @@
+{
+ "positive": {
+  "dcdc-buck": {
+   "conventional": {
+    "components": 12,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 0
+    },
+    "wires": 13,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 6,
+    "length": 1550,
+    "expansions": 12156
+   },
+   "hierarchical": {
+    "components": 13,
+    "effective": "hierarchical",
+    "status": "selected",
+    "rejected": [],
+    "candidate": {
+     "crossings": 0,
+     "bends": 3,
+     "labels": {
+      "signal": 2,
+      "interface": 2
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1278
+     ],
+     "interface": null
+    },
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 4
+    },
+    "wires": 18,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 3,
+    "length": 1190,
+    "expansions": 12168
+   }
+  },
+  "dcdc-buckSync": {
+   "conventional": {
+    "components": 14,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 2
+    },
+    "wires": 15,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 4,
+    "length": 1570,
+    "expansions": 14877
+   },
+   "hierarchical": {
+    "components": 14,
+    "effective": "conventional",
+    "status": "rejected",
+    "rejected": [
+     "metrics",
+     "quality"
+    ],
+    "candidate": {
+     "crossings": 1,
+     "bends": 4,
+     "labels": {
+      "signal": 2,
+      "interface": 4
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1842
+     ],
+     "interface": null
+    },
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 2
+    },
+    "wires": 15,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 4,
+    "length": 1570,
+    "expansions": 18951
+   }
+  },
+  "dcdc-boost": {
+   "conventional": {
+    "components": 12,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 0
+    },
+    "wires": 13,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 4,
+    "length": 1160,
+    "expansions": 12159
+   },
+   "hierarchical": {
+    "components": 13,
+    "effective": "hierarchical",
+    "status": "selected",
+    "rejected": [],
+    "candidate": {
+     "crossings": 0,
+     "bends": 3,
+     "labels": {
+      "signal": 2,
+      "interface": 2
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1286
+     ],
+     "interface": null
+    },
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 4
+    },
+    "wires": 18,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 3,
+    "length": 1230,
+    "expansions": 12171
+   }
+  },
+  "dcdc-boostSync": {
+   "conventional": {
+    "components": 16,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 4
+    },
+    "wires": 16,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 1,
+    "length": 1150,
+    "expansions": 44632
+   },
+   "hierarchical": {
+    "components": 16,
+    "effective": "conventional",
+    "status": "rejected",
+    "rejected": [
+     "metrics"
+    ],
+    "candidate": {
+     "crossings": 0,
+     "bends": 3,
+     "labels": {
+      "signal": 2,
+      "interface": 4
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1470
+     ],
+     "interface": null
+    },
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 4
+    },
+    "wires": 16,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 1,
+    "length": 1150,
+    "expansions": 45555
+   }
+  },
+  "dcdc-buckBoost": {
+   "conventional": {
+    "components": 14,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 2
+    },
+    "wires": 14,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 8,
+    "length": 1130,
+    "expansions": 30413
+   },
+   "hierarchical": {
+    "components": 13,
+    "effective": "hierarchical",
+    "status": "selected",
+    "rejected": [],
+    "candidate": {
+     "crossings": 0,
+     "bends": 3,
+     "labels": {
+      "signal": 2,
+      "interface": 2
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1278
+     ],
+     "interface": null
+    },
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 4
+    },
+    "wires": 18,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 3,
+    "length": 1190,
+    "expansions": 30425
+   }
+  },
+  "dcdc-buckBoostNI": {
+   "conventional": {
+    "components": 23,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 6
+    },
+    "wires": 26,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 7,
+    "length": 2240,
+    "expansions": 56159
+   },
+   "hierarchical": {
+    "components": 23,
+    "effective": "hierarchical",
+    "status": "selected",
+    "rejected": [],
+    "candidate": {
+     "crossings": 0,
+     "bends": 4,
+     "labels": {
+      "interface": 6,
+      "signal": 4
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      2242
+     ],
+     "interface": null
+    },
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 10
+    },
+    "wires": 29,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 4,
+    "length": 1910,
+    "expansions": 56496
+   }
+  },
+  "inverter-2l": {
+   "conventional": {
+    "components": 40,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": {
+     "groups": 1,
+     "selected": true,
+     "error": null
+    },
+    "labels": {
+     "power": 0,
+     "signal": 19
+    },
+    "wires": 40,
+    "crossingsTotal": 3,
+    "crossingsNearPin": 1,
+    "uTurns": 1,
+    "bends": 13,
+    "length": 3010,
+    "expansions": 18850
+   },
+   "hierarchical": {
+    "components": 40,
+    "effective": "conventional",
+    "status": "rejected",
+    "rejected": [
+     "metrics"
+    ],
+    "candidate": {
+     "crossings": 1,
+     "bends": 14,
+     "labels": {
+      "interface": 12,
+      "signal": 7
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      4660
+     ],
+     "interface": null
+    },
+    "topology": {
+     "groups": 1,
+     "selected": true,
+     "error": null
+    },
+    "labels": {
+     "power": 0,
+     "signal": 19
+    },
+    "wires": 40,
+    "crossingsTotal": 3,
+    "crossingsNearPin": 1,
+    "uTurns": 1,
+    "bends": 13,
+    "length": 3010,
+    "expansions": 24336
+   }
+  },
+  "inverter-npc": {
+   "conventional": {
+    "components": 116,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 43,
+     "signal": 37
+    },
+    "wires": 86,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 10,
+    "length": 2310,
+    "expansions": 146617
+   },
+   "hierarchical": {
+    "components": 116,
+    "effective": "conventional",
+    "status": "rejected",
+    "rejected": [
+     "metrics",
+     "quality"
+    ],
+    "candidate": {
+     "crossings": 17,
+     "bends": 54,
+     "labels": {
+      "power": 3,
+      "interface": 24,
+      "signal": 13
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      17570
+     ],
+     "interface": null
+    },
+    "topology": null,
+    "labels": {
+     "power": 43,
+     "signal": 37
+    },
+    "wires": 86,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 10,
+    "length": 2310,
+    "expansions": 194079
+   }
+  },
+  "buck-live": {
+   "conventional": {
+    "components": 37,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 12
+    },
+    "wires": 33,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 9,
+    "length": 2970,
+    "expansions": 52101
+   },
+   "hierarchical": {
+    "components": 36,
+    "effective": "hierarchical",
+    "status": "selected",
+    "rejected": [],
+    "candidate": {
+     "crossings": 0,
+     "bends": 3,
+     "labels": {
+      "interface": 13,
+      "signal": 2
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      2090
+     ],
+     "interface": null
+    },
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 15
+    },
+    "wires": 37,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 3,
+    "length": 2350,
+    "expansions": 52146
+   }
+  },
+  "dab-battery": {
+   "conventional": {
+    "components": 89,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": {
+     "groups": 2,
+     "selected": true,
+     "error": null
+    },
+    "labels": {
+     "power": 0,
+     "signal": 30
+    },
+    "wires": 114,
+    "crossingsTotal": 2,
+    "crossingsNearPin": 0,
+    "uTurns": 2,
+    "bends": 29,
+    "length": 8000,
+    "expansions": 645212
+   },
+   "hierarchical": {
+    "components": 89,
+    "effective": "conventional",
+    "status": "skipped:ordered",
+    "rejected": [],
+    "candidate": null,
+    "topology": {
+     "groups": 2,
+     "selected": true,
+     "error": null
+    },
+    "labels": {
+     "power": 0,
+     "signal": 30
+    },
+    "wires": 114,
+    "crossingsTotal": 2,
+    "crossingsNearPin": 0,
+    "uTurns": 2,
+    "bends": 29,
+    "length": 8000,
+    "expansions": 645212
+   }
+  },
+  "inverter-motor": {
+   "conventional": {
+    "components": 98,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": {
+     "groups": 1,
+     "selected": false,
+     "error": "auto-layout: cruzamento proibido (thermal/power, W16/W89)"
+    },
+    "labels": {
+     "power": 18,
+     "signal": 30,
+     "thermal": 8,
+     "mechanical": 0
+    },
+    "wires": 81,
+    "crossingsTotal": 1,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 20,
+    "length": 7450,
+    "expansions": 577585
+   },
+   "hierarchical": {
+    "components": 98,
+    "effective": "conventional",
+    "status": "rejected",
+    "rejected": [
+     "defects",
+     "metrics",
+     "quality",
+     "labels:interface"
+    ],
+    "candidate": {
+     "crossings": 3,
+     "bends": 46,
+     "labels": {
+      "power": 4,
+      "thermal": 8,
+      "signal": 16,
+      "interface": 24
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      10762
+     ],
+     "interface": {
+      "selected": false,
+      "crossings": 5,
+      "bends": 58,
+      "labels": {
+       "power": 2,
+       "thermal": 8,
+       "signal": 17,
+       "interface": 24
+      }
+     }
+    },
+    "topology": {
+     "groups": 1,
+     "selected": false,
+     "error": "auto-layout: cruzamento proibido (thermal/power, W16/W89)"
+    },
+    "labels": {
+     "power": 18,
+     "signal": 30,
+     "thermal": 8,
+     "mechanical": 0
+    },
+    "wires": 81,
+    "crossingsTotal": 1,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 20,
+    "length": 7450,
+    "expansions": 840241
+   }
+  },
+  "rectifier-12-pulse": {
+   "conventional": {
+    "components": 28,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": {
+     "groups": 2,
+     "selected": true,
+     "error": null
+    },
+    "labels": {
+     "power": 0
+    },
+    "wires": 49,
+    "crossingsTotal": 6,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 18,
+    "length": 5770,
+    "expansions": 378469
+   },
+   "hierarchical": {
+    "components": 28,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": {
+     "groups": 2,
+     "selected": true,
+     "error": null
+    },
+    "labels": {
+     "power": 0
+    },
+    "wires": 49,
+    "crossingsTotal": 6,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 18,
+    "length": 5770,
+    "expansions": 378469
+   }
+  }
+ },
+ "negative": {
+  "floating-h-bridge": {
+   "conventional": {
+    "components": 24,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": {
+     "groups": 1,
+     "selected": true,
+     "error": null
+    },
+    "labels": {
+     "power": 0,
+     "signal": 13
+    },
+    "wires": 25,
+    "crossingsTotal": 1,
+    "crossingsNearPin": 1,
+    "uTurns": 1,
+    "bends": 10,
+    "length": 2050,
+    "expansions": 26982
+   },
+   "hierarchical": {
+    "components": 24,
+    "effective": "conventional",
+    "status": "rejected",
+    "rejected": [
+     "metrics",
+     "quality"
+    ],
+    "candidate": {
+     "crossings": 2,
+     "bends": 11,
+     "labels": {
+      "interface": 8,
+      "signal": 5
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      3998
+     ],
+     "interface": null
+    },
+    "topology": {
+     "groups": 1,
+     "selected": true,
+     "error": null
+    },
+    "labels": {
+     "power": 0,
+     "signal": 13
+    },
+    "wires": 25,
+    "crossingsTotal": 1,
+    "crossingsNearPin": 1,
+    "uTurns": 1,
+    "bends": 10,
+    "length": 2050,
+    "expansions": 34062
+   }
+  },
+  "isolated-converter": {
+   "conventional": {
+    "components": 11,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 0
+    },
+    "wires": 13,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 5,
+    "length": 1790,
+    "expansions": 20142
+   },
+   "hierarchical": {
+    "components": 11,
+    "effective": "conventional",
+    "status": "rejected",
+    "rejected": [
+     "quality"
+    ],
+    "candidate": {
+     "crossings": 0,
+     "bends": 3,
+     "labels": {
+      "signal": 2,
+      "interface": 2
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1286
+     ],
+     "interface": null
+    },
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 0
+    },
+    "wires": 13,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 5,
+    "length": 1790,
+    "expansions": 20905
+   }
+  },
+  "dual-supply": {
+   "conventional": {
+    "components": 10,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0
+    },
+    "wires": 11,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 1,
+    "length": 810,
+    "expansions": 19969
+   },
+   "hierarchical": {
+    "components": 10,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0
+    },
+    "wires": 11,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 1,
+    "length": 810,
+    "expansions": 19969
+   }
+  },
+  "switched-node": {
+   "conventional": {
+    "components": 13,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 0
+    },
+    "wires": 16,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 6,
+    "length": 2080,
+    "expansions": 17584
+   },
+   "hierarchical": {
+    "components": 13,
+    "effective": "conventional",
+    "status": "rejected",
+    "rejected": [
+     "metrics",
+     "labels:interface"
+    ],
+    "candidate": {
+     "crossings": 1,
+     "bends": 4,
+     "labels": {
+      "interface": 4,
+      "signal": 3
+     },
+     "quality": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1910
+     ],
+     "interface": null
+    },
+    "topology": null,
+    "labels": {
+     "power": 0,
+     "signal": 0
+    },
+    "wires": 16,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 6,
+    "length": 2080,
+    "expansions": 19139
+   }
+  },
+  "filter-node": {
+   "conventional": {
+    "components": 10,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0
+    },
+    "wires": 11,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 2,
+    "length": 810,
+    "expansions": 10242
+   },
+   "hierarchical": {
+    "components": 10,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0
+    },
+    "wires": 11,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 0,
+    "bends": 2,
+    "length": 810,
+    "expansions": 10242
+   }
+  },
+  "distinct-islands": {
+   "conventional": {
+    "components": 4,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0
+    },
+    "wires": 4,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 4,
+    "bends": 16,
+    "length": 1240,
+    "expansions": 55186
+   },
+   "hierarchical": {
+    "components": 4,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0
+    },
+    "wires": 4,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 4,
+    "bends": 16,
+    "length": 1240,
+    "expansions": 55186
+   }
+  },
+  "no-ground": {
+   "conventional": {
+    "components": 3,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0
+    },
+    "wires": 3,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 1,
+    "bends": 3,
+    "length": 680,
+    "expansions": 46025
+   },
+   "hierarchical": {
+    "components": 3,
+    "effective": "conventional",
+    "status": "not-evaluated",
+    "rejected": [],
+    "candidate": null,
+    "topology": null,
+    "labels": {
+     "power": 0
+    },
+    "wires": 3,
+    "crossingsTotal": 0,
+    "crossingsNearPin": 0,
+    "uTurns": 1,
+    "bends": 3,
+    "length": 680,
+    "expansions": 46025
+   }
+  }
+ },
+ "refused": {
+  "distribution-feeder": {
+   "domainViolations": 0,
+   "throughBody": 0,
+   "bodyOverlaps": 0,
+   "pinsOnWire": 0,
+   "overlaps": 0,
+   "crossingsNearPin": 0,
+   "barParallelClose": 0,
+   "crossingsTotal": 0,
+   "uTurns": 0,
+   "bends": 10,
+   "length": 1900
+  }
+ }
+}
