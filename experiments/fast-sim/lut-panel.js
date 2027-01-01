@@ -54,7 +54,9 @@ export function buildLutPanel(comp, {h, t, get, set, subscribe}) {
   });
   exportBtn.addEventListener('click', () => {
     if (!table) return;
-    const url = URL.createObjectURL(new Blob([lutCsvText(table.x, table.y, table.z)], {type: 'text/csv'}));
+    let text;
+    try { text = lutCsvText(table.x, table.y, table.z); } catch (e) { show(t('lut.exportError', {message: e.code ? reasonOf(e) : String(e.message)}), true); return; }
+    const url = URL.createObjectURL(new Blob([text], {type: 'text/csv'}));
     const a = h('a', {href: url, download: `${comp.id || 'lut'}.csv`}); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   let drag = null;

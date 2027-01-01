@@ -8,7 +8,8 @@
  */
 import {MAX_GRID2_CELLS} from '../core/numeric.js';
 
-export const MAX_LUT_CSV_CHARS = 2e6;
+/** Import and export share this limit, so a file the application writes can always be read back (500 × 500 cells take about 4 MB). */
+export const MAX_LUT_CSV_CHARS = 8e6;
 export const PREVIEW_MAX_POINTS = 48;   // per axis: the preview budget is independent of the solver limit (MAX_GRID2_CELLS)
 /** Import error with a stable `code` and `params` so the page can translate it; `message` stays English (tests, logs). */
 export class LutCsvError extends Error {
@@ -20,10 +21,13 @@ const NUM = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
 /** @returns {{x:number[], y:number[], z:number[][], nx:number, ny:number, xtab:string, ytab:string, ztab:string}} Throws Error with a message in English (keys of the page translate the prefix). */
 export function parseLutCsv(text) {
   const src = String(text ?? '').replace(/^﻿/, '');
-  if (src.length > MAX_LUT_CSV_CHARS) fail('tooLarge', {}, 'file too large (limit about 2 MB)');
-  const lines = src.split(/\r\n?|\n/).filter((l) => l.trim() !== '');   // only really empty lines are dropped: a leading delimiter is an empty corner cell
+  if (src.length > MAX_LUT_CSV_CHARS) fail('tooLarge', {}, 'file too large (limit about 8 MB)');
+  const lines = src.split(/\r\n?|\n/).filter((l) => !/^ *$/.test(l));   // only empty (or blank-with-spaces) lines are dropped: a line of delimiters has empty cells and is diagnosed
   if (lines.length < 3) fail('tooFewRows', {}, 'needs a header row and at least 2 data rows');
-  const semi = /[;\t]/.test(src), sep = semi ? /[;\t]/ : ',';
+  // one delimiter for the whole file, chosen by the header row: ";" or tab (decimal comma accepted) or "," (decimal point only); mixing them is refused
+  const head = lines[0];
+  if (head.includes(';') && head.includes('\t')) fail('mixedDelimiters', {}, 'the header row mixes ";" and tab');
+  const semi = head.includes(';') || head.includes('\t'), sep = head.includes(';') ? ';' : head.includes('\t') ? '\t' : ',';
   const grid = lines.map((l) => l.split(sep).map((c) => c.trim()));
   const width = grid[0].length;
   if (width < 3) fail('tooFewX', {}, 'needs a corner cell and at least 2 X values (check the delimiter: ";", tab or ",")');
@@ -86,7 +90,9 @@ export function previewTable({x, y, z}, max = 48) {
 
 /** CSV text (delimiter `,`, decimal point) of a table; the corner cell holds the label. Round trip of parseLutCsv. */
 export function lutCsvText(x, y, z, corner = 'y\\x') {
-  return [[corner, ...x].join(','), ...y.map((v, j) => [v, ...z[j]].join(','))].join('\n') + '\n';
+  const text = [[corner, ...x].join(','), ...y.map((v, j) => [v, ...z[j]].join(','))].join('\n') + '\n';
+  if (text.length > MAX_LUT_CSV_CHARS) fail('exportTooLarge', {chars: text.length, max: MAX_LUT_CSV_CHARS}, `the CSV would have ${text.length} characters (import limit ${MAX_LUT_CSV_CHARS})`);   // never write a file the import refuses
+  return text;
 }
 
 /** Axes spec for buildScene (ui/figures/figure-3d-core.js): one surface, rows = ny, cols = nx, coordinates row-major. */

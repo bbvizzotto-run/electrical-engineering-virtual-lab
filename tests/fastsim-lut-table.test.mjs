@@ -1,7 +1,7 @@
 // CSV import/export and preview spec of the 2-D table of the `lut` block (docs/FAST-SIM.md, plan C4b).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseLutCsv, lutCsvText, literalLutTable, literalMatrix, lutSurfaceAxes, previewTable, LutCsvError} from '../assets/js/fastsim/lut-table.js';
+import {MAX_LUT_CSV_CHARS, parseLutCsv, lutCsvText, literalLutTable, literalMatrix, lutSurfaceAxes, previewTable, LutCsvError} from '../assets/js/fastsim/lut-table.js';
 import {buildScene} from '../assets/js/ui/figures/figure-3d-core.js';
 import {prepareGrid2, interp2Grid} from '../assets/js/core/numeric.js';
 
@@ -28,7 +28,7 @@ test('CSV: invalid input is refused with the position: shape, axes, NaN/Infinity
   assert.throws(() => parseLutCsv('c,0,1\n1,1,2\n0,3,4\n'), /Y axis must be strictly increasing/);
   for (const bad of ['NaN', 'Infinity', 'abc', '1e999', '1 2', '0x10']) assert.throws(() => parseLutCsv(`c,0,1\n0,1,${bad}\n1,3,4\n`), /not a finite number/, bad);
   assert.throws(() => parseLutCsv('c,0,1\n0,1,\n1,3,4\n'), /not a finite number/);      // empty cell
-  assert.throws(() => parseLutCsv('x'.repeat(2e6 + 1)), /too large/);
+  assert.throws(() => parseLutCsv('x'.repeat(MAX_LUT_CSV_CHARS + 1)), /too large/);
 });
 test('CSV: round trip through lutCsvText; the parsed table is accepted by the engine grid and interpolates the analytic surface', () => {
   const x = [0, 0.5, 1], y = [0, 1], f = (a, b) => 1 + 2 * a + 3 * b + 0.5 * a * b, z = y.map((b) => x.map((a) => f(a, b)));
@@ -96,4 +96,23 @@ test('preview table: at most max points per axis with the corners kept; small ta
   assert.equal(small.decimated, false); assert.deepEqual(small.z, [[1, 2, 3], [4, 5, 6]]);
   assert.equal(z.length, n);
   const scene = lutSurfaceAxes(p.x, p.y, p.z); assert.ok(scene.traces[0].z.length <= 48 * 48);
+});
+
+// ---- review of #1072 (second round) ----
+test('export and import share the size limit: a 500 x 500 table written by the application is read back; a larger one is refused on export, not written', () => {
+  const n = 500, x = Array.from({length: n}, (_, i) => i), z = x.map((_, j) => x.map((_, i) => 0.123456789 + i + 1000 * j));
+  const text = lutCsvText(x, x, z);
+  assert.ok(text.length > 2e6 && text.length <= MAX_LUT_CSV_CHARS, `${text.length}`);
+  const back = parseLutCsv(text);
+  assert.deepEqual([back.nx, back.ny, back.z[499][499]], [500, 500, z[499][499]]);
+  const m = 720, big = Array.from({length: m}, (_, i) => i), bz = big.map((_, j) => big.map((_, i) => 0.123456789 + i + 1000 * j));
+  assert.throws(() => lutCsvText(big, big, bz), (e) => e instanceof LutCsvError && e.code === 'exportTooLarge');
+});
+test('one delimiter per file, chosen by the header row: mixed rows and delimiter-only lines are diagnosed', () => {
+  assert.throws(() => parseLutCsv('c;0;1\n0\t1\t2\n1;3;4\n'), /row 2 has 1 cells/);
+  assert.throws(() => parseLutCsv('c\t0;1\n0\t1\t2\n1\t3\t4\n'), /mixes/);
+  assert.throws(() => parseLutCsv('c,0,1\n0;1;2\n1,3,4\n'), /row 2 has 1 cells/);
+  assert.throws(() => parseLutCsv('c\t0\t1\n0\t1\t2\n\t\t\n1\t3\t4\n'), /not a finite number/);       // a line of empty cells is not silently dropped
+  assert.equal(parseLutCsv('c\t0\t1\n0\t1\t2\n   \n1\t3\t4\n').ny, 2);                           // blank-with-spaces line is empty
+  assert.throws(() => parseLutCsv('c,0,1\n0,1,2\n1,3,4\n\t\t\n'), /row 4/);
 });
