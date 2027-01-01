@@ -330,3 +330,33 @@ test('L11c o guia para IA tem um exemplo de cada tipo', () => {
   const guide = readFileSync(new URL('../docs/EEVL-LECTURE-AI.md', import.meta.url), 'utf8');
   assert.deepEqual([...new Set([...guide.matchAll(/data-question="([a-z-]+)"/g)].map(([, type]) => type))].sort(), [...LECTURE_QUESTION_TYPES].sort());
 });
+
+const criterion = (points, ...children) => node('li', children.length ? children : [p('Cita o aliasing.')], points === undefined ? {} : { 'data-points': points });
+const rated = (...items) => question('essay', [part('rubric', items, {}, 'ul'), part('solution', [p('Resposta.')])]);
+
+test('an essay can have a rubric, and another type cannot', () => {
+  const content = rated(criterion('4'), criterion('2.5', p('Usa ', node('strong', ['o teorema']))));
+  const saved = serializeLecture(lesson(content));
+  assert.match(saved, /<ul data-part="rubric">\s*<li data-points="4">/, 'The student sees it from the start.');
+  const refused = (change, path, message) => { const wrong = structuredClone(content); change(wrong); assert.throws(() => validateLecture(lesson(wrong)), error => error instanceof LectureFormatError && error.path.endsWith(path) && message.test(error.message), path); };
+  for (const points of ['0', '-1', '100.01', '1,5', '1.555', '1e1', '']) refused(wrong => { wrong.children[1].children[0].attrs['data-points'] = points; }, '.data-points', /pontos do critério/);
+  refused(wrong => { delete wrong.children[1].children[0].attrs['data-points']; }, '.data-points', /pontos do critério/);
+  refused(wrong => { wrong.children[1].children[0].children = ['solto']; }, '.children[0]', /blocos/);
+  refused(wrong => { wrong.children[1].children = []; }, '.children[1]', /de 1 a 20/);
+  refused(wrong => { wrong.children[1].children = Array.from({ length: 21 }, () => criterion('1')); }, '.children[1]', /de 1 a 20/);
+  refused(wrong => { wrong.children.splice(1, 0, structuredClone(wrong.children[1])); }, '.children[2]', /única rubrica/);
+  refused(wrong => { wrong.children[1].children[0].attrs['data-grade'] = '1'; }, '.data-grade', /não aceito/);
+  const other = samples.short(); other.children.push(part('rubric', [criterion('1')], {}, 'ul'));
+  assert.throws(() => validateLecture(lesson(other)), /Parte não aceita/);
+});
+
+test('the points of a rubric: pending is not zero, and what is out of the limits does not count', () => {
+  const { read, rate } = lectureAnswers;
+  const { rubric, weight } = read(rated(criterion('0.1'), criterion('0.2'), criterion('4')));
+  assert.equal(weight, null, 'The points are not a grade of the lesson.');
+  assert.deepEqual(rate(rubric, null), { total: 4.3, given: 0, pending: 3, problems: [null, null, null] });
+  assert.deepEqual(rate(rubric, ['0', '', ' ']), { total: 4.3, given: 0, pending: 2, problems: [null, null, null] });
+  assert.deepEqual(rate(rubric, ['0,1', '0.2', '0']), { total: 4.3, given: .3, pending: 0, problems: [null, null, null] });
+  assert.deepEqual(rate(rubric, ['0,2', '-1', 'quatro']), { total: 4.3, given: 0, pending: 3, problems: ['over', 'over', 'points'] });
+  assert.equal(read(samples.essay()).rubric, null);
+});

@@ -690,7 +690,7 @@ notas privadas antes de compartilhar o arquivo.
 | L11j | **Núcleo de pontuação e resultados portáteis** (prioridade para SCORM): contrato versionado, respostas, variantes, medições disponíveis e notas locais; exportação manual e hash de integridade podem vir depois do núcleo | L11c, L11f, L11h |
 | L11k | **Exportação SCORM 1.2 (prioridade de curto prazo)**: protótipo isolado com fluxo básico validado no Moodle da UFSM em 30/12/2026 (inclusive perfil de aluno); exportação da aula inteira, com nota formativa, [feita em 30/12/2026](EEVL-LECTURE-SCORM.md) | L11k.0 validado no fluxo observado; exportador após núcleo L11j e exportação HTML existente (L10), sem depender de L11i |
 | L11l | **Investigar validação de notas no servidor** (plugin Moodle ou LTI 1.3/AGS), sem compromisso de implantação ou backend obrigatório no EEVL | L11j |
-| L11m | **Rubricas estruturadas** para dissertativas e reutilização em outras atividades: critérios, níveis, pesos e avaliação manual/autoavaliação | L11d, núcleo L11j |
+| L11m | **Rubricas estruturadas** para dissertativas e reutilização em outras atividades: critérios, níveis, pesos e avaliação manual/autoavaliação. L11m.0 [feita em 01/01/2027](EEVL-LECTURE-QUESTIONS.md#critérios-de-avaliação): critérios com pontos, autoavaliação fora da nota, papel e Moodle XML | L11d, núcleo L11j |
 | L11n | **Projetos multietapas**: primeiro uma aula comum com atividades, rubricas opcionais, ferramentas existentes e entrega manual; agrupar etapas, dependências e revisão avançada somente depois de validar a necessidade | L11m, L11j; L8 para sessões/medições |
 | L11o | **Correção assistida por IA e em lote** por rubricas, revisão do professor e publicação de resultados; integração Moodle posterior | L11m, L11n para projetos; L11j e L11k para registro de desempenho |
 
@@ -850,8 +850,8 @@ Referências oficiais: [Moodle XML](https://docs.moodle.org/en/Moodle_XML_format
 
 #### 7.6.9 Rubricas e projetos multietapas (proposta de 30/12/2026)
 
-A dissertativa atual tem enunciado e resposta comentada, mas não possui rubrica estruturada
-nem correção automática. Acrescentar uma infraestrutura genérica de avaliação no modelo nativo
+A dissertativa tem enunciado, resposta comentada e, desde 01/01/2027, os
+[critérios da L11m.0](EEVL-LECTURE-QUESTIONS.md#critérios-de-avaliação). Não tem correção automática. Acrescentar uma infraestrutura genérica de avaliação no modelo nativo
 HTML do Lecture, reutilizável por diferentes áreas de conhecimento, sem limitar o modelo
 ao Moodle. Implementar após o núcleo de pontuação L11j, de maneira incremental, sem bloquear
 o protótipo SCORM L11k.0 nem a exportação das questões autocorrigíveis.
