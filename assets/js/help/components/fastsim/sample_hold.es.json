@@ -49,7 +49,7 @@
     ],
     "notes": [
       "El dato capturado es el u del mismo tick (o paso) en que se ve el flanco. El bloque no modifica zoh ni sampler y no es un latch transparente.",
-      "En un lazo de realimentación (y de vuelta a u por bloques sin estado) el compilador pasa el bloque al modo registro, con aviso: solo trigger tiene paso directo y el dato capturado es el u del paso anterior. trigger debe ser real, int o bool (el complejo se rechaza). En el dominio discreto Ts debe ser finito y > 0 tras la herencia; Ts = 0 o negativo es un error, no la malla dt."
+      "Entrada de datos: si u proviene del valor capturado de otro Sample and Hold (realimentación, cadena, anillo, intercambio mutuo), incluso a través de bloques sin estado, el bloque lee el valor del paso anterior (pre-flanco, como un registro): sin lazo algebraico, sin carrera y sin depender del orden de declaración. Cualquier otro u (fuente externa, lógica combinacional) se lee en el instante del flanco. trigger debe ser real, int o bool (el complejo se rechaza). En el dominio discreto Ts debe ser finito y > 0 tras la herencia; Ts = 0 o negativo es un error, no la malla dt."
     ]
   },
   "examples": [

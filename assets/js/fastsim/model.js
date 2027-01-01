@@ -1525,6 +1525,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   for (const b of blocks) if (b.A.includes(EFFECTIVE_TS)) b.A = b.A.map((v) => (v === EFFECTIVE_TS ? Number(b.params.Ts) || 0 : v));
 
+  markRegisteredInputs(blocks);
   /* 2) ordenação topológica */
   const driverBlock = new Map();
   blocks.forEach((b, i) => b.outSig.forEach((s) => driverBlock.set(s, i)));
@@ -1543,14 +1544,6 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     const rest = blocks.filter((_, i) => !order.includes(i));
     // a Tustin integrator has a feedthrough of dt/2: inside a feedback loop it uses the predictive rule (current input estimated as 2u_{k-1} - u_{k-2}), one note per block
     const demote = rest.filter((b) => b.type === 'integrator' && BLOCKS.integrator.method(b.params) === 'tustin');
-    // S/H inside a loop (y -> u): registered mode, u is the value of the previous step and only `trigger` has direct feedthrough
-    let registeredOne = false;
-    if (!demote.length) {
-      const inRest = new Set(rest), reach = (from) => { const seen = new Set(), st = [...(succ[blocks.indexOf(from)] ?? [])]; while (st.length) { const n = st.pop(); if (!seen.has(n)) { seen.add(n); st.push(...succ[n]); } } return seen; };
-      const loop = rest.filter((b) => b.type === 'sample_hold' && !b.params.registered && inRest.has(b) && reach(b).has(blocks.indexOf(b)));
-      for (const b of loop.slice(0, 1)) { b.params = { ...b.params, registered: true }; warnings.push(`${b.id}: Sample and Hold em laço de realimentação usa o valor de u do passo anterior (semântica de registrador)`); registeredOne = true; }
-    }
-    if (registeredOne) continue;
     if (!demote.length) throw new Error(`fastsim: laço algébrico entre blocos: ${rest.map((b) => b.id).join(', ')} (quebre o laço com integrator, tf, delay ou zoh)`);
     for (const b of demote) { b.params = { ...b.params, method: 'predictive' }; warnings.push(`${b.id}: integrador em laço de realimentação usa Tustin preditivo (entrada atual estimada por 2u[k-1]-u[k-2]); defina method=predictive ou euler para silenciar`); }
   }
@@ -2099,6 +2092,32 @@ function assignRates(sorted, signals, independent) {
     for (const sg of b.outSig) signals[sg].rate = r;
   }
   if (!independent) for (const b of sorted) checkRatio(b);   // depois de todas as taxas: entradas vindas de laços (delay) também já têm taxa
+}
+/**
+ * Registradores (Sample and Hold, flip-flops): uma entrada de dados que depende, por caminho de passagem direta, da saída de um registrador (realimentação, cadeia,
+ * anel, troca mútua) lê o valor pré-borda (passo anterior) e sai da passagem direta: sem laço algébrico, sem corrida e sem depender da ordem de declaração.
+ * Uma entrada que não depende de registradores (fonte externa, lógica combinacional) é lida no instante da borda. Grava `regIn` (um booleano por entrada de dados).
+ */
+const isRegisterBlock = (b) => !!BLOCKS[b.type]?.dataInputs?.(b.params);   // `dataInputs(p)`: número de entradas de dados do registrador (0 ou ausente: não é registrador)
+function markRegisteredInputs(blocks) {
+  const driver = new Map();
+  for (const b of blocks) for (const sg of b.outSig) driver.set(sg, b);
+  const dependsOnRegister = (sg, seen) => {
+    const d = driver.get(sg);
+    if (!d) return false;
+    if (isRegisterBlock(d)) return true;
+    if (seen.has(d)) return false;
+    seen.add(d);
+    const B = BLOCKS[d.type];
+    if (!B.feedthrough(d.params)) return false;
+    const only = B.feedIns?.(d.params);
+    return (only ? only.map((k) => d.inSig[k]).filter((x) => x !== undefined) : d.inSig).some((x) => dependsOnRegister(x, seen));
+  };
+  for (const b of blocks) {
+    if (!isRegisterBlock(b)) continue;
+    const n = BLOCKS[b.type].dataInputs(b.params);
+    b.params = { ...b.params, regIn: Array.from({ length: n }, (_, k) => b.inSig[k] !== undefined && dependsOnRegister(b.inSig[k], new Set())) };
+  }
 }
 /**
  * Ts herdado (docs/FAST-SIM.md, "Ts herdado"): cada bloco com Ts = -1 (inheritsTs) recebe o {Ts, offset} do sinal que entra nele, pelas regras de

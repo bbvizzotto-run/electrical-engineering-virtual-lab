@@ -624,8 +624,9 @@ export function requireDiscreteTs(p, id) {
 }
 BLOCKS.sample_hold = {
   feedthrough: () => true, defaultWidth: 1,
-  // Em laço de realimentação (y -> u) o compilador marca `registered`: só trigger tem passagem direta e u é o valor do passo anterior (registrador).
-  feedIns: (p) => (p.registered ? [1] : undefined),
+  // Se u depende da saída de um registrador (`regIn`, calculado em model.js), u lê o passo anterior e só trigger tem passagem direta.
+  dataInputs: () => 1,
+  feedIns: (p) => (p.regIn?.[0] ? [1] : undefined),
   sampleTime: (p) => (String(p.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
   widths: (p, inW, c) => {
     if (inW[1] !== undefined && inW[1] !== 1) throw new Error(`fastsim: ${c.id}: o comando trigger do Sample and Hold deve ser escalar`);
@@ -651,22 +652,22 @@ BLOCKS.sample_hold = {
       else if (type === 'int' && !Number.isInteger(x)) throw new Error(`fastsim: ${c.id}: x0=${x} deve ser inteiro (a entrada u é int)`);
       hold[cx ? 2 * i : i] = x;
     }
-    return {edge, discrete: domain === 'discrete', hold, prev: NO_LEVEL, registered: !!p.registered, last: new Float64Array(hold.length),
+    return {edge, discrete: domain === 'discrete', hold, prev: NO_LEVEL, reg: !!p.regIn?.[0], last: new Float64Array(hold.length),
       ...(domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {})};
   },
   // `output` só lê o estado (sem efeitos); a captura é decidida e confirmada em `update`, com as entradas finais do passo.
   output: (s, ins, outs, c) => {
     const live = !c.stage && (!s.discrete || hit(s, c.k));
-    outs[0].set(live && isEdge(s.prev, levelOf(ins[1][0]), s.edge) ? (s.registered ? s.last : ins[0]) : s.hold);
+    outs[0].set(live && isEdge(s.prev, levelOf(ins[1][0]), s.edge) ? (s.reg ? s.last : ins[0]) : s.hold);
   },
   update: (s, ins, c) => {
     if (c?.dry || c?.stage) return;
     if (!s.discrete || hit(s, c.k)) {
       const cur = levelOf(ins[1][0]);
-      if (isEdge(s.prev, cur, s.edge)) s.hold.set(s.registered ? s.last : ins[0]);
+      if (isEdge(s.prev, cur, s.edge)) s.hold.set(s.reg ? s.last : ins[0]);
       s.prev = cur;
     }
-    if (s.registered) s.last.set(ins[0]);
+    if (s.reg) s.last.set(ins[0]);
   },
 };
 /** backlash (folga): largura `width` da banda morta; a saída só se move quando a entrada vence a folga: y = u − w/2 se u > y + w/2; y = u + w/2 se u < y − w/2; senão mantém. */
