@@ -2505,6 +2505,7 @@ BLOCKS.lut = {
   init: (p, c) => {
     const dim = lutDimension(p, c.id), domain = String(p.domain ?? 'continuous').toLowerCase();
     if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}: domain deve ser continuous ou discrete`);
+    if (domain === 'discrete') requireDiscreteTs(p, c.id);
     const method = String(p.method ?? 'linear'), ext = String(p.extrapolation ?? 'clamp');
     if (!LUT_METHODS.includes(method)) throw new Error(`fastsim: ${c.id}: method inválido '${p.method}' (linear, nearest, previous)`);
     if (!LUT_EXT.includes(ext)) throw new Error(`fastsim: ${c.id}: extrapolation inválida '${p.extrapolation}' (clamp, linear, error)`);

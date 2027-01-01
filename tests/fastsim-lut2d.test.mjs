@@ -96,3 +96,10 @@ test('text round trip keeps dimension, ztab and domain', async () => {
   assert.equal(String(c.params.dimension), '2'); assert.equal(c.params.domain, 'discrete');
   assert.equal(String(c.params.ztab).replace(/\s+/g, ' '), zt.replace(/\s+/g, ' '));
 });
+
+test('discrete Ts must be finite and > 0 in 1-D and 2-D', async () => {
+  for (const Ts of [0, -2]) {
+    await assert.rejects(() => run([...sources, lut2({domain: 'discrete', Ts})]), /Ts/);
+    await assert.rejects(() => run([...sources, C('L1', 'lut', {u: 'x', y: 'z'}, {xtab: '[0 1]', ytab: '[0 10]', domain: 'discrete', Ts})]), /Ts/);
+  }
+});
