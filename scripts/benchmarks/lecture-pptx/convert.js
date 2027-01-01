@@ -1,5 +1,5 @@
 // The path from a file to a lesson, with PPTX2HTML (c8a96eb) and the changes of pptx2html.patch.
-// npx esbuild convert.js --bundle --minify --format=esm --alias:pptx2html=<folder>/src --outfile=work/libs/lesson.js
+// build.sh makes the bundle.
 import { loadPresentation } from 'pptx2html/pptx/presentation.js';
 import { segsToSvg } from 'pptx2html/geometry/geometry.js';
 import { RenderContext } from 'pptx2html/render/context.js';

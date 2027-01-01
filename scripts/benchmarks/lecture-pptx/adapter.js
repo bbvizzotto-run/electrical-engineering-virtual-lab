@@ -174,6 +174,8 @@ export function lessonFromPptx(deck, title, tools) {
     return `<section${attributes({ 'data-layout': plain ? 'title-only' : 'blank', 'data-skip': slide.hidden ? 'true' : null, id: id('slide'), 'data-theme-background': back && back !== theme.background ? back : null })}>${heading}${objects.join('').replace(/ data-group="([^"]+)"/g, (all, group) => (single.has(group) ? '' : all))}${slide.notes?.trim() ? `<aside data-role="speaker-note" hidden id="${id('nota')}">${slide.notes.trim().split('\n').map(line => `<p>${escaped(line)}</p>`).join('')}</aside>` : ''}</section>`;
   });
   for (const part of deck.broken ?? []) report.push({ slide: null, code: 'arquivo', detail: part });
+  // What the library could not read or stopped at a limit: without this line, a slide or a picture would be missing in silence.
+  for (const { kind, message } of deck.diagnostics?.list() ?? []) report.push({ slide: null, code: ['error', 'missing'].includes(kind) ? 'arquivo' : 'biblioteca', detail: message });
   if (Math.abs(deck.width / deck.height - WIDTH / HEIGHT) > .01) report.push({ slide: null, code: 'proporção', detail: `${round(deck.width / deck.height)}` });
   const main = attributes({ 'data-eevl-lecture-version': 1, lang: 'pt-BR', 'data-theme-base': 'eevl-light', 'data-theme-background': theme.background, 'data-theme-text': theme.text, 'data-theme-heading': theme.heading ?? theme.text });
   return { html: `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${escaped(title)}</title></head><body><main${main}><h1>${escaped(title)}</h1>${slides.join('\n')}</main></body></html>`, report };

@@ -17,7 +17,7 @@ export async function serve(places, policy) {
     try {
       const [prefix, folder] = all.find(([start]) => path.startsWith(start));
       const file = path.slice(prefix.length) || 'page.html', body = await readFile(join(folder, file));
-      response.writeHead(200, { 'content-type': `${MIME[extname(file)] ?? 'application/octet-stream'}; charset=utf-8`, 'content-security-policy': policy, 'cache-control': 'no-store' }).end(body);
+      response.writeHead(200, { 'content-type': `${MIME[extname(file)] ?? 'application/octet-stream'}; charset=utf-8`, ...(policy ? { 'content-security-policy': policy } : {}), 'cache-control': 'no-store' }).end(body);
     } catch { response.writeHead(404).end(); }
   });
   const port = await new Promise(done => server.listen(0, '127.0.0.1', () => done(server.address().port)));
