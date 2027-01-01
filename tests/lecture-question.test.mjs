@@ -360,3 +360,17 @@ test('the points of a rubric: pending is not zero, and what is out of the limits
   assert.deepEqual(rate(rubric, ['0,2', '-1', 'quatro']), { total: 4.3, given: 0, pending: 3, problems: ['over', 'over', 'points'] });
   assert.equal(read(samples.essay()).rubric, null);
 });
+
+test('the points of a student have up to two decimal places, and nothing is rounded', () => {
+  const { read, rate, isHundredths } = lectureAnswers;
+  const { rubric } = read(rated(criterion('2.5')));
+  const one = text => { const { given, pending, problems: [problem] } = rate(rubric, [text]); return [given, pending, problem]; };
+  for (const [text, value] of [['0,01', .01], ['0.01', .01], ['1,25', 1.25], ['1.25', 1.25], ['2,49', 2.49], ['2,5', 2.5], ['2.50', 2.5], ['1,500', 1.5], ['125e-2', 1.25], ['0,00', 0]]) assert.deepEqual(one(text), [value, 0, null], text);
+  for (const text of ['0,004', '0.004', '0,005', '1,005', '1.005', '1,255', '2,499', '1e-3']) assert.deepEqual(one(text), [0, 1, 'places'], text);
+  for (const text of ['2,51', '2.501', '2,505', '-0,001']) assert.deepEqual(one(text), [0, 1, 'over'], text);
+  // Every value that fits is accepted as it is read, with the comma and with the point.
+  for (let hundredths = 0; hundredths <= 10000; hundredths += 1) {
+    const text = (hundredths / 100).toFixed(2);
+    assert.ok(isHundredths(Number(text)) && !isHundredths(Number(`${text}5`)), text);
+  }
+});

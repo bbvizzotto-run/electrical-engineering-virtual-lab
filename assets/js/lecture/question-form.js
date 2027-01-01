@@ -456,7 +456,7 @@ export function lectureQuestionOf(form) {
     const items = rows.map(({ text, points, field }) => {
       if (blank(text)) wrong(`${field}.text`, 'criterion');
       if (blank(points)) wrong(`${field}.points`, 'criterion-points');
-      const worth = number(points, `${field}.points`, 'criterion-points', amount => amount > 0 && amount <= 100 && Math.abs(amount * 100 - Math.round(amount * 100)) < 1e-9);
+      const worth = number(points, `${field}.points`, 'criterion-points', amount => amount > 0 && amount <= 100 && lectureAnswers.isHundredths(amount));
       return node('li', read(text), { 'data-points': worth ?? '1' });
     });
     if (items.length) parts.push(part('rubric', items, {}, 'ul'));

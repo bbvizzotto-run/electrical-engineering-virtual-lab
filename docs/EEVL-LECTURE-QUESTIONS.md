@@ -181,7 +181,8 @@ Uma dissertativa pode ter uma rubrica, entre o enunciado e a solução. **[Verif
 - De 1 a 20 critérios. `data-points` é o máximo de cada um: maior que 0, até 100, com até duas casas decimais. O texto segue as regras dos outros blocos da questão.
 - **O aluno vê os critérios antes de responder**, e por isso a parte não tem `hidden`. Não escreva a resposta neles.
 - Depois da resposta comentada, ele dá os próprios pontos e, se quiser, um comentário em cada critério. A tela chama isso de **autoavaliação**.
-- **Pendente não é zero.** Um critério sem pontos, com um texto que não é número ou fora do limite fica fora da soma e é contado à parte. Zero é um valor como os outros.
+- **Pendente não é zero.** Um critério sem pontos, com um texto que não é número, fora do limite ou com mais de duas casas decimais fica fora da soma e é contado à parte. Zero é um valor como os outros.
+- **Nada é arredondado.** Os pontos do aluno seguem a regra dos critérios: até duas casas, com vírgula ou ponto. `1,500` vale 1,5; `0,004` e `1,005` são recusados, com um aviso.
 - **Não entra na nota.** A autoavaliação é do aluno, e a aula não tem como saber quem escreveu os pontos. Ela não muda a [nota da aula](EEVL-LECTURE-SCORE.md) nem vai ao Moodle.
 - **Correção pelo professor, sem serviço novo:** a impressão tem um espaço para os pontos dele em cada critério e no total. Imprima pelo modo leitura, que não corta o que passa do slide. Outro caminho é a [exportação para o Moodle](EEVL-LECTURE-MOODLE-XML.md), que leva os critérios.
 - Mudar um critério não apaga a resposta escrita pelo aluno. Apaga os pontos, que eram dos critérios antigos.

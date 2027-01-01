@@ -32,7 +32,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       size: '{name}: a sua saída é {given}; a esperada é {wanted} (linhas × colunas).', turned: 'Confira se falta uma transposta.', type: '{name}: a sua saída não é de números.', stopped: 'A sua função parou com erro. ', slow: 'A sua função demorou demais e foi interrompida.',
       rubric: 'Critérios de avaliação', self: 'Autoavaliação', points: ['{n} ponto', '{n} pontos'], mine: 'Meus pontos', of: 'de {n}', remark: 'Comentário', criterion: 'Critério {n}', teacher: 'Professor:', sum: 'Total do professor:',
       rated: 'Autoavaliação: {given} de {total}.', pending: 'Critérios sem pontos: {n}.', start: 'Dê os seus pontos em cada critério. Um critério sem pontos fica pendente, e não vale zero.', ungraded: 'A autoavaliação é sua, e não entra na nota.',
-      notPoints: 'Escreva um número, como 1,5.', beyond: 'Use de 0 a {n}.',
+      notPoints: 'Escreva um número, como 1,5.', beyond: 'Use de 0 a {n}.', places: 'Use até duas casas decimais.',
       lost: 'As respostas não ficam guardadas: elas duram só enquanto esta página estiver aberta.',
     },
     en: {
@@ -49,7 +49,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       size: '{name}: your output is {given}; the expected one is {wanted} (rows × columns).', turned: 'Check whether a transpose is missing.', type: '{name}: your output is not of numbers.', stopped: 'Your function stopped with an error. ', slow: 'Your function took too long and was stopped.',
       rubric: 'Evaluation criteria', self: 'Self-evaluation', points: ['{n} point', '{n} points'], mine: 'My points', of: 'of {n}', remark: 'Comment', criterion: 'Criterion {n}', teacher: 'Teacher:', sum: 'Total by the teacher:',
       rated: 'Self-evaluation: {given} of {total}.', pending: 'Criteria without points: {n}.', start: 'Give your points in each criterion. One without points is pending, and not worth zero.', ungraded: 'The self-evaluation is yours, and does not go into the grade.',
-      notPoints: 'Write a number, such as 1.5.', beyond: 'Use from 0 to {n}.',
+      notPoints: 'Write a number, such as 1.5.', beyond: 'Use from 0 to {n}.', places: 'Use up to two decimal places.',
       lost: 'The answers are not kept: they last only while this page is open.',
     },
     es: {
@@ -66,7 +66,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       size: '{name}: tu salida es {given}; la esperada es {wanted} (filas × columnas).', turned: 'Comprueba si falta una transpuesta.', type: '{name}: tu salida no es de números.', stopped: 'Tu función se detuvo con un error. ', slow: 'Tu función tardó demasiado y se interrumpió.',
       rubric: 'Criterios de evaluación', self: 'Autoevaluación', points: ['{n} punto', '{n} puntos'], mine: 'Mis puntos', of: 'de {n}', remark: 'Comentario', criterion: 'Criterio {n}', teacher: 'Profesor:', sum: 'Total del profesor:',
       rated: 'Autoevaluación: {given} de {total}.', pending: 'Criterios sin puntos: {n}.', start: 'Da tus puntos en cada criterio. Un criterio sin puntos queda pendiente, y no vale cero.', ungraded: 'La autoevaluación es tuya, y no entra en la nota.',
-      notPoints: 'Escribe un número, como 1,5.', beyond: 'Usa de 0 a {n}.',
+      notPoints: 'Escribe un número, como 1,5.', beyond: 'Usa de 0 a {n}.', places: 'Usa hasta dos decimales.',
       lost: 'Las respuestas no se guardan: duran solo mientras esta página esté abierta.',
     },
   };
@@ -431,7 +431,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
         title.textContent = `${open ? texts.self : texts.rubric} · ${points(total)}`;
         rows.forEach(({ given: input, marks, problem, most }, index) => {
           marks.hidden = !open;
-          problem.textContent = problems[index] === 'over' ? say('beyond', number(most)) : problems[index] ? texts.notPoints : '';
+          problem.textContent = problems[index] ? { points: texts.notPoints, over: say('beyond', number(most)), places: texts.places }[problems[index]] : '';
           if (problems[index]) input.setAttribute('aria-invalid', 'true');
           else input.removeAttribute('aria-invalid');
         });

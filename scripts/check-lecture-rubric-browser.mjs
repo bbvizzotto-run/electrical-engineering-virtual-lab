@@ -84,6 +84,12 @@ try {
   assert.match(now.told, /: 0 de 3,5 pontos\. Critérios sem pontos: 1\./, 'What is over the limit does not count.');
   await write('dois', 0);
   assert.deepEqual((await seen()).wrong, ['Escreva um número, como 1,5.', '']);
+  await write('0,004', 0);
+  now = await seen();
+  assert.deepEqual([now.wrong, now.invalid], [['Use até duas casas decimais.', ''], 1]);
+  assert.match(now.told, /: 0 de 3,5 pontos\. Critérios sem pontos: 1\./, 'Neither a zero nor a rounded value.');
+  await write('1.25', 0);
+  assert.match((await seen()).told, /: 1,25 de 3,5 pontos\./, 'The point is read as the comma is.');
   await write('1,25', 0);
   await write('Faltou o nome.', 0, 'textarea');
   now = await seen();
