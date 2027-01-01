@@ -103,21 +103,20 @@ test('text and diagram round trip keep edge, domain, x0 and inherited Ts', async
 
 // ---- review of #1068: feedback, Ts validation, complex ports, offset, clocks not commensurate with dt ----
 const vv = (r, n = 'y') => Array.from(r.signals[n].length === 1 ? r.signals[n][0] : r.signals[n]);
-test('feedback y -> u compiles (registered mode, warning) and counts one per edge; reverse declaration order gives the same result', async () => {
+test('feedback y -> u compiles (pre-edge read of the register-dependent input) and counts one per edge; reverse declaration order gives the same result', async () => {
   const logs = [];
   const loop = () => [clk(), C('ONE', 'constant', {y: 'one'}, {value: 1}), C('ADD', 'sum', {u1: 'y', u2: 'one', y: 'u'}, {signs: '++'}), sh({x0: 0})];
   const a = await run(loop(), {}, (x) => logs.push(x));
   // edges at steps 1, 5, 9: y = 0, 1, 2, 3 after each
   assert.deepEqual(vals(a).map((x) => Math.round(x)), [0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3]);
-  assert.ok(logs.some((x) => x.includes('laço de realimentação')));
   const b = await run(loop().reverse(), {});
   assert.deepEqual(vals(b), vals(a));
 });
-test('two S/H on a common clock: same result in either declaration order (data of the same step, by topological order)', async () => {
+test('two S/H in a chain on a common clock: S2 reads the pre-edge y (shift), same result in either declaration order', async () => {
   const parts = () => [clk(), C('K1', 'constant', {y: 'u'}, {value: 5}), C('S1', 'sample_hold', {u: 'u', trigger: 'clk', y: 'y'}, {x0: 0}), C('S2', 'sample_hold', {u: 'y', trigger: 'clk', y: 'y2'}, {x0: 0}), C('P2', 'probe', {u: 'y2'}, {name: 'y2'})];
   const a = await run(parts(), {}), b = await run(parts().reverse(), {});
   assert.deepEqual(vals(a, 'y2'), vals(b, 'y2'));
-  assert.deepEqual(vals(a, 'y2').slice(0, 3), [0, 5, 5]);
+  assert.deepEqual(vals(a, 'y2').slice(0, 7), [0, 0, 0, 0, 0, 5, 5]);   // S1 = 5 from the first edge (step 1); S2 takes 5 only at the second (step 5)
 });
 test('discrete Ts must be finite and positive after inheritance; continuous ignores Ts', async () => {
   for (const Ts of [0, -2, 'nan']) await assert.rejects(() => run([ramp, clk(), sh({domain: 'discrete', Ts})]), /Ts/);
@@ -141,4 +140,24 @@ test('discrete with non-zero offset and a clock not commensurate with dt runs on
   const t = Array.from(r.times?.y ?? r.t);
   assert.ok(Math.abs(t[0] - offset) < 1e-12);
   assert.equal(vals(r)[0], 9);
+});
+
+// ---- second review of #1068: mutual feedback must not depend on declaration order ----
+const pair = () => [clk(), C('A', 'sample_hold', {u: 'b', trigger: 'clk', y: 'a'}, {x0: 1}), C('B', 'sample_hold', {u: 'a', trigger: 'clk', y: 'b'}, {x0: 2}), C('Pa', 'probe', {u: 'a'}, {name: 'a'}), C('Pb', 'probe', {u: 'b'}, {name: 'b'})];
+test('mutual S/H swap is the pre-edge swap and does not depend on declaration order', async () => {
+  const runNoProbe = (comps) => runModel({format: 'eevl-fastsim-model', version: 1, name: 'r', netlist: {components: comps}, simulation: {tStop: 1e-3, dt, decimation: 1}}, {}, {loader});
+  const a = await runNoProbe(pair()), b = await runNoProbe(pair().reverse());
+  assert.deepEqual([vals(a, 'a').slice(0, 2), vals(a, 'b').slice(0, 2)], [[1, 2], [2, 1]]);   // first edge at step 1: a <- old b, b <- old a
+  assert.deepEqual(vals(a, 'a'), vals(b, 'a')); assert.deepEqual(vals(a, 'b'), vals(b, 'b'));
+  assert.deepEqual(vals(a, 'a').slice(0, 6), [1, 2, 2, 2, 2, 1]);   // second edge at step 5 swaps back
+});
+test('ring of three S/H rotates the values; external data at the edge tick is read at the tick, not one step late', async () => {
+  const ring = [clk(), C('A', 'sample_hold', {u: 'c', trigger: 'clk', y: 'a'}, {x0: 1}), C('B', 'sample_hold', {u: 'a', trigger: 'clk', y: 'b'}, {x0: 2}), C('C3', 'sample_hold', {u: 'b', trigger: 'clk', y: 'c'}, {x0: 3}), C('Pa', 'probe', {u: 'a'}, {name: 'a'}), C('Pb', 'probe', {u: 'b'}, {name: 'b'}), C('Pc', 'probe', {u: 'c'}, {name: 'c'})];
+  const runNoProbe = (comps) => runModel({format: 'eevl-fastsim-model', version: 1, name: 'r', netlist: {components: comps}, simulation: {tStop: 1e-3, dt, decimation: 1}}, {}, {loader});
+  const r = await runNoProbe(ring), q = await runNoProbe(ring.slice().reverse());
+  assert.deepEqual([vals(r, 'a')[1], vals(r, 'b')[1], vals(r, 'c')[1]], [3, 1, 2]);
+  assert.deepEqual(vals(r, 'a'), vals(q, 'a'));
+  // u steps 0 -> 7 exactly at the edge (t = 1e-4): the captured value is 7
+  const ext = await run([clk(), C('U', 'step', {y: 'u'}, {t0: 1e-4, before: 0, after: 7}), sh()], {});
+  assert.equal(vals(ext)[1], 7);
 });

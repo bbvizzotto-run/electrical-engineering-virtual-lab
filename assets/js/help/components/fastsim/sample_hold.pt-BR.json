@@ -49,7 +49,7 @@
     ],
     "notes": [
       "O dado capturado é o u do mesmo tick (ou passo) em que a borda é vista. O bloco não altera zoh nem sampler e não é um latch transparente.",
-      "Em laço de realimentação (y de volta a u por blocos sem estado) o compilador passa o bloco ao modo registrador, com aviso: só trigger tem passagem direta e o dado capturado é o u do passo anterior. trigger deve ser real, int ou bool (complexo é recusado). No domínio discreto Ts deve ser finito e > 0 depois da herança; Ts = 0 ou negativo é erro, não vira a grade dt."
+      "Entrada de dados: se u vem do valor capturado de outro Sample and Hold (realimentação, cadeia, anel, troca mútua), mesmo através de blocos sem estado, o bloco lê o valor do passo anterior (pré-borda, como um registrador): sem laço algébrico, sem corrida e sem depender da ordem de declaração. Qualquer outro u (fonte externa, lógica combinacional) é lido no instante da borda. trigger deve ser real, int ou bool (complexo é recusado). No domínio discreto Ts deve ser finito e > 0 depois da herança; Ts = 0 ou negativo é erro, não vira a grade dt."
     ]
   },
   "examples": [
